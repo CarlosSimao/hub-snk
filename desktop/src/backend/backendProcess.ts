@@ -132,7 +132,7 @@ async function esperarSubir(timeoutMs: number, filho?: ChildProcess): Promise<bo
 
 /**
  * O aplicativo instalado não reusa o que estiver na porta: o shell entrega o token dele e
- * o JWT da Experience a esse backend, e com o token a ponte revela as senhas do cofre.
+ * o JWT do Experience a esse backend, e com o token a ponte revela as senhas do cofre.
  * Qualquer processo da máquina — de outra sessão do Windows, inclusive, que o loopback é
  * compartilhado — poderia se passar pelo backend só respondendo `/api/healthz`.
  *

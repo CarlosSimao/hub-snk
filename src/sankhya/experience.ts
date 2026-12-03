@@ -108,7 +108,7 @@ export interface OsLancada {
   personId: number;
   orderId: number;
   numeroOs: string;
-  /** `tab_user_accept`. Sem ele, a tela da Experience pede o aprovador antes do aceite: isso fica lá. */
+  /** `tab_user_accept`. Sem ele, a tela do Experience pede o aprovador antes do aceite: isso fica lá. */
   aceitePermitido: boolean;
 }
 
@@ -181,7 +181,7 @@ export class Experience {
   }
 
   /**
-   * O `person_id` do usuário logado — é uma conta GLOBAL da Experience, não
+   * O `person_id` do usuário logado — é uma conta GLOBAL do Experience, não
    * por projeto (`/persons/implantation/{id}` não existe; testado e devolve
    * 403 tanto com o FAP quanto com o `implantation_id` real). O jeito certo é
    * `/persons/information-by-email`, sem projeto nenhum envolvido.
@@ -327,7 +327,7 @@ export class Experience {
   }
 
   /**
-   * Todas as implantações (o que a Experience entende como "projeto") com o `id`
+   * Todas as implantações (o que o Experience entende como "projeto") com o `id`
    * interno e o número de FAP do ERP (`impl.fap_number`) — são coisas diferentes:
    * FAP é o `numNegociacao` da negociação, `implantation_id` é o `id` da
    * implantação que tem aquele FAP. Base para achar o `implantation_id` de um FAP
@@ -520,7 +520,7 @@ export class Experience {
   }
 
   /**
-   * Todos os `implantation_id` existentes na Experience — `/orders/filtering` exige a
+   * Todos os `implantation_id` existentes no Experience — `/orders/filtering` exige a
    * lista de projetos no filtro (sem ela devolve HTTP 500, testado). Não filtra por
    * usuário: quem restringe pra "minhas ordens" é o `users: [personId]` de quem chama.
    */
@@ -577,7 +577,7 @@ export class Experience {
    * Preenche `horaInicio`/`horaFim`/`intervalo`/`observacoes`, uma chamada por OS.
    *
    * Dispara todas de uma vez: quem limita quantas rodam ao mesmo tempo de verdade é
-   * `filaDeChamadasNaExperience`, compartilhada com toda chamada à Experience — não
+   * `filaDeChamadasNaExperience`, compartilhada com toda chamada ao Experience — não
    * precisa duplicar esse controle aqui em lotes.
    */
   async #comHorariosEObservacoes(ordens: OrdemExperience[]): Promise<OrdemExperience[]> {
@@ -600,7 +600,7 @@ export class Experience {
   }
 
   /**
-   * Lança a OS do dia sobre as tarefas abertas dele, na ordem em que a tela da Experience
+   * Lança a OS do dia sobre as tarefas abertas dele, na ordem em que a tela do Experience
    * faz: valida as tarefas, busca a etapa/processos e as horas de cada uma e grava.
    *
    * Nunca repete o `POST /orders`: sem resposta, a OS pode ter sido gravada do lado de
@@ -658,7 +658,7 @@ export class Experience {
     } catch (erro) {
       if (erro instanceof TypeError || (erro instanceof Error && erro.name === 'TimeoutError')) {
         throw new Error(
-          'A Experience não respondeu ao lançamento. A OS pode ter sido gravada: confira na ' +
+          'O Experience não respondeu ao lançamento. A OS pode ter sido gravada: confira na ' +
             'aba OS antes de lançar de novo.',
         );
       }
@@ -688,7 +688,7 @@ export class Experience {
     });
     const idDoAceite = Number(aceite.data?.id);
     if (!Number.isFinite(idDoAceite)) {
-      throw new Error('A Experience não devolveu o aceite gerado.');
+      throw new Error('O Experience não devolveu o aceite gerado.');
     }
     await this.#chamar('/accepted-os/send-email', {
       method: 'POST',
@@ -706,7 +706,7 @@ export class Experience {
       this.descobrirPersonId(),
     ]);
     if (personId === null) {
-      throw new Error('Não identifiquei o seu usuário na Experience. Capture a sessão de novo.');
+      throw new Error('Não identifiquei o seu usuário no Experience. Capture a sessão de novo.');
     }
 
     for (const fapId of fapIds) {
@@ -718,6 +718,6 @@ export class Experience {
         return { implantationId, personId, tarefas: tarefas.map((t) => t.bruto) };
       }
     }
-    throw new Error('Não há tarefa aberta neste dia na Experience para este cliente.');
+    throw new Error('Não há tarefa aberta neste dia no Experience para este cliente.');
   }
 }

@@ -112,7 +112,7 @@ oculto; com `perfil` e sem a lista, vale o preset do perfil. Valor desconhecido 
 lista é descartado na leitura.
 
 `terceiro` é a caixa **Terceiro** da aba Acessos: `true` oculta, por cima de
-`funcionalidadesOcultas`, o que depende do SankhyaOm e da Experience, sem alterar
+`funcionalidadesOcultas`, o que depende do SankhyaOm e do Experience, sem alterar
 a lista. Arquivo sem o campo vale `false`.
 
 `boasVindasConcluidas` diz se o assistente de boas-vindas já foi concluído. Arquivo
@@ -121,12 +121,12 @@ sem o campo vale `true` quando tem `perfil` (quem já escolheu não é incomodad
 
 `sankhyaOmCodUsu` é o `CODUSU` digitado em **Configurações › Sankhya**, que
 recorta a Agenda de Recursos para os seus eventos. `experiencePersonId` é o
-`person_id` da Experience, gravado sozinho ao capturar a sessão e nunca digitado;
+`person_id` do Experience, gravado sozinho ao capturar a sessão e nunca digitado;
 vazio, a aba OS não tem de quem buscar as OS.
 
 `smtp` é o servidor dos e-mails das notificações, com a senha em texto puro;
 `seguranca` é `ssl`, `starttls` ou `nenhuma`, e host vazio desliga o e-mail.
-`alertaDaAgenda` liga o aviso de evento da agenda sem tarefa nem OS na Experience,
+`alertaDaAgenda` liga o aviso de evento da agenda sem tarefa nem OS no Experience,
 conferido a cada `intervaloHoras` (inteiro, de 1 a 24), voltando `diasUteisRetroativos`
 dias úteis (0 a 10; arquivo de antes do campo vale 0, desligado). `diasParaGerencia` é o
 dia útil de atraso em que o e-mail do evento pausa até o usuário decidir (0, o padrão,

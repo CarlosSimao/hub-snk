@@ -36,7 +36,7 @@ describe('validarHorariosDaOs', () => {
 });
 
 describe('montarCorpoDaOs', () => {
-  it('reproduz o corpo que a tela da Experience manda', () => {
+  it('reproduz o corpo que a tela do Experience manda', () => {
     const tarefa = { id: 4496670, task_date: '15/10/2026', horas_previstas: '08:20' };
     const corpo = montarCorpoDaOs({
       implantationId: 9245,

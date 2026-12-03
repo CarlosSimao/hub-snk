@@ -15,7 +15,7 @@ import { atualizarAgora } from '../atualizacao';
 import * as cofre from '../sankhya/cofreCredenciais';
 import * as segredos from './cofreDeSegredos';
 import * as navegador from '../sankhya/navegador';
-import { autoLoginSankhya } from '../sankhya/autoLoginSankhya';
+import { autoLoginSankhya, entrarComGoogle } from '../sankhya/autoLoginSankhya';
 import type {
   ArquivoDoMge,
   ConsultorDeAgenda,
@@ -52,10 +52,15 @@ const ROTA_DO_SANKHYA_ID = 'id';
  * O `ok` de transporte vai junto porque o cliente do backend (`ponteDoDesktop.ts`) o
  * espera; o estado da credencial em si são os outros campos.
  *
- * `/credentials/id` é o Sankhya ID (usuário e senha); `/credentials/<sistema>`, o status e
- * o segredo de um dos sistemas: a sessão dele, com a senha do Sankhya ID.
+ * `/credentials/id` é o Sankhya ID (e-mail e senha do Experience); `/credentials/<sistema>`,
+ * o status e o segredo de um dos sistemas: a sessão dele, com o e-mail e a senha.
  */
-function tratarCredenciais(req: IncomingMessage, res: ServerResponse, corpo: string): void {
+function tratarCredenciais(
+  req: IncomingMessage,
+  res: ServerResponse,
+  corpo: string,
+  tabs: TabManager | null,
+): void {
   // `/credentials/<alvo>` ou `/credentials/<alvo>/reveal`.
   const partes = (req.url ?? '').split('?')[0]?.split('/').filter(Boolean) ?? [];
   const alvo = partes[1] ?? '';
@@ -74,7 +79,7 @@ function tratarCredenciais(req: IncomingMessage, res: ServerResponse, corpo: str
   }
 
   if (alvo === ROTA_DO_SANKHYA_ID) {
-    tratarSankhyaId(req, res, corpo, acao);
+    tratarSankhyaId(req, res, corpo, acao, tabs);
     return;
   }
   const sistema = alvo;
@@ -98,6 +103,7 @@ function tratarSankhyaId(
   res: ServerResponse,
   corpo: string,
   acao: string,
+  tabs: TabManager | null,
 ): void {
   if (req.method === 'GET' && acao === 'reveal') {
     responderJson(res, 200, { ok: true, senha: cofre.revelarSenha() });
@@ -112,11 +118,12 @@ function tratarSankhyaId(
       responderJson(res, 400, { ok: false, erro: 'corpo não é JSON válido' });
       return;
     }
-    if (!dados.usuario?.trim() || !dados.senha) {
+    // A senha pode vir vazia: só o Experience a usa, e o SankhyaOm entra só com o e-mail.
+    if (!dados.usuario?.trim()) {
       responderJson(res, 400, { ok: false, erro: 'envie { usuario, senha }' });
       return;
     }
-    const status = cofre.gravar(dados.usuario, dados.senha);
+    const status = cofre.gravar(dados.usuario, dados.senha ?? '');
     logEvento('sankhya-id-gravado');
     responderJson(res, 200, { ok: true, ...status });
     return;
@@ -125,7 +132,12 @@ function tratarSankhyaId(
   if (req.method === 'DELETE' && !acao) {
     const status = cofre.remover();
     logEvento('sankhya-id-removido');
-    responderJson(res, 200, { ok: true, ...status });
+    // Sem Sankhya ID, sessão aberta seria login que ninguém mais pediu. A resposta sai
+    // depois do logoff, para a tela reler as conexões já desfeitas.
+    void navegador
+      .sairDoSankhya(tabs)
+      .catch((erro: unknown) => logEvento('sankhya-logoff-falhou', { erro: String(erro) }))
+      .finally(() => responderJson(res, 200, { ok: true, ...status }));
     return;
   }
 
@@ -183,7 +195,7 @@ function tratarSegredos(req: IncomingMessage, res: ServerResponse, corpo: string
   responderJson(res, 404, { ok: false, erro: `rota desconhecida: ${req.method} ${req.url}` });
 }
 
-/** Guias do Sankhya: abrir, login automático e captura da sessão — ver `navegador.ts`. */
+/** Guias do Sankhya: login automático e "Entrar com Google" — ver `autoLoginSankhya.ts`. */
 async function tratarNavegador(
   req: IncomingMessage,
   res: ServerResponse,
@@ -195,18 +207,6 @@ async function tratarNavegador(
 
   if (!cofre.ehSistemaValido(sistema)) {
     responderJson(res, 404, { ok: false, erro: `sistema desconhecido: ${sistema}` });
-    return;
-  }
-
-  if (req.method === 'POST' && acao === 'abrir') {
-    try {
-      responderJson(res, 200, {
-        ok: true,
-        url: await navegador.abrir(tabs, sistema),
-      });
-    } catch (err) {
-      responderJson(res, 400, { ok: false, erro: (err as Error).message });
-    }
     return;
   }
 
@@ -226,17 +226,13 @@ async function tratarNavegador(
     return;
   }
 
-  if (req.method === 'POST' && acao === 'capturar') {
-    if (!cofre.disponivel()) {
-      responderJson(res, 503, { ok: false, erro: cofre.motivoIndisponivel() });
-      return;
-    }
+  if (req.method === 'POST' && acao === 'google' && sistema === 'sankhya-erp') {
     try {
-      responderJson(res, 200, await navegador.capturar(tabs, sistema));
+      responderJson(res, 200, await entrarComGoogle(tabs));
     } catch (err) {
       responderJson(res, 502, {
         ok: false,
-        erro: `falha lendo a sessão: ${(err as Error).message}`,
+        erro: `falha no login com o Google: ${(err as Error).message}`,
       });
     }
     return;
@@ -365,7 +361,7 @@ export function criarBridgeServer(
       }
 
       if (req.url?.startsWith('/credentials/')) {
-        tratarCredenciais(req, res, await lerCorpo(req));
+        tratarCredenciais(req, res, await lerCorpo(req), tabs());
         return;
       }
 
@@ -491,8 +487,8 @@ export function criarBridgeServer(
 
   servidor.listen(BRIDGE_PORT, BRIDGE_HOST, () => {
     // Gera o arquivo de token JÁ no boot. Antes ele só nascia na primeira chamada que
-    // partisse do shell (o push da sessão da Experience), e num perfil que nunca logou
-    // na Experience isso não acontecia nunca — o backend ficava sem token.
+    // partisse do shell (o push da sessão do Experience), e num perfil que nunca logou
+    // no Experience isso não acontecia nunca — o backend ficava sem token.
     garantirToken();
     logEvento('bridge-servidor-no-ar', { host: BRIDGE_HOST, porta: BRIDGE_PORT });
   });

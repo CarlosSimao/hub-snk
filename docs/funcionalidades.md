@@ -62,7 +62,7 @@ abaixo das guias, e mostra o endereço da página. Nela, `Enter` abre:
 
 Outro esquema (`file:`) é recusado, e a barra volta a mostrar o endereço da guia;
 `Esc` desfaz o que foi digitado. As setas ao lado da barra, ou `Alt+←` e `Alt+→`,
-voltam e avançam — só na guia avulsa: no SankhyaOm e na Experience, voltar
+voltam e avançam — só na guia avulsa: no SankhyaOm e no Experience, voltar
 derrubaria a tela aberta.
 
 O título da guia é o da página, e o `×` a fecha. Pop-up aberto pela página vira
@@ -70,7 +70,7 @@ outra guia avulsa; a página perde o `window.opener`, então um login que conver
 com a janela de origem por ele pode não concluir. Todas as guias avulsas dividem
 uma partição própria e persistente: o login num site vale em todas e continua
 depois de reiniciar o aplicativo, mas nunca enxerga o cookie do SankhyaOm nem o
-token da Experience. As guias avulsas em si não voltam ao reabrir o aplicativo.
+token do Experience. As guias avulsas em si não voltam ao reabrir o aplicativo.
 
 ## Recarregar sem cache
 
@@ -440,7 +440,7 @@ faz o sino voltar a piscar.
 
 ### Aviso do Windows
 
-No aplicativo desktop, toda notificação nova — lembrete, agenda sem tarefa na
+No aplicativo desktop, toda notificação nova — lembrete, agenda sem tarefa no
 Experience e falha ao conferir a agenda — aparece como aviso do Windows, no canto
 inferior direito da tela, como as mensagens do WhatsApp, em qualquer guia e com a
 janela em foco ou não. Com a janela minimizada, atrás de outra ou sem foco, o ícone
@@ -484,13 +484,13 @@ intervalo, a primeira roda dois minutos depois de abrir. A cada verificação:
 2. pega só os eventos do seu `CODUSU` que têm parceiro (folga e evento interno
    ficam de fora) e que não estão em **Não cobrar** (botão **Cobrança deste evento**, no
    card do evento na Agenda);
-3. para cada evento, confere na Experience se o parceiro tem **tarefa aberta** ou **OS
+3. para cada evento, confere no Experience se o parceiro tem **tarefa aberta** ou **OS
    lançada** no dia.
 
 Sem nenhuma das duas, sai uma notificação — e o e-mail, se marcado — **uma vez por
 evento por dia de verificação**: o evento de segunda é cobrado na sexta (véspera), de
 novo na segunda e, com dias anteriores ligados, a cada dia até sair da janela. Para o dia
-que já passou, o título é **Tarefa não lançada na Experience**, com "há X dias" (dias
+que já passou, o título é **Tarefa não lançada no Experience**, com "há X dias" (dias
 corridos) na mensagem e no assunto do e-mail. Com **Repetir o aviso**, sai a cada execução em vez de uma vez por dia.
 
 **Dias úteis para envolver a gerência** (`diasParaGerencia`, de 0 a `diasUteisRetroativos`;
@@ -513,7 +513,7 @@ dos dias úteis anteriores, qualquer que seja a decisão, e a cobrança manual p
 **Cobrar por e-mail** não é afetada.
 
 Precisa do código de usuário do SankhyaOm (em **Configurações › Sankhya**) e das sessões do Sankhya
-Om e da Experience ativas no aplicativo. Sessão caída vira uma notificação do
+Om e do Experience ativas no aplicativo. Sessão caída vira uma notificação do
 próprio HUB SNK, uma vez por dia; com o backend rodando sem o aplicativo
 (`npm run dev`), a verificação só registra no log.
 
@@ -681,7 +681,7 @@ de clientes, a aba **MCP** das configurações e a seção AutoSync da própria 
 ### Terceiro
 
 A caixa **Terceiro**, na aba Acessos e no assistente de boas-vindas, é para
-quem não tem acesso ao SankhyaOm nem à Experience. Vale para qualquer perfil e,
+quem não tem acesso ao SankhyaOm nem ao Experience. Vale para qualquer perfil e,
 marcada, oculta tudo o que depende das credenciais Sankhya:
 
 - a aba **Sankhya** das Configurações;
@@ -704,7 +704,7 @@ assistente de quatro passos antes do Painel:
    de problema ao suporte e nos e-mails do HUB SNK.
 2. **Perfil:** Consultor (marcado), Analista, Gerente de Projetos ou Desenvolvedor,
    com o que cada um esconde.
-3. **Login no SankhyaOm e na Experience:** "Não, sou terceiro" é a caixa Terceiro.
+3. **Login no SankhyaOm e no Experience:** "Não, sou terceiro" é a caixa Terceiro.
 4. **Resumo**, com o botão **Começar**.
 
 Todo passo já vem respondido; Esc não fecha, porque o assistente voltaria na próxima

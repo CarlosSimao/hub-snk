@@ -132,7 +132,7 @@ export function semear(pastaDeDados) {
       notificacao('nt-agenda', {
         origem: 'agenda',
         tag: 'OS',
-        titulo: 'Agenda sem tarefa na Experience',
+        titulo: 'Agenda sem tarefa no Experience',
         mensagem:
           'FAZENDA BOA VISTA AGROPECUARIA LTDA (hoje, 08:00–12:00): nenhuma tarefa nem OS no dia.',
         criadaEm: iso(-40 * MINUTO),
@@ -248,12 +248,12 @@ export async function roteiro({ painel, aplicativo, print, printDoSistema }) {
   await print('disparo-01-atrasado', { destacando: [itemDaNotificacao('Emitir a NF de serviço')] });
   await print('enviar-por-email-03-falha', { destacando: ['.notificacao-erro-email'] });
   await print('alerta-da-agenda-02-notificacao', {
-    destacando: [itemDaNotificacao('Agenda sem tarefa na Experience')],
+    destacando: [itemDaNotificacao('Agenda sem tarefa no Experience')],
   });
 
   // Cobrar a tarefa por e-mail (só mostrado: Cancelar não envia)
   const botaoDeCobrar = painel
-    .locator('.notificacao-com-acao', { hasText: 'Agenda sem tarefa na Experience' })
+    .locator('.notificacao-com-acao', { hasText: 'Agenda sem tarefa no Experience' })
     .first()
     .locator('[aria-label="Cobrar por e-mail"]');
   await print('alerta-da-agenda-04-cobrar', { destacando: [botaoDeCobrar] });
@@ -350,7 +350,7 @@ export async function roteiro({ painel, aplicativo, print, printDoSistema }) {
   // Lembrete recorrente
   await botaoNovo.click();
   await painel.fill('#campo-resumo-lembrete', 'Apontar as horas');
-  await painel.fill('#campo-texto-lembrete', 'Apontar as horas do dia na Experience.');
+  await painel.fill('#campo-texto-lembrete', 'Apontar as horas do dia no Experience.');
   await painel.check('input[name="tipo-lembrete"][value="recorrente"]');
   await painel.selectOption('#campo-modelo-recorrencia', '0 9 * * 1-5');
   await painel.locator('#previa-cron', { hasText: 'Próximas:' }).waitFor();
@@ -426,7 +426,7 @@ export async function roteiro({ painel, aplicativo, print, printDoSistema }) {
   await printDoSistema('aviso-do-windows-02-piscando', { cena: 'piscando' });
   await printDoSistema('alerta-da-agenda-03-aviso-do-windows', {
     cena: 'aviso',
-    titulo: 'Agenda sem tarefa na Experience',
+    titulo: 'Agenda sem tarefa no Experience',
     corpo: 'FAZENDA BOA VISTA AGROPECUARIA LTDA (hoje, 08:00–12:00): nenhuma tarefa nem OS no dia.',
   });
 }

@@ -10,7 +10,7 @@ src/                                        backend (Fastify), sem build: o Node
   acessos.ts                                preset de funcionalidades ocultas de cada perfil
   tipos.ts                                  os tipos do domínio: cadastro (Cliente, Base, BancoDeDados, RepositorioGit,
                                             Projeto), configuração global e acessos, situação do Git, bases e bancos
-                                            locais, Agenda de Recursos, OS da Experience, notificações, lembretes e contatos
+                                            locais, Agenda de Recursos, OS do Experience, notificações, lembretes e contatos
 
   repositorio/                              contratos de persistência (as rotas dependem só deles)
     repositorioClientes.ts                  clientes e erros de domínio
@@ -33,8 +33,8 @@ src/                                        backend (Fastify), sem build: o Node
     rotasLocal.ts                           bases e bancos da máquina
     rotasSistema.ts                         versão, sonda de vida, encerramento, seletores do SO e varredura
     rotasSankhya.ts                         credenciais, guias do Sankhya e sessão empurrada pelo shell
-    rotasAgenda.ts                          Agenda de Recursos e situação do dia na Experience
-    rotasOs.ts                              OS da Experience, geral e por cliente, consultadas ao vivo
+    rotasAgenda.ts                          Agenda de Recursos e situação do dia no Experience
+    rotasOs.ts                              OS do Experience, geral e por cliente, consultadas ao vivo
     rotasNotificacoes.ts                    painel de notificações, fluxo SSE e e-mail de teste
     rotasLembretes.ts                       cadastro dos lembretes e prévia do cron
     rotasContatos.ts                        cadastro dos contatos
@@ -69,17 +69,17 @@ src/                                        backend (Fastify), sem build: o Node
 
   sankhya/
     ponteDoDesktop.ts                       cliente HTTP da ponte do shell desktop (127.0.0.1:4103)
-    sessaoDoDesktop.ts                      JWT da Experience empurrado pelo shell, em memória
+    sessaoDoDesktop.ts                      JWT do Experience empurrado pelo shell, em memória
     credenciais.ts                          credenciais do cofre do shell e consultas feitas por ele no ERP
     agenda.ts  agendaParser.ts              snapshot da Agenda de Recursos em SQLite
     consultasDaAgenda.ts                    importar um período da agenda e a situação do dia do parceiro
     negociacoes.ts                          FAPs de um parceiro, a partir das negociações do ERP
-    experience.ts                           leitura da API da Experience com o JWT da guia
+    experience.ts                           leitura da API do Experience com o JWT da guia
 
   notificacoes/
     centralDeNotificacoes.ts                repetida descartada, e-mail, gravação e aviso ao painel
     enviadorDeEmail.ts                      envio pelo SMTP da configuração (nodemailer)
-    verificadorDaAgendaDoDia.ts             alerta de evento sem tarefa na Experience, na periodicidade configurada
+    verificadorDaAgendaDoDia.ts             alerta de evento sem tarefa no Experience, na periodicidade configurada
     avisoDeDashboardsImplantados.ts         lembrete de 4 em 4 horas das bases com o dashboard HUB - Workbench implantado
     disparoDeLembretes.ts                   quando cada lembrete dispara (croner)
     agendadorDeLembretes.ts                 confere os lembretes a cada 30 segundos e dispara os vencidos
@@ -168,7 +168,7 @@ desktop/                                    shell Electron: o aplicativo que o u
     inicioAutomatico.ts                     liga e desliga o início do HUB SNK junto com o Windows
     backend/
       backendProcess.ts                     sobe o src/index.ts no Node do Electron e o encerra pela API
-      backendClient.ts                      empurra a sessão da Experience para o backend
+      backendClient.ts                      empurra a sessão do Experience para o backend
       bridgeServer.ts                       ponte que o backend chama: cofre, guias e consultas ao ERP
       cofreDeSegredos.ts                    segredos do backend que não são do Sankhya (Google Drive), com o safeStorage
       tokenStore.ts                         token compartilhado entre a ponte e o backend, gerado no primeiro boot
@@ -178,7 +178,7 @@ desktop/                                    shell Electron: o aplicativo que o u
       autoLoginSankhya.ts                   login automático nas guias SankhyaOm e Experience com a credencial do cofre
       loginOcultoSankhya.ts                 janela invisível e preenchimento do login web, comuns às janelas ocultas
       janelaAgendaOculta.ts                 janela oculta que loga no ERP e consulta a Agenda de Recursos e as negociações
-      janelaExperienceOculta.ts             janela oculta que loga na Experience e mantém o JWT para o backend
+      janelaExperienceOculta.ts             janela oculta que loga no Experience e mantém o JWT para o backend
       autofill.ts                           preenche o login da guia de uma base de cliente
     interface/
       tabs.ts                               guias fixas, por base e avulsas, política de pop-up e de links

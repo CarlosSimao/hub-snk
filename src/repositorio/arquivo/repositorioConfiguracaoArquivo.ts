@@ -448,7 +448,7 @@ export class RepositorioConfiguracaoArquivo implements RepositorioConfiguracao {
       destinoDosLinks: lerDestinoDosLinks(dados.destinoDosLinks),
       // Idem: arquivo de antes desta versão não tem IDE escolhida.
       caminhoDoExecutavelDaIde: dados.caminhoDoExecutavelDaIde ?? '',
-      // Idem: arquivo de antes desta versão não tem o vínculo com a Experience.
+      // Idem: arquivo de antes desta versão não tem o vínculo com o Experience.
       experiencePersonId: dados.experiencePersonId ?? '',
       // Idem: arquivo de antes desta versão não tem o CODUSU do SankhyaOm.
       sankhyaOmCodUsu: dados.sankhyaOmCodUsu ?? '',

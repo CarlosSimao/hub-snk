@@ -16,7 +16,7 @@ import {
 } from '../config';
 import { urlDoTextoDigitado } from './enderecoDigitado';
 import { logEvento, origemSemQuery } from '../log';
-import { aguardarCampoDeSenha, tentarAutofill } from '../sankhya/autofill';
+import { tentarAutofill } from '../sankhya/autofill';
 import { autoLoginSankhya, podeTentar } from '../sankhya/autoLoginSankhya';
 import * as cofre from '../sankhya/cofreCredenciais';
 import { prepararParticaoParaRuffle } from './ruffle';
@@ -407,8 +407,8 @@ export class TabManager {
   /**
    * Guia erp/experience caiu sozinha numa tela de login (sessão expirada, cookie
    * limpo, primeiro boot) e há credencial salva: tenta logar sem pedir nada ao
-   * usuário. A URL só denuncia o login da Experience; o SankhyaOm pede a senha na
-   * própria `/mge/`, então sem "login" na URL a prova é um campo de senha na tela.
+   * usuário. A URL denuncia o login nos dois: o SankhyaOm passa pelo Sankhya Pass
+   * (`loginSankhyaPass.jsp`), e o Experience, pelo `login.sankhya.com.br`.
    */
   async #tentarAutoLoginSankhya(id: TabId, view: WebContentsView): Promise<void> {
     if (id !== 'erp' && id !== 'experience') return;
@@ -417,11 +417,7 @@ export class TabManager {
     if (!cofre.status(sistema).definido) return;
     if (!podeTentar(sistema)) return;
 
-    const telaDeLogin =
-      /login|signin/i.test(view.webContents.getURL()) ||
-      (await aguardarCampoDeSenha(view.webContents));
-    // Reconfere: outro `did-finish-load` pode ter disparado o login durante a espera.
-    if (!telaDeLogin || !podeTentar(sistema)) return;
+    if (!/login|signin/i.test(view.webContents.getURL())) return;
     void autoLoginSankhya(this, sistema);
   }
 
@@ -453,7 +449,7 @@ export class TabManager {
         nodeIntegration: false,
         webSecurity: true,
         // O som das notificações toca sem clique nenhum antes; sem isto, o Chromium cala o
-        // áudio até o primeiro gesto do usuário na guia. Só no Painel: o ERP e a Experience
+        // áudio até o primeiro gesto do usuário na guia. Só no Painel: o ERP e o Experience
         // seguem com a política padrão.
         autoplayPolicy: id === 'hub' ? 'no-user-gesture-required' : undefined,
         // Leitor de PDF embutido do Chromium, para a prévia dos anexos da DS na agenda.
@@ -884,7 +880,7 @@ export class TabManager {
     return true;
   }
 
-  /** Só guia avulsa: no SankhyaOm e na Experience, voltar derrubaria a tela aberta. */
+  /** Só guia avulsa: no SankhyaOm e no Experience, voltar derrubaria a tela aberta. */
   voltar(id: string = this.#abaAtiva): boolean {
     const historico = this.#viewAvulsa(id)?.webContents.navigationHistory;
     if (!historico?.canGoBack()) return false;

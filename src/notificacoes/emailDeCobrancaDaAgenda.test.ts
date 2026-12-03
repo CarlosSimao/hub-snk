@@ -6,7 +6,7 @@ import {
 } from './emailDeCobrancaDaAgenda.ts';
 
 const DADOS: DadosDoEmailDeCobrancaDaAgenda = {
-  titulo: 'Agenda sem tarefa na Experience',
+  titulo: 'Agenda sem tarefa no Experience',
   mensagem: 'Indústria Alfa (hoje, 09:00–12:00): nenhuma tarefa nem OS no dia.',
   geradoEm: '21/10/2026 08:30',
   observacao: '',
@@ -24,7 +24,7 @@ describe('montarEmailDeCobrancaDaAgenda', () => {
   it('põe o título no assunto e leva os contatos em cópia', () => {
     const email = montarEmailDeCobrancaDaAgenda(DADOS);
 
-    assert.equal(email.assunto, '[HUB SNK] Atenção - Agenda sem tarefa na Experience');
+    assert.equal(email.assunto, '[HUB SNK] Atenção - Agenda sem tarefa no Experience');
     assert.deepEqual(email.copia, ['ana@alfa.com']);
   });
 

@@ -190,7 +190,7 @@ que já existe.
   sessão continua depois de reiniciar o aplicativo. A janela de Credenciais
   Sankhya mostra a senha salva.
 - A Agenda de Recursos e as negociações (FAP) do parceiro chegam pela janela
-  oculta, com o login de verdade no ERP, e a aba OS lista as OS da Experience.
+  oculta, com o login de verdade no ERP, e a aba OS lista as OS do Experience.
 - A guia de uma base de cliente preenche o usuário, avança para a senha e entra
   sozinha.
 - Bases e bancos locais (WildFly e Docker) ligam, param e mostram o log ao vivo.

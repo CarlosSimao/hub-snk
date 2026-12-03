@@ -1,6 +1,6 @@
 /**
- * O e-mail que cobra a abertura da tarefa na Experience a partir do alerta "Agenda sem
- * tarefa na Experience". Mesmo layout do e-mail do lembrete, com um destaque de atenção
+ * O e-mail que cobra a abertura da tarefa no Experience a partir do alerta "Agenda sem
+ * tarefa no Experience". Mesmo layout do e-mail do lembrete, com um destaque de atenção
  * discreto. Regras puras, sem SMTP.
  */
 import {
@@ -28,7 +28,7 @@ const COR_DO_ALERTA = '#b45309';
 const COR_DO_FUNDO_DO_ALERTA = '#fffbeb';
 const COR_DA_BORDA_DO_ALERTA = '#f59e0b';
 
-const PEDIDO_DE_ACAO = 'Por favor, abra a tarefa na Experience para este atendimento.';
+const PEDIDO_DE_ACAO = 'Por favor, abra a tarefa no Experience para este atendimento.';
 
 /** Quem cobra, como preenchido em Configurações › Geral. */
 export type CobradorDaAgenda = Pick<
@@ -37,7 +37,7 @@ export type CobradorDaAgenda = Pick<
 >;
 
 export interface DadosDoEmailDeCobrancaDaAgenda {
-  /** Título da notificação: "Agenda sem tarefa na Experience". */
+  /** Título da notificação: "Agenda sem tarefa no Experience". */
   titulo: string;
   /** Mensagem da notificação: parceiro, dia e horário do evento. */
   mensagem: string;

@@ -28,7 +28,7 @@ import {
 } from './relogio.ts';
 
 /*
- * A primeira verificação espera o shell empurrar a sessão da Experience e a janela
+ * A primeira verificação espera o shell empurrar a sessão do Experience e a janela
  * oculta do ERP logar; antes disso, toda consulta falharia.
  */
 const ESPERA_ANTES_DA_PRIMEIRA_VERIFICACAO_MS = 2 * 60_000;
@@ -47,8 +47,8 @@ const DIA_INTEIRO = 'S';
  */
 const SEPARADOR_DA_REPETICAO = '#';
 
-const TITULO_DO_DIA_ATUAL_OU_FUTURO = 'Agenda sem tarefa na Experience';
-const TITULO_DO_DIA_PASSADO = 'Tarefa não lançada na Experience';
+const TITULO_DO_DIA_ATUAL_OU_FUTURO = 'Agenda sem tarefa no Experience';
+const TITULO_DO_DIA_PASSADO = 'Tarefa não lançada no Experience';
 
 /** O que o verificador usa de fora. Funções, e não as classes, para os testes não precisarem do Sankhya. */
 export interface DependenciasDoVerificadorDaAgenda {
@@ -177,9 +177,9 @@ function descreverDia(dia: string, hoje: string): string {
 }
 
 /**
- * Alerta de agenda sem tarefa na Experience: na periodicidade configurada, relê a agenda
+ * Alerta de agenda sem tarefa no Experience: na periodicidade configurada, relê a agenda
  * de hoje — e, se pedido, a dos dias úteis anteriores e a do próximo dia útil — e, para
- * cada evento de parceiro não marcado como "não cobrar", confere na Experience se o dia
+ * cada evento de parceiro não marcado como "não cobrar", confere no Experience se o dia
  * tem tarefa ou OS. Sem nenhuma das duas, notifica: uma vez por evento por dia ou, com a
  * repetição ligada, a cada execução até resolver ou o dia sair da janela.
  */
@@ -290,7 +290,7 @@ export class VerificadorDaAgendaDoDia {
     }
   }
 
-  /** Falso quando a consulta à Experience falhou: a falha vale para os outros dias também. */
+  /** Falso quando a consulta ao Experience falhou: a falha vale para os outros dias também. */
   async #notificarEventosSemTarefa(
     eventos: EventoAgenda[],
     contexto: ContextoDaVerificacao,
@@ -317,7 +317,7 @@ export class VerificadorDaAgendaDoDia {
         situacoesPorParceiro.set(codparc, situacao);
       }
 
-      // Tarefa aberta ou OS lançada: o evento já está encaminhado na Experience.
+      // Tarefa aberta ou OS lançada: o evento já está encaminhado no Experience.
       if (situacao.tipo !== 'sem-tarefa') {
         continue;
       }

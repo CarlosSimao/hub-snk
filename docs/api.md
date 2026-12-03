@@ -387,18 +387,17 @@ cofre das credenciais é ele, e o backend fala com ele pela ponte local
 | Método   | Rota                                        | Resposta                                                                                                                                   |
 | -------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `GET`    | `/api/sankhya/shell`                        | `200` — `{ "disponivel": true }` quando o aplicativo desktop responde                                                                      |
-| `GET`    | `/api/sankhya/credenciais`                  | `200` — estado das credenciais do ERP e da Experience, sem senha                                                                           |
-| `GET`    | `/api/sankhya/credenciais/:sistema/senha`   | `200` — `{ senha }` em claro, para a janela de credenciais mostrar                                                                         |
-| `POST`   | `/api/sankhya/credenciais/:sistema`         | `200` — credencial gravada no cofre do aplicativo (`{ usuario, senha }`)                                                                   |
-| `DELETE` | `/api/sankhya/credenciais/:sistema`         | `200` — credencial removida                                                                                                                |
-| `POST`   | `/api/sankhya/navegador/abrir/:sistema`     | `200` — a guia do sistema passa a ser a guia ativa do aplicativo                                                                           |
-| `POST`   | `/api/sankhya/navegador/capturar/:sistema`  | `200` — sessão da guia guardada no cofre; `409` quando a guia não está logada                                                              |
+| `GET`    | `/api/sankhya/credenciais`                  | `200` — estado das credenciais do ERP e do Experience, sem senha                                                                           |
+| `GET`    | `/api/sankhya/id/senha`                     | `200` — `{ senha }` do Experience em claro, para a aba Sankhya mostrar                                                                     |
+| `POST`   | `/api/sankhya/id`                           | `200` — Sankhya ID gravado no cofre do aplicativo (`{ usuario, senha }`; só o e-mail é obrigatório)                                        |
+| `DELETE` | `/api/sankhya/id`                           | `200` — Sankhya ID e sessões removidos, depois do logoff do SankhyaOm e do Experience                                                      |
+| `POST`   | `/api/sankhya/navegador/google/sankhya-erp` | `200` — abre a janela "Entrar com Google" e espera o login do SankhyaOm terminar; `409` quando não termina                                 |
 | `POST`   | `/api/sankhya/navegador/autologin/:sistema` | `200` — loga na guia com a credencial do cofre e captura a sessão; `409` quando não consegue                                               |
 | `GET`    | `/api/agenda/estado`                        | `200` — quantos recursos e eventos há no snapshot e quando foi importado                                                                   |
 | `GET`    | `/api/agenda/eventos?de=&ate=`              | `200` — `{ eventos }` do snapshot no período, de todos os parceiros                                                                        |
 | `GET`    | `/api/clientes/:id/agenda-eventos?de=&ate=` | `200` — `{ eventos }` do snapshot no período, só dos parceiros do cliente                                                                  |
 | `POST`   | `/api/agenda/consultar`                     | `200` — consulta a Agenda de Recursos do usuário (`{ de, ate }`), mês a mês, e importa; `400` sem CODUSU configurado                       |
-| `GET`    | `/api/agenda/situacao-do-dia?codparc=&dia=` | `200` — sem tarefa, tarefa aberta ou OS lançada na Experience naquele dia                                                                  |
+| `GET`    | `/api/agenda/situacao-do-dia?codparc=&dia=` | `200` — sem tarefa, tarefa aberta ou OS lançada no Experience naquele dia                                                                  |
 | `GET`    | `/api/agenda/cobranca`                      | `200` — `{ decisoes }`, a decisão de cobrança de cada evento, por identificação                                                            |
 | `PUT`    | `/api/agenda/cobranca`                      | `204` — grava a decisão (`{ identificacao, modo, gestorConfirmadoId? }`); `cobrar` a apaga; `400` em `com-gestor` sem `gestorConfirmadoId` |
 | `GET`    | `/api/agenda/solicitacoes/:codigo/gestor`   | `200` — `{ codigoDaDs, solicitante, gestor, motivo }`, para confirmar a cópia ao gestor; `404` DS inexistente                              |
@@ -415,9 +414,9 @@ vínculo por CODPARC. Nas OS, com `nomesCompletos` preenchido vale só a lista. 
 agenda, sem nenhum parceiro casado, a resposta é
 `{ "eventos": [], "semParceiroCasado": true }`.
 
-As OS são consultadas ao vivo na Experience, sem nada gravado, com o
+As OS são consultadas ao vivo no Experience, sem nada gravado, com o
 `experiencePersonId` descoberto na captura da sessão. Sem ele, a resposta é
-`400` com `codigoDeUsuarioAusente: true`. Sessão da Experience vencida, aqui e
+`400` com `codigoDeUsuarioAusente: true`. Sessão do Experience vencida, aqui e
 nas rotas da agenda, responde `409` com `sessaoExpirada: true`. O `consultar` da
 agenda também responde `502` quando o Sankhya devolve algo fora do formato
 esperado.

@@ -1,6 +1,6 @@
 /**
  * Conversão do cofre de antes do Sankhya ID, que guardava um usuário e uma senha para o
- * SankhyaOm e outros para a Experience, no login único.
+ * SankhyaOm e outros para o Experience, no login único.
  *
  * Fica fora do `cofreCredenciais.ts` porque aquele módulo depende do Electron: esta
  * função é pura, e é o que os testes exercitam.
@@ -21,16 +21,16 @@ export interface EntradaAntiga {
 }
 
 export const AVISO_DE_USUARIOS_DIFERENTES =
-  'O SankhyaOm e a Experience tinham usuários diferentes salvos. Ficou o do SankhyaOm; ' +
-  'se a Experience não entrar sozinha, salve o Sankhya ID de novo.';
+  'O SankhyaOm e o Experience tinham usuários diferentes salvos. Ficou o do SankhyaOm; ' +
+  'se o Experience não entrar sozinho, salve o Sankhya ID de novo.';
 
 function mesmoUsuario(a: string, b: string): boolean {
   return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
 
 /**
- * Vale o login do SankhyaOm; sem ele, o da Experience. Sem senha em nenhum dos dois não há
- * o que migrar (`null`). Usuários diferentes migram com aviso: a Experience perde o dela.
+ * Vale o login do SankhyaOm; sem ele, o do Experience. Sem senha em nenhum dos dois não há
+ * o que migrar (`null`). Usuários diferentes migram com aviso: o Experience perde o dele.
  */
 export function identificacaoDoCofreAntigo(
   erp: EntradaAntiga | undefined,

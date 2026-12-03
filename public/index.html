@@ -831,7 +831,7 @@
       </form>
     </dialog>
 
-    <!-- Lançar OS: grava direto na Experience, sobre a tarefa aberta do dia. -->
+    <!-- Lançar OS: grava direto no Experience, sobre a tarefa aberta do dia. -->
     <dialog class="modal" id="modal-lancar-os">
       <form method="dialog" id="formulario-lancar-os" novalidate>
         <div class="modal-cabecalho">
@@ -888,7 +888,7 @@
         <div class="modal-rodape">
           <button class="btn ghost" type="button" id="btn-cancelar-lancar-os">Cancelar</button>
           <button class="btn primario" type="submit" id="btn-salvar-lancar-os">
-            Lançar na Experience
+            Lançar no Experience
           </button>
         </div>
       </form>
@@ -1109,7 +1109,7 @@
     <dialog class="modal" id="modal-cobranca-agenda">
       <form method="dialog" id="formulario-cobranca-agenda" novalidate>
         <div class="modal-cabecalho">
-          <h2>Cobrar tarefa na Experience</h2>
+          <h2>Cobrar tarefa no Experience</h2>
           <p>Envia por e-mail o alerta da agenda, pedindo a abertura da tarefa.</p>
         </div>
 
@@ -1842,8 +1842,9 @@
             hidden
           >
             <p class="texto-auxiliar">
-              Um usuário e uma senha só, usados pelo HUB SNK para entrar sozinho no SankhyaOm e na
-              Experience, ao abrir o aplicativo e sempre que a sessão expirar.
+              Informe o seu e-mail e conecte os dois sistemas. O SankhyaOm entra pela sua conta
+              Google; o Experience, com a senha. Depois disso o HUB SNK entra sozinho ao abrir e
+              sempre que a sessão expirar.
             </p>
 
             <section class="cartao-credencial">
@@ -1852,7 +1853,7 @@
                   Meu código de usuário SankhyaOm
                   <span class="dica" tabindex="0"
                     >?<span class="dica-texto" role="tooltip"
-                      >Seu <code>CODUSU</code> no SankhyaOm (ERP) — diferente do usuário da
+                      >Seu <code>CODUSU</code> no SankhyaOm (ERP) — diferente do usuário do
                       Experience, que é capturado sozinho junto com a sessão. Recorta a Agenda de
                       Recursos só para você.</span
                     ></span
@@ -1880,22 +1881,36 @@
             </p>
 
             <section class="cartao-credencial" id="cartao-sankhya-id">
-              <div class="cartao-credencial-cabecalho">
-                <h3>Usuário e senha</h3>
-                <span class="selo-situacao" data-papel="status"></span>
+              <div class="linha-de-conexao">
+                <strong><label for="campo-sankhya-id-email">E-mail</label></strong>
+                <input
+                  id="campo-sankhya-id-email"
+                  type="email"
+                  maxlength="200"
+                  autocomplete="off"
+                  placeholder="nome@empresa.com.br"
+                  data-papel="usuario"
+                />
               </div>
 
-              <div class="campo campo-em-linha">
-                <label>Usuário</label>
-                <input type="text" maxlength="200" autocomplete="off" data-papel="usuario" />
+              <div class="linha-de-conexao">
+                <strong>SankhyaOm</strong>
+                <span class="texto-auxiliar">Entra pela conta Google do e-mail acima.</span>
+                <span class="selo-situacao" data-papel="status-sankhya-erp"></span>
+                <button class="btn" type="button" data-papel="entrar-com-google">
+                  Entrar com Google
+                </button>
               </div>
-              <div class="campo campo-em-linha">
-                <label>Senha</label>
+
+              <div class="linha-de-conexao">
+                <strong>Experience</strong>
                 <div class="campo-com-acao">
                   <input
                     type="password"
                     maxlength="200"
                     autocomplete="new-password"
+                    placeholder="Senha do Experience"
+                    aria-label="Senha do Experience"
                     data-papel="senha"
                   />
                   <button
@@ -1905,48 +1920,15 @@
                     aria-pressed="false"
                   ></button>
                 </div>
+                <span class="selo-situacao" data-papel="status-sankhya-experience"></span>
+                <button class="btn" type="button" data-papel="conectar-experience">Conectar</button>
               </div>
 
               <div class="cartao-credencial-acoes">
-                <button class="btn ghost" type="button" data-papel="salvar">
-                  Salvar Sankhya ID
-                </button>
                 <button class="btn ghost" type="button" data-papel="remover">Remover</button>
               </div>
 
               <p class="aviso-shell" data-papel="aviso" hidden></p>
-              <p class="erro-formulario" data-papel="erro" hidden></p>
-            </section>
-
-            <section class="cartao-credencial" data-sistema="sankhya-erp">
-              <!-- Selo e botões na linha do título: a aba não pode rolar em 1920x1080. -->
-              <div class="cartao-credencial-cabecalho">
-                <h3>SankhyaOm</h3>
-                <div class="cartao-credencial-acoes">
-                  <span class="selo-situacao" data-papel="status"></span>
-                  <button class="btn ghost" type="button" data-papel="abrir-aba">Abrir guia</button>
-                  <button class="btn ghost" type="button" data-papel="capturar-sessao">
-                    Capturar sessão
-                  </button>
-                </div>
-              </div>
-
-              <p class="erro-formulario" data-papel="erro" hidden></p>
-            </section>
-
-            <section class="cartao-credencial" data-sistema="sankhya-experience">
-              <!-- Selo e botões na linha do título: a aba não pode rolar em 1920x1080. -->
-              <div class="cartao-credencial-cabecalho">
-                <h3>Experience</h3>
-                <div class="cartao-credencial-acoes">
-                  <span class="selo-situacao" data-papel="status"></span>
-                  <button class="btn ghost" type="button" data-papel="abrir-aba">Abrir guia</button>
-                  <button class="btn ghost" type="button" data-papel="capturar-sessao">
-                    Capturar sessão
-                  </button>
-                </div>
-              </div>
-
               <p class="erro-formulario" data-papel="erro" hidden></p>
             </section>
 
@@ -2108,12 +2090,12 @@
             </label>
             <fieldset class="grupo-de-acessos" id="grupo-alerta-agenda">
               <legend>
-                Agenda sem tarefa na Experience
+                Agenda sem tarefa no Experience
                 <span class="dica" tabindex="0"
                   >?<span class="dica-texto" role="tooltip"
                     >Na periodicidade escolhida, confere os eventos de hoje da sua Agenda de
                     Recursos — e, se marcado, os do próximo dia útil, que pula sábado e domingo, mas
-                    não feriados. Evento de cliente cujo dia não tem tarefa nem OS na Experience
+                    não feriados. Evento de cliente cujo dia não tem tarefa nem OS no Experience
                     gera uma notificação. Precisa do código de usuário do SankhyaOm e do login
                     feito, os dois no Sankhya ID. O e-mail usa o SMTP da aba SMTP.</span
                   ></span
@@ -2457,7 +2439,7 @@
               <input type="checkbox" id="campo-terceiro" /> Terceiro
               <span class="dica" tabindex="0"
                 >?<span class="dica-texto" role="tooltip"
-                  >Para quem não tem acesso ao SankhyaOm nem à Experience. Oculta o que depende
+                  >Para quem não tem acesso ao SankhyaOm nem ao Experience. Oculta o que depende
                   deles: a aba Sankhya, Agenda e OS, os nomes completos do cliente, o alerta da
                   agenda e as guias SankhyaOm e Experience do aplicativo.</span
                 ></span
@@ -4075,19 +4057,19 @@
           hidden
         >
           <p class="texto-boas-vindas" id="pergunta-acesso-boas-vindas">
-            Você tem login no SankhyaOm e na Experience?
+            Você tem login no SankhyaOm e no Experience?
           </p>
           <label class="opcao-boas-vindas">
             <input type="radio" name="acesso-ao-sankhya" value="sim" checked />
             <strong>Sim</strong>
-            <span>Agenda, OS e as guias do SankhyaOm e da Experience ficam disponíveis.</span>
+            <span>Agenda, OS e as guias do SankhyaOm e do Experience ficam disponíveis.</span>
           </label>
           <label class="opcao-boas-vindas">
             <input type="radio" name="acesso-ao-sankhya" value="nao" />
             <strong>Não, sou terceiro</strong>
             <span
               >Esconde o que depende desse login: a aba Sankhya, Agenda, OS e as guias do SankhyaOm
-              e da Experience.</span
+              e do Experience.</span
             >
           </label>
         </div>

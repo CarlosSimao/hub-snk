@@ -44,7 +44,7 @@ export interface ConfiguracaoDoAssistenteDoRepositorio extends ConfiguracaoDoAss
  * Experience (`descobrirPersonId`), nunca digitado pelo usuário.
  *
  * `sankhyaOmCodUsu` é o `CODUSU` do usuário logado no SankhyaOm (ERP) — diferente
- * do `person_id` da Experience, e sem forma automática de descobrir a partir da
+ * do `person_id` do Experience, e sem forma automática de descobrir a partir da
  * sessão capturada (só cookies e nenhum deles carrega o valor). Por isso, ao
  * contrário de `experiencePersonId`, é digitado à mão no topo de Sankhya ID.
  *
@@ -55,7 +55,7 @@ export interface ConfiguracaoDoAssistenteDoRepositorio extends ConfiguracaoDoAss
  * respondendo.
  *
  * `smtp` é o servidor que envia os e-mails das notificações, e `alertaDaAgenda` liga o
- * aviso de agenda sem tarefa na Experience. A senha do SMTP fica em texto puro neste
+ * aviso de agenda sem tarefa no Experience. A senha do SMTP fica em texto puro neste
  * arquivo, como as senhas das bases no `clientes.json`.
  *
  * `nomeDoUsuario`, `empresaDoUsuario`, `timeDoUsuario`, `cargoDoUsuario` e `emailDoUsuario`
@@ -84,7 +84,7 @@ export interface ConfiguracaoGlobal {
   sankhyaOmCodUsu: string;
   perfil: PerfilProfissional;
   funcionalidadesOcultas: Funcionalidade[];
-  /** Terceiro não tem acesso ao SankhyaOm nem à Experience: o que depende deles some. */
+  /** Terceiro não tem acesso ao SankhyaOm nem ao Experience: o que depende deles some. */
   terceiro: boolean;
   smtp: ConfiguracaoSmtp;
   alertaDaAgenda: AlertaDaAgenda;
@@ -163,7 +163,7 @@ export interface ConfiguracaoSmtp {
 export const MAXIMO_DE_DIAS_UTEIS_RETROATIVOS = 10;
 
 /**
- * Aviso de evento da agenda sem tarefa nem OS na Experience. Roda a cada
+ * Aviso de evento da agenda sem tarefa nem OS no Experience. Roda a cada
  * `intervaloHoras`, olha o dia atual e, com `incluirProximoDiaUtil`, também o próximo
  * dia útil, e `diasUteisRetroativos` volta essa quantidade de dias úteis para cobrar o
  * atendimento já feito sem tarefa. Sem `repetirAteResolver`, avisa uma vez por evento por
@@ -588,7 +588,7 @@ export type OrigemDeNotificacao = (typeof ORIGENS_DE_NOTIFICACAO)[number];
 
 /**
  * Etiqueta mostrada no sino: `padrão` para as avulsas (lembretes cadastrados), `OS` para a
- * agenda sem tarefa na Experience e `atualização` para versão nova do HUB SNK.
+ * agenda sem tarefa no Experience e `atualização` para versão nova do HUB SNK.
  */
 export const TAGS_DE_NOTIFICACAO = ['padrão', 'OS', 'atualização'] as const;
 

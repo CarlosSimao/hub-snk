@@ -1,6 +1,6 @@
 /**
- * Regras do lançamento de OS na Experience que não dependem da rede: validação dos
- * horários e o corpo do `POST /orders`, no mesmo formato que a tela da Experience manda
+ * Regras do lançamento de OS no Experience que não dependem da rede: validação dos
+ * horários e o corpo do `POST /orders`, no mesmo formato que a tela do Experience manda
  * (capturado do navegador em 2026-10-15).
  */
 
@@ -23,7 +23,7 @@ function emMinutos(hora: string): number {
   return Number(hora.slice(0, 2)) * MINUTOS_POR_HORA + Number(hora.slice(3, 5));
 }
 
-/** As mesmas recusas da tela da Experience. `null` quando está tudo certo. */
+/** As mesmas recusas da tela do Experience. `null` quando está tudo certo. */
 export function validarHorariosDaOs({
   horaInicio,
   horaFim,
@@ -42,7 +42,7 @@ export function validarHorariosDaOs({
   return null;
 }
 
-/** Etapa e processos (vindos da Experience) em cima, o texto digitado depois do marcador. */
+/** Etapa e processos (vindos do Experience) em cima, o texto digitado depois do marcador. */
 export function montarInformacoesAdicionais(
   observacoesDaTarefa: string,
   tarefasRealizadas: string,

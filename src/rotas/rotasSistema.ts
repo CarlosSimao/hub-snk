@@ -16,10 +16,17 @@ import { requisicaoVeioDoShell } from './seguranca/autenticacaoDoShell.ts';
 import { PonteDoDesktopIndisponivelError } from '../sankhya/ponteDoDesktop.ts';
 
 const MENSAGEM_DO_LOGIN_SUSPENSO =
-  'O HUB SNK parou de entrar sozinho no SankhyaOm e na Experience depois de 2 tentativas ' +
-  'sem sucesso com a senha salva, para não bloquear o seu Sankhya ID. Se chegou e-mail de ' +
-  'desbloqueio do Sankhya ID, desbloqueie pelo e-mail. Depois confira usuário e senha em ' +
-  'Configurações › Sankhya e salve de novo.';
+  'O HUB SNK parou de entrar sozinho no Experience depois de 2 tentativas sem sucesso com a ' +
+  'senha salva, para não bloquear o seu Sankhya ID. Se chegou e-mail de desbloqueio do ' +
+  'Sankhya ID, desbloqueie pelo e-mail. Depois confira a senha em Configurações › Sankhya ID ' +
+  'e clique em Conectar.';
+
+/** O painel reconhece o pedido por este prefixo e põe o botão Entrar na notificação. */
+export const PREFIXO_DO_PEDIDO_DO_GOOGLE = 'sankhya-pede-google:';
+
+const MENSAGEM_DO_GOOGLE_PEDIDO =
+  'O Google pediu o login para o HUB SNK entrar no SankhyaOm. Clique em Entrar e faça o ' +
+  'login com a sua conta Google na janela que abrir.';
 
 const TAMANHO_MAXIMO_DO_CAMINHO = 400;
 const QUANTIDADE_MAXIMA_DE_PASTAS_VARRIDAS = 20;
@@ -134,6 +141,33 @@ export function registrarRotasDeSistema(
         chave: `login-automatico-suspenso:${desde}`,
         titulo: 'Login automático do Sankhya suspenso',
         mensagem: MENSAGEM_DO_LOGIN_SUSPENSO,
+        enviarEmail: false,
+      });
+      return resposta.status(204).send();
+    },
+  );
+
+  /*
+   * O SankhyaOm entra pelo Google, e o shell nunca digita senha do Google. Quando o login
+   * automático para nele, o sino pede o login, com o botão que abre a janela para isso.
+   * `desde` identifica o pedido: as guias e a Agenda que param juntas não o repetem.
+   */
+  servidor.post<{ Body: { desde?: unknown } | undefined }>(
+    '/api/sistema/sankhya-pede-google',
+    async (requisicao, resposta) => {
+      if (!requisicaoVeioDoShell(requisicao, resposta, encerramento.arquivoTokenDoDesktop)) {
+        return resposta;
+      }
+      const desde = requisicao.body?.desde;
+      if (typeof desde !== 'string' || !desde.trim()) {
+        return resposta.status(400).send({ mensagem: 'Informe desde, o início do pedido.' });
+      }
+
+      await encerramento.emitirNotificacao?.({
+        origem: 'sistema',
+        chave: `${PREFIXO_DO_PEDIDO_DO_GOOGLE}${desde}`,
+        titulo: 'SankhyaOm pede o login do Google',
+        mensagem: MENSAGEM_DO_GOOGLE_PEDIDO,
         enviarEmail: false,
       });
       return resposta.status(204).send();

@@ -1,7 +1,7 @@
 /**
  * Prints da página Agenda de Recursos da wiki (`site/wiki/agenda-de-recursos.html`).
  *
- * Na captura não há login no SankhyaOm nem na Experience: a agenda, a situação no
+ * Na captura não há login no SankhyaOm nem no Experience: a agenda, a situação no
  * Experience e o lançamento de ocorrência vêm de rotas simuladas, com eventos fictícios do
  * mês corrente. Nada é gravado no ERP. A ordem importa: cada passo parte do estado que o
  * anterior deixou na tela.
@@ -338,7 +338,7 @@ async function simularAgenda(painel, estado) {
   await painel.route(/\/api\/agenda\/solicitacoes\/\d+\/contato-do-solicitante$/, (rota) =>
     rota.fulfill({ json: { situacao: 'criado', nome: 'Marcos Lima' } }),
   );
-  // Nem à Experience.
+  // Nem ao Experience.
   await painel.route(caminhoE('/api/agenda/lancar-os'), (rota) => {
     osDoAlfaLancada = true;
     rota.fulfill({ json: { numeroOs: '58240', avisoDoAceite: '' } });
@@ -474,7 +474,7 @@ export async function roteiro({ painel, print }) {
   await print('ocorrencia-04-lancada', { destacando: ['.aviso'] });
   await fecharAvisos();
 
-  // Lançar OS (a gravação é simulada: nada chega à Experience)
+  // Lançar OS (a gravação é simulada: nada chega ao Experience)
   await mostrarDetalhe();
   const botaoLancarOs = agenda('button').filter({ hasText: 'Lançar OS' }).first();
   await print('lancar-os-01-botao', { destacando: [botaoLancarOs] });
