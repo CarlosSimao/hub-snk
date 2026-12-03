@@ -9,6 +9,44 @@ número significa aqui.
 
 ## [Não publicado]
 
+## [2.29.0] - 2026-12-03
+
+### O que fazer depois de atualizar
+
+- O SankhyaOm passou a entrar pela conta Google, pelo Sankhya Pass. Em **Configurações ›
+  Sankhya**, informe o seu **e-mail**, clique em **Entrar com Google** e, na linha
+  **Experience**, confira a senha e clique em **Conectar**. É uma vez só.
+
+### Adicionado
+
+- **Entrar com Google**: o botão abre uma janela só com o login. O HUB SNK digita o e-mail,
+  escolhe a sua conta Google do mesmo e-mail e a janela fecha sozinha quando o SankhyaOm
+  abre. Se o Google pedir a senha ou a verificação em duas etapas, é você quem preenche, na
+  mesma janela: o HUB SNK nunca digita a senha do Google.
+- **Sessão do SankhyaOm salva**: como num navegador, o login sobrevive a fechar o HUB SNK e a
+  reiniciar o computador. Quando a sessão vence, o HUB SNK entra de novo sozinho, enquanto a
+  sua conta Google estiver logada nele.
+- **Aviso no sino quando o Google pede o login**: a notificação **SankhyaOm pede o login do
+  Google** traz o botão **Entrar**, que abre a mesma janela.
+
+### Alterado
+
+- **Aba Sankhya das Configurações**: um cartão só, com o e-mail, a linha **SankhyaOm**
+  (Entrar com Google) e a linha **Experience** (senha e Conectar), cada uma com o selo
+  **Conectado** ou **Desconectado**, que muda assim que o login termina. Os cartões com
+  **Abrir guia** e **Capturar sessão** saíram.
+- **Remover** sai do SankhyaOm e do Experience: as duas guias voltam para a tela de login, e
+  os selos passam a Desconectado na hora.
+- A senha salva vale só para o Experience, e a proteção contra bloqueio da conta passou a
+  valer só para ele.
+- Os textos do HUB SNK e da wiki tratam o Experience no masculino: **no** Experience,
+  **do** Experience.
+
+### Corrigido
+
+- **Conectar o Experience já logado** falhava depois de 90 segundos sem achar a tela de
+  login. Agora reconhece a sessão que já existe na hora.
+
 ## [2.28.0] - 2026-11-27
 
 ### Adicionado
@@ -1263,6 +1301,7 @@ Primeira versão distribuída ao time.
   exposição significa antes de gravar.
 
 [não publicado]: https://github.com/CarlosSimao/hub-snk/compare/v2.18.1...HEAD
+[2.29.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.28.0...v2.29.0
 [2.28.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.27.5...v2.28.0
 [2.27.5]: https://github.com/CarlosSimao/hub-snk/compare/v2.27.4...v2.27.5
 [2.27.4]: https://github.com/CarlosSimao/hub-snk/compare/v2.27.3...v2.27.4
