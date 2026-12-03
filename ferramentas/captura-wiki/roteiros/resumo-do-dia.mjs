@@ -110,7 +110,7 @@ function notificacoes() {
       origem: 'agenda',
       tag: 'OS',
       chave: `agenda:${diaLocal()}:${EVENTO_SEM_TAREFA}`,
-      titulo: 'Agenda sem tarefa na Experience',
+      titulo: 'Agenda sem tarefa no Experience',
       mensagem: `${PARCEIRO_SEM_TAREFA} (hoje, 13:30–17:30): nenhuma tarefa nem OS no dia.`,
       criadaEm: hojeAs(7, 30),
       lida: false,
@@ -264,7 +264,7 @@ export async function roteiro({ painel, print }) {
     destacando: [agenda.locator('[aria-label="Abrir na Agenda"]').first()],
   });
 
-  // Selo "Sem tarefa na Experience"
+  // Selo "Sem tarefa no Experience"
   await print('sem-tarefa-01-selo', { destacando: [agenda.locator('.selo-situacao.erro')] });
 
   // Lembretes de hoje

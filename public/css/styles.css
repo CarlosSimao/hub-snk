@@ -1743,6 +1743,22 @@ button.selo-situacao:focus-visible {
   flex-wrap: wrap;
 }
 
+#cartao-sankhya-id > .cartao-credencial-acoes {
+  justify-content: flex-end;
+}
+
+/* Uma linha por sistema: nome, como entra, situação e o botão que conecta. */
+.linha-de-conexao {
+  display: grid;
+  grid-template-columns: 90px 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.linha-de-conexao .texto-auxiliar {
+  margin: 0;
+}
+
 /* ------------------------------ abas do detalhe ---------------------------- */
 
 .detalhe-abas {
@@ -2122,6 +2138,7 @@ button.selo-situacao:focus-visible {
 
 .campo input,
 .campo select,
+.linha-de-conexao input,
 .linha-atalho-config input,
 .edicao-kanban-cadastro input,
 .busca-atalhos {
@@ -2161,6 +2178,7 @@ button.selo-situacao:focus-visible {
 
 .campo input:focus-visible,
 .campo select:focus-visible,
+.linha-de-conexao input:focus-visible,
 .linha-atalho-config input:focus-visible,
 .edicao-kanban-cadastro input:focus-visible,
 .busca-atalhos:focus-visible {

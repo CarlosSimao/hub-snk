@@ -80,7 +80,7 @@ export async function roteiro({ painel, aplicativo, print }) {
   await avancar();
   await painel.waitForSelector('#modal-boas-vindas', { state: 'hidden' });
 
-  // Conhecer a tela. Sem a sessão da Experience, as OS do Resumo dariam erro: a consulta
+  // Conhecer a tela. Sem a sessão do Experience, as OS do Resumo dariam erro: a consulta
   // responde vazia, como a de quem não tem OS aberta.
   await painel.route('**/api/os/consultar', (rota) =>
     rota.fulfill({ json: { itens: [], buscadoEm: new Date().toISOString() } }),

@@ -110,7 +110,7 @@ describe('rotas de sessão do shell desktop', () => {
     assert.equal(resposta.statusCode, 503);
   });
 
-  it('só aceita sessão empurrada da Experience', async () => {
+  it('só aceita sessão empurrada do Experience', async () => {
     const { servidor } = criarServidor();
 
     const resposta = await servidor.inject({

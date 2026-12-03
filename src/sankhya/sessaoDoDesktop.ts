@@ -1,5 +1,5 @@
 /**
- * Sessão da Experience empurrada pelo shell desktop, que lê o JWT da guia
+ * Sessão do Experience empurrada pelo shell desktop, que lê o JWT da guia
  * Experience logada e o envia ao backend a cada renovação.
  *
  * Fica só em memória: se o backend reiniciar, o shell empurra de novo no ciclo

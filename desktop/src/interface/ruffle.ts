@@ -19,7 +19,7 @@ import { logEvento, origemSemQuery } from '../log';
 const ESQUEMA = 'hub-ruffle';
 const ENDERECO_DOS_ARQUIVOS = `${ESQUEMA}://ruffle/`;
 const CANAL_DO_CODIGO = 'ruffle:codigo';
-/** As telas do Sankhya Om ficam sob `/mge`: o Painel e a Experience ficam de fora. */
+/** As telas do Sankhya Om ficam sob `/mge`: o Painel e o Experience ficam de fora. */
 const CAMINHO_DO_SANKHYA_OM = '/mge';
 /** Só nome de arquivo solto: nada de `../` nem subpasta. */
 const NOME_DE_ARQUIVO_VALIDO = /^[\w.-]+$/;

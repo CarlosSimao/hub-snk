@@ -275,7 +275,7 @@ export async function roteiro({ painel, print }) {
   await fecharAvisos();
   await painel.click('#btn-cancelar-configuracao');
 
-  // Sem a sessão da Experience, as OS do Resumo dariam erro atrás do painel do sino.
+  // Sem a sessão do Experience, as OS do Resumo dariam erro atrás do painel do sino.
   await painel.route('**/api/os/consultar', (rota) =>
     rota.fulfill({ json: { itens: [], buscadoEm: new Date().toISOString() } }),
   );

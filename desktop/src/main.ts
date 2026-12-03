@@ -35,6 +35,7 @@ import { MenuFlutuante } from './interface/menuFlutuante';
 import { CamadaDoHub } from './interface/camadaDoHub';
 import { BarraDeBusca } from './interface/barraDeBusca';
 import { JanelaAgendaOculta } from './sankhya/janelaAgendaOculta';
+import { manterSessaoDoSankhyaPass } from './sankhya/loginOcultoSankhya';
 import { JanelaExperienceOculta } from './sankhya/janelaExperienceOculta';
 import { criarBridgeServer } from './backend/bridgeServer';
 import {
@@ -115,7 +116,7 @@ const NOME_DO_COOKIE_DO_TOKEN = 'hub_token';
  * O backend exige o token em toda a API. O painel não o conhece: vai como cookie da
  * sessão da guia, e `fetch`, `EventSource` e a janela de log passam a levá-lo sozinhos.
  * `HttpOnly` esconde o valor do JavaScript da página; `SameSite=Strict` impede que o
- * ERP e a Experience, que dividem a partição, façam chamadas autenticadas ao backend.
+ * ERP e o Experience, que dividem a partição, façam chamadas autenticadas ao backend.
  */
 async function gravarTokenParaOPainel(): Promise<void> {
   try {
@@ -229,7 +230,7 @@ function criarJanela(): void {
     }
   });
 
-  // Captura/recaptura periódica do token da Experience, agora pela JANELA OCULTA — que
+  // Captura/recaptura periódica do token do Experience, agora pela JANELA OCULTA — que
   // loga sozinha e renova, sem depender da aba visível estar logada (era o que quebrava a
   // aba OS).
   //
@@ -243,7 +244,7 @@ function criarJanela(): void {
   // está logando (o primeiro tick pode levar dezenas de segundos).
   let sincronizandoExperience = false;
   setInterval(() => {
-    // Terceiro não tem a Experience: a janela oculta nem chega a logar.
+    // Terceiro não tem o Experience: a janela oculta nem chega a logar.
     if (sincronizandoExperience || tabs?.terceiro) return;
     sincronizandoExperience = true;
     void (async () => {
@@ -560,7 +561,10 @@ app.whenReady().then(async () => {
   agendaOculta = new JanelaAgendaOculta();
   criarBridgeServer(agendaOculta, () => tabs);
 
-  // A sessão da Experience (JWT que alimenta a aba OS) também vem de uma janela oculta que
+  // Antes das guias: a sessão do Sankhya Pass precisa ser regravada desde o primeiro login.
+  manterSessaoDoSankhyaPass();
+
+  // A sessão do Experience (JWT que alimenta a aba OS) também vem de uma janela oculta que
   // loga sozinha, em vez da aba visível — o laço de 15s abaixo lê o token daqui.
   experienceOculta = new JanelaExperienceOculta();
 
@@ -597,7 +601,7 @@ app.whenReady().then(async () => {
   comunicacao?.carregarAoAbrirSeEscolhido();
 
   // Clique no ícone do Dock (Mac). O X só esconde a janela, e as janelas ocultas da agenda
-  // e da Experience contam como abertas: perguntar se há janela nunca a traria de volta.
+  // e do Experience contam como abertas: perguntar se há janela nunca a traria de volta.
   app.on('activate', () => mostrarJanela());
 });
 

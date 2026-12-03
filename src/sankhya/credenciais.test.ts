@@ -92,6 +92,20 @@ describe('Credenciais', () => {
     }
   });
 
+  it('esquece a sessão do Experience empurrada pelo shell ao remover o Sankhya ID', async () => {
+    const shell = await subirServidorFalso(200, { usuario: '', definido: false });
+    const sessaoDoDesktop = new SessaoDoDesktop();
+    sessaoDoDesktop.definir({ usuario: 'ana', token: 'jwt', expira: '' });
+
+    try {
+      await criarCredenciais({ urlDaPonte: shell.url, sessaoDoDesktop }).remover();
+
+      assert.equal(sessaoDoDesktop.obter(), undefined);
+    } finally {
+      shell.servidor.close();
+    }
+  });
+
   it('consulta a agenda e as negociações pela aba ERP do shell', async () => {
     const shell = await subirServidorFalso(200, { conteudo: '{"status":"1"}' });
 
@@ -123,7 +137,7 @@ describe('Credenciais', () => {
     assert.equal(status.sessaoCapturada, true);
   });
 
-  it('não usa a sessão empurrada da Experience para o ERP', async () => {
+  it('não usa a sessão empurrada do Experience para o ERP', async () => {
     const sessaoDoDesktop = new SessaoDoDesktop();
     sessaoDoDesktop.definir({ usuario: 'usuario', token: 'jwt-da-guia', expira: '' });
     const shell = await subirServidorFalso(200, { usuario: 'do-cofre', token: 'jwt-do-cofre' });
@@ -138,7 +152,7 @@ describe('Credenciais', () => {
     }
   });
 
-  it('revela só a senha do Sankhya ID, mesmo com sessão empurrada da Experience', async () => {
+  it('revela só a senha do Sankhya ID, mesmo com sessão empurrada do Experience', async () => {
     const sessaoDoDesktop = new SessaoDoDesktop();
     sessaoDoDesktop.definir({ usuario: 'usuario', token: 'jwt-da-guia', expira: '' });
     const shell = await subirServidorFalso(200, { senha: 'senha-do-cofre', token: 'jwt' });

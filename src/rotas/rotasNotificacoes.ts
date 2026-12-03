@@ -38,7 +38,7 @@ const esquemaDaCobranca = z.object({
     .default(''),
 });
 
-/* Só o alerta da agenda tem tarefa a cobrar na Experience. */
+/* Só o alerta da agenda tem tarefa a cobrar no Experience. */
 function ehAlertaDeAgendaSemTarefa(notificacao: Notificacao): boolean {
   return notificacao.origem === 'agenda' && notificacao.tag === 'OS';
 }
@@ -144,7 +144,7 @@ export function registrarRotasDeNotificacoes(
     return { mensagem: `E-mail de teste enviado para ${dados.data.smtp.destinatario}.` };
   });
 
-  /* Cobra a tarefa na Experience: o destinatário do SMTP recebe, os contatos vão em cópia. */
+  /* Cobra a tarefa no Experience: o destinatário do SMTP recebe, os contatos vão em cópia. */
   servidor.post<{ Params: { id: string } }>(
     '/api/notificacoes/:id/cobranca',
     async (requisicao, resposta) => {

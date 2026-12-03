@@ -13,9 +13,13 @@
  */
 import { session, type BrowserWindow, type WebContents } from 'electron';
 import * as cofre from './cofreCredenciais';
-import { ERP_URL, URL_WORKSPACE_ERP } from '../config';
+import { ERP_URL, PARTICAO, URL_REALM_SANKHYA_PASS, URL_WORKSPACE_ERP } from '../config';
 import { logEvento } from '../log';
-import { criarJanelaOculta, preencherESubmeterLogin } from './loginOcultoSankhya';
+import {
+  criarJanelaOculta,
+  entrarPeloSankhyaPass,
+  MENSAGEM_DO_SANKHYA_PASS,
+} from './loginOcultoSankhya';
 
 /** Resultado bruto de uma consulta na Agenda: o JSON do Sankhya em texto, ou um erro. */
 export interface ResultadoFetch {
@@ -45,7 +49,7 @@ export interface ConsultorDeAgenda {
 const MENSAGEM_DE_HTML_NO_ARQUIVO = 'o Sankhya respondeu HTML em vez do arquivo — a sessão caiu';
 
 /** Partição isolada da Agenda — nunca a da aba ERP visível, senão relogar uma afetaria a outra. */
-const PARTICAO_AGENDA = 'persist:sankhya-hub-agenda';
+export const PARTICAO_AGENDA = 'persist:sankhya-hub-agenda';
 const RES = 'br.com.sankhya.os.mov.agenda.recursos';
 const MARCADOR_TELA = 'AgendaRecursos.xhtml5';
 /**
@@ -57,7 +61,6 @@ const HASH_TELA_AGENDA = `#app/${Buffer.from(RES, 'utf8').toString('base64')}`;
 
 const INTERVALO_MS = 1_000;
 /** Tempo para o POST de login redirecionar antes de considerar autenticado. */
-const AUTENTICAR_TIMEOUT_MS = 60_000;
 /** Tempo para o workspace montar a tela da Agenda no iframe e expor o `ServiceProxy`. */
 const TELA_PRONTA_TIMEOUT_MS = 90_000;
 
@@ -338,17 +341,15 @@ export class JanelaAgendaOculta implements ConsultorDeAgenda {
     }
 
     const segredo = cofre.revelar('sankhya-erp');
-    if (!segredo.usuario || !segredo.senha) {
+    if (!segredo.usuario) {
       return {
         ok: false,
-        erro: 'sem Sankhya ID (usuário e senha) salvo — configure o login do Sankhya',
+        erro: 'sem Sankhya ID (e-mail) salvo — configure o login do Sankhya',
       };
-    }
-    if (cofre.loginAutomaticoSuspenso()) {
-      return { ok: false, erro: cofre.MENSAGEM_DE_LOGIN_SUSPENSO };
     }
 
     this.#criarJanela();
+    await this.#copiarSessaoDoSankhyaPass();
     const wc = this.#janela!.webContents;
 
     try {
@@ -357,11 +358,12 @@ export class JanelaAgendaOculta implements ConsultorDeAgenda {
       return { ok: false, erro: `não consegui abrir o SankhyaOm: ${String(erro)}` };
     }
 
-    const logou = await this.#logar(wc, segredo.usuario, segredo.senha);
-    if (!logou) {
+    const entrada = await entrarPeloSankhyaPass(wc, segredo.usuario);
+    if (entrada !== 'workspace') {
+      logEvento('agenda-oculta-sem-workspace', { entrada });
       return {
         ok: false,
-        erro: 'login automático da Agenda falhou — confira usuário e senha salvos',
+        erro: `login automático da Agenda: ${MENSAGEM_DO_SANKHYA_PASS[entrada]}`,
       };
     }
 
@@ -374,43 +376,36 @@ export class JanelaAgendaOculta implements ConsultorDeAgenda {
     logEvento('agenda-oculta-janela-criada');
   }
 
-  /** Preenche/submete o login web e espera chegar ao workspace. */
-  async #logar(wc: WebContents, usuario: string, senha: string): Promise<boolean> {
-    const submeteu = await preencherESubmeterLogin(wc, usuario, senha);
-    if (!submeteu) {
-      logEvento('agenda-oculta-sem-tela-de-login');
-      return false;
-    }
-    const autenticou = await this.#esperarAutenticado(wc);
-    cofre.registrarLoginAutomatico('sankhya-erp', autenticou);
-    return autenticou;
-  }
-
   /**
-   * Espera o workspace. A senha é pedida na própria `/mge/`, então "a URL não fala em
-   * login" não prova nada: com a senha errada a página fica ali, e só o login aceito leva
-   * ao `system.jsp`.
+   * Leva a sessão do Sankhya Pass da guia SankhyaOm para a partição da Agenda: com ela o
+   * Keycloak devolve a janela direto ao SankhyaOm, sem passar pelo Google, que só o
+   * usuário preenche. Só os cookies do Keycloak: o `JSESSIONID` de cada partição continua
+   * dela, e relogar uma não derruba a outra.
    */
-  #esperarAutenticado(wc: WebContents): Promise<boolean> {
-    return new Promise((resolve) => {
-      const inicio = Date.now();
-      const intervalo = setInterval(() => {
-        if (wc.isDestroyed()) {
-          clearInterval(intervalo);
-          resolve(false);
-          return;
-        }
-        if (wc.getURL().startsWith(URL_WORKSPACE_ERP)) {
-          clearInterval(intervalo);
-          resolve(true);
-          return;
-        }
-        if (Date.now() - inicio > AUTENTICAR_TIMEOUT_MS) {
-          clearInterval(intervalo);
-          resolve(false);
-        }
-      }, INTERVALO_MS);
-    });
+  async #copiarSessaoDoSankhyaPass(): Promise<void> {
+    const cookies = await session
+      .fromPartition(PARTICAO)
+      .cookies.get({ url: URL_REALM_SANKHYA_PASS });
+    const destino = session.fromPartition(PARTICAO_AGENDA).cookies;
+    for (const cookie of cookies) {
+      const dominio = cookie.domain?.replace(/^\./, '');
+      try {
+        await destino.set({
+          url: `https://${dominio}${cookie.path ?? '/'}`,
+          name: cookie.name,
+          value: cookie.value,
+          path: cookie.path,
+          secure: cookie.secure,
+          httpOnly: cookie.httpOnly,
+          expirationDate: cookie.expirationDate,
+          sameSite: cookie.sameSite,
+          ...(cookie.hostOnly ? {} : { domain: cookie.domain }),
+        });
+      } catch (erro) {
+        // Sem o cookie, o Keycloak pede o e-mail e cai no Google: o erro sai por lá, com motivo.
+        logEvento('agenda-oculta-cookie-nao-copiado', { nome: cookie.name, erro: String(erro) });
+      }
+    }
   }
 
   /**

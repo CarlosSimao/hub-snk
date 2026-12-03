@@ -92,7 +92,7 @@ export function montarMenu(
           accelerator: 'CmdOrCtrl+K',
           click: () => acoes.abrirBuscaRapida(),
         },
-        // Pelo menu, como o Ctrl+K: com o foco na Experience, a tecla nunca sairia da página.
+        // Pelo menu, como o Ctrl+K: com o foco no Experience, a tecla nunca sairia da página.
         {
           label: 'Buscar na página',
           accelerator: 'CmdOrCtrl+F',
@@ -126,7 +126,7 @@ export function montarMenu(
           click: () => tabs()?.mostrar('erp'),
         },
         {
-          label: 'Ir para a Experience',
+          label: 'Ir para o Experience',
           visible: !guiaBloqueada('experience'),
           click: () => tabs()?.mostrar('experience'),
         },

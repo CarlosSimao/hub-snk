@@ -1,7 +1,7 @@
 /**
  * Prints da página Ordens de Serviço da wiki (`site/wiki/ordens-de-servico.html`).
  *
- * Na captura não há sessão da Experience: as OS vêm de rotas simuladas, com dados
+ * Na captura não há sessão do Experience: as OS vêm de rotas simuladas, com dados
  * fictícios do mês corrente e do anterior. A ordem importa: cada passo parte do estado que
  * o anterior deixou na tela.
  */
@@ -102,7 +102,7 @@ function osDoMes(mes, ehOMesAtual) {
       observacoes: 'Treinamento de usuários, segundo dia.',
     }),
     os(mes, 27, 58244, EMPRESAS.ferraco, '', 13, 17, {
-      erro: 'OS sem processo vinculado na Experience.',
+      erro: 'OS sem processo vinculado no Experience.',
       processos: '',
     }),
   ];
@@ -174,7 +174,7 @@ export async function roteiro({ painel, print }) {
     destacando: [abaOs, '.detalhe .painel-aba[data-chave="os"] .secao-agenda-geral'],
   });
 
-  // Sem sessão da Experience: sem a simulação, o backend de verdade recusa, porque os dados
+  // Sem sessão do Experience: sem a simulação, o backend de verdade recusa, porque os dados
   // fictícios não têm sessão capturada.
   await painel.unroute(ROTA_DAS_OS);
   await painel.click('#btn-visualizacao-os');
@@ -185,7 +185,11 @@ export async function roteiro({ painel, print }) {
   await telaDeOs('.link-configuracao').click();
   await painel.waitForSelector('#modal-configuracao[open]');
   await print('sem-sessao-02-configuracao', {
-    destacando: [painel.locator('[data-sistema="sankhya-experience"]')],
+    destacando: [
+      painel.locator('.linha-de-conexao', {
+        has: painel.locator('[data-papel="conectar-experience"]'),
+      }),
+    ],
   });
   await painel.click('#btn-cancelar-configuracao');
 }

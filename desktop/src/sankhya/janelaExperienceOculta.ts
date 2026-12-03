@@ -2,7 +2,7 @@
  * Janela invisível dedicada ao Sankhya Experience, que loga sozinha pela web e mantém o
  * JWT disponível para o backend — a mesma ideia da janela oculta da Agenda.
  *
- * Por que existe: a aba OS chama a API da Experience (AWS) com `Authorization: Bearer
+ * Por que existe: a aba OS chama a API do Experience (AWS) com `Authorization: Bearer
  * <JWT>`. Antes esse JWT era lido da aba Experience VISÍVEL e empurrado ao backend; se o
  * usuário não estivesse logado nela (sessão expirada, logout, primeiro boot), a aba OS
  * quebrava. Aqui a janela oculta cuida do login e da renovação sem depender da aba visível.
@@ -18,7 +18,7 @@ import { criarJanelaOculta, preencherESubmeterLogin } from './loginOcultoSankhya
 import { capturarTokenDeWebContents, type SessaoExperience } from './sessions';
 
 /**
- * A mesma partição da guia Experience, e não uma própria como a da Agenda: a Experience
+ * A mesma partição da guia Experience, e não uma própria como a da Agenda: o Experience
  * mantém uma sessão por usuário, e duas partições se derrubavam a cada ~7,5 min — a guia
  * caía no login, relogava e roubava o foco.
  */
@@ -75,7 +75,7 @@ export class JanelaExperienceOculta {
     try {
       await wc.loadURL(EXPERIENCE_URL);
     } catch (erro) {
-      // A Experience redireciona para `login.sankhya.com.br`; o `loadURL` rejeita com
+      // O Experience redireciona para `login.sankhya.com.br`; o `loadURL` rejeita com
       // ERR_ABORTED quando o redirect substitui a navegação — mas a página de login carrega
       // normalmente, então seguimos. Só outros erros (rede, DNS) abortam de verdade.
       if (!String(erro).includes('ERR_ABORTED')) {
@@ -86,10 +86,10 @@ export class JanelaExperienceOculta {
 
     const submeteu = await preencherESubmeterLogin(wc, segredo.usuario, segredo.senha);
     if (!submeteu) {
-      // A partição é persistente: com a sessão ainda viva, a Experience abre logada e não
+      // A partição é persistente: com a sessão ainda viva, o Experience abre logado e não
       // há tela de login — o token já está lá.
-      const jaLogada = await capturarTokenDeWebContents(wc).catch(() => SEM_SESSAO);
-      if (jaLogada.presente) return jaLogada;
+      const jaLogado = await capturarTokenDeWebContents(wc).catch(() => SEM_SESSAO);
+      if (jaLogado.presente) return jaLogado;
       logEvento('experience-oculta-sem-tela-de-login');
       return SEM_SESSAO;
     }

@@ -34,42 +34,43 @@
       <main>
         <h1>Sankhya ID e login automático</h1>
         <p class="introducao">
-          O Sankhya ID é um usuário e uma senha só, que o aplicativo usa para entrar sozinho no
-          SankhyaOm e no Experience: nas guias, ao abrir o HUB SNK e sempre que a sessão expirar, e
-          nas consultas da <a href="agenda-de-recursos.html">Agenda de Recursos</a> e das
-          <a href="ordens-de-servico.html">Ordens de Serviço</a>. Tudo fica na aba
-          <strong>Sankhya ID</strong> das Configurações, que grava na hora, sem o
-          <strong>Salvar</strong> do rodapé. Login automático e sessões só existem no aplicativo
-          desktop.
+          O Sankhya ID é o seu e-mail, com que o aplicativo entra sozinho no SankhyaOm e no
+          Experience: nas guias, ao abrir o HUB SNK e sempre que a sessão expirar, e nas consultas
+          da <a href="agenda-de-recursos.html">Agenda de Recursos</a> e das
+          <a href="ordens-de-servico.html">Ordens de Serviço</a>. O SankhyaOm entra pela sua conta
+          Google; o Experience, com a senha dele. Tudo fica na aba <strong>Sankhya</strong> das
+          Configurações, que grava na hora, sem o <strong>Salvar</strong> do rodapé. Login
+          automático e sessões só existem no aplicativo desktop.
         </p>
 
         <nav class="nesta-pagina" aria-labelledby="titulo-nesta-pagina">
           <h2 id="titulo-nesta-pagina">Nesta página</h2>
           <ol>
-            <li><a href="#salvar-sankhya-id">Salvar e remover o Sankhya ID</a></li>
+            <li><a href="#salvar-sankhya-id">Conectar o SankhyaOm e o Experience</a></li>
             <li><a href="#codigo-de-usuario">Meu código de usuário SankhyaOm</a></li>
             <li><a href="#login-automatico">Login automático</a></li>
-            <li><a href="#capturar-sessao">Abrir guia e capturar sessão</a></li>
-            <li><a href="#sessao-da-experience">Sessão da Experience em segundo plano</a></li>
+            <li><a href="#pedido-do-google">Quando o Google pede o login</a></li>
+            <li><a href="#sessao-da-experience">Sessão do Experience em segundo plano</a></li>
             <li><a href="#bloqueio-de-conta">Proteção contra bloqueio da conta</a></li>
             <li><a href="#sem-login-no-sankhya">Terceiro (sem login no Sankhya)</a></li>
           </ol>
         </nav>
 
         <section class="funcionalidade" id="salvar-sankhya-id">
-          <h2>Salvar e remover o Sankhya ID</h2>
+          <h2>Conectar o SankhyaOm e o Experience</h2>
           <p>
-            Guarda o usuário e a senha cifrados pelo próprio sistema operacional, nunca em texto
-            puro. No Ubuntu, isso exige o chaveiro do sistema (gnome-keyring ou kwallet): sem ele, o
-            aplicativo recusa gravar e diz o que instalar. Salvar já dispara o login automático no
-            SankhyaOm e no Experience.
+            Uma vez só, na primeira configuração. O e-mail e a senha ficam cifrados pelo próprio
+            sistema operacional, nunca em texto puro. No Ubuntu, isso exige o chaveiro do sistema
+            (gnome-keyring ou kwallet): sem ele, o aplicativo recusa gravar e diz o que instalar.
+            Cada sistema tem a sua linha no cartão, com o selo <strong>Conectado</strong> ou
+            <strong>Desconectado</strong>.
           </p>
 
           <h3>Passo a passo</h3>
           <ol class="passos">
             <li>
               Abra as <strong>Configurações</strong> (engrenagem no topo) e clique na aba
-              <strong>Sankhya ID</strong>.
+              <strong>Sankhya</strong>.
               <figure>
                 <img
                   src="img/sankhya-id/salvar-01-aba.webp"
@@ -81,13 +82,12 @@
               </figure>
             </li>
             <li>
-              No cartão <strong>Usuário e senha</strong>, preencha o <strong>Usuário</strong> e a
-              <strong>Senha</strong> do Sankhya e clique em <strong>Salvar Sankhya ID</strong>. O
-              olho ao lado da senha mostra o que foi digitado.
+              Preencha o <strong>E-mail</strong> e clique em <strong>Entrar com Google</strong>, na
+              linha <strong>SankhyaOm</strong>.
               <figure>
                 <img
-                  src="img/sankhya-id/salvar-02-preencher.webp"
-                  alt="Usuário e senha preenchidos e o botão Salvar Sankhya ID destacados"
+                  src="img/sankhya-id/salvar-02-email.webp"
+                  alt="Campo E-mail e o botão Entrar com Google destacados"
                   width="1264"
                   height="821"
                   loading="lazy"
@@ -95,14 +95,16 @@
               </figure>
             </li>
             <li>
-              O aviso <strong>Sankhya ID salvo. Logando automaticamente…</strong> aparece, e o
-              aplicativo entra nos dois sistemas. O cartão passa a mostrar <strong>Salvo</strong>, e
-              os cartões SankhyaOm e Experience, <strong>Sessão ativa até</strong> a data e a hora
-              em que a sessão vence.
+              Abre uma janela só com o login. O aplicativo digita o e-mail e, se a sua conta Google
+              já estiver logada nele, escolhe a conta do mesmo e-mail sozinho. Se o Google pedir a
+              senha ou a verificação em duas etapas, faça ali mesmo: a janela espera até 5 minutos.
+              Ela fecha sozinha quando o SankhyaOm abre, e o selo passa a
+              <strong>Conectado</strong>.
+              <!-- print-pendente: terceiros: janela Entrar com Google (Sankhya Pass e escolha de conta do Google) -->
               <figure>
                 <img
-                  src="img/sankhya-id/salvar-03-salvo.webp"
-                  alt="Selos Salvo e Sessão ativa destacados nos três cartões"
+                  src="img/sankhya-id/salvar-03-sankhyaom.webp"
+                  alt="Selo Conectado da linha SankhyaOm destacado"
                   width="1264"
                   height="821"
                   loading="lazy"
@@ -110,12 +112,41 @@
               </figure>
             </li>
             <li>
-              Para apagar o usuário, a senha e as sessões, clique em <strong>Remover</strong>. Sem o
-              Sankhya ID, não há login automático, e as consultas da Agenda são recusadas.
+              Na linha <strong>Experience</strong>, preencha a senha do Experience e clique em
+              <strong>Conectar</strong>. O olho ao lado da senha mostra o que foi digitado.
               <figure>
                 <img
-                  src="img/sankhya-id/salvar-04-remover.webp"
-                  alt="Botão Remover destacado no cartão Usuário e senha"
+                  src="img/sankhya-id/salvar-04-experience.webp"
+                  alt="Senha do Experience e o botão Conectar destacados"
+                  width="1264"
+                  height="821"
+                  loading="lazy"
+                />
+              </figure>
+            </li>
+            <li>
+              O aviso <strong>Experience conectado.</strong> aparece, e os dois selos ficam em
+              <strong>Conectado</strong>. Daqui em diante o aplicativo entra sozinho nos dois.
+              <figure>
+                <img
+                  src="img/sankhya-id/salvar-05-conectado.webp"
+                  alt="Selos Conectado das linhas SankhyaOm e Experience destacados"
+                  width="1264"
+                  height="821"
+                  loading="lazy"
+                />
+              </figure>
+            </li>
+            <li>
+              Para sair dos dois sistemas e apagar o e-mail, a senha e as sessões, clique em
+              <strong>Remover</strong>. As guias SankhyaOm e Experience voltam para a tela de login,
+              e os selos passam a <strong>Desconectado</strong>. A conta Google continua logada no
+              aplicativo. Sem o Sankhya ID, não há login automático, e as consultas da Agenda são
+              recusadas.
+              <figure>
+                <img
+                  src="img/sankhya-id/salvar-06-remover.webp"
+                  alt="Botão Remover destacado no cartão do Sankhya ID"
                   width="1264"
                   height="821"
                   loading="lazy"
@@ -127,8 +158,8 @@
           <h3>Configurações que dependem ou alteram</h3>
           <ul>
             <li>
-              <a href="configuracoes.html#sankhya-id-usuario-e-senha"
-                >Configurações › Sankhya › Usuário e senha</a
+              <a href="configuracoes.html#sankhya-id-email-e-senha"
+                >Configurações › Sankhya › E-mail e senha</a
               >: os campos desta seção.
             </li>
             <li>
@@ -141,7 +172,7 @@
           <ul>
             <li>
               É usado por: <a href="#login-automatico">login automático</a>,
-              <a href="#sessao-da-experience">sessão da Experience</a>,
+              <a href="#sessao-da-experience">sessão do Experience</a>,
               <a href="agenda-de-recursos.html#visao-geral">Agenda de Recursos</a> e
               <a href="ordens-de-servico.html#visao-geral">Ordens de Serviço</a>.
             </li>
@@ -211,16 +242,23 @@
           <h2>Login automático</h2>
           <p>
             Quando a guia SankhyaOm ou a guia Experience cai na tela de login (ao abrir o aplicativo
-            ou quando a sessão expira), o HUB SNK preenche o Sankhya ID e entra sozinho, sem trocar
-            a guia que você está vendo. Ao abrir o aplicativo sem sessão guardada, ele já entra de
-            saída. Não há nada para clicar: basta o Sankhya ID estar salvo.
+            ou quando a sessão expira), o HUB SNK entra sozinho, sem trocar a guia que você está
+            vendo. No SankhyaOm, ele digita o e-mail no Sankhya Pass e escolhe a sua conta no
+            Google; no Experience, preenche o e-mail e a senha. Não há nada para clicar: basta o
+            Sankhya ID estar conectado.
+          </p>
+          <p>
+            A sessão do Sankhya Pass fica guardada no aplicativo e sobrevive a fechar o HUB SNK e a
+            reiniciar o computador, como num navegador. Quando ela vence, no prazo do próprio
+            Sankhya Pass, o aplicativo passa pelo Google de novo, sozinho, enquanto a sua conta
+            Google estiver logada nele.
           </p>
 
           <h3>Passo a passo</h3>
           <ol class="passos">
             <li>
               Abra a guia <strong>SankhyaOm</strong>: ela já chega no workspace, sem pedir login.
-              <!-- print-pendente: terceiros: SankhyaOm (tela de login preenchida e workspace) -->
+              <!-- print-pendente: terceiros: SankhyaOm (workspace) -->
             </li>
             <li>
               Abra a guia <strong>Experience</strong>: ela também já chega logada.
@@ -228,15 +266,15 @@
             </li>
           </ol>
           <p class="nota">
-            Se o login automático não conseguir entrar (por exemplo, com verificação em duas etapas
-            ou login por SSO), use <a href="#capturar-sessao">Abrir guia e Capturar sessão</a>.
+            Se o Google pedir a senha ou a verificação em duas etapas, o login automático para e
+            avisa no sino: veja <a href="#pedido-do-google">Quando o Google pede o login</a>.
           </p>
 
           <h3>Configurações que dependem ou alteram</h3>
           <ul>
             <li>
-              <a href="configuracoes.html#sankhya-id-usuario-e-senha"
-                >Configurações › Sankhya › Usuário e senha</a
+              <a href="configuracoes.html#sankhya-id-email-e-senha"
+                >Configurações › Sankhya › E-mail e senha</a
               >: o login usado.
             </li>
             <li>
@@ -247,7 +285,7 @@
 
           <h3>Depende de</h3>
           <ul>
-            <li><a href="#salvar-sankhya-id">Salvar o Sankhya ID</a></li>
+            <li><a href="#salvar-sankhya-id">Conectar o SankhyaOm e o Experience</a></li>
             <li><a href="#bloqueio-de-conta">Proteção contra bloqueio da conta</a></li>
             <li>
               <a href="guias-e-navegacao.html#guias-fixas">Guias SankhyaOm e Experience</a>
@@ -255,80 +293,50 @@
           </ul>
         </section>
 
-        <section class="funcionalidade" id="capturar-sessao">
-          <h2>Abrir guia e capturar sessão</h2>
+        <section class="funcionalidade" id="pedido-do-google">
+          <h2>Quando o Google pede o login</h2>
           <p>
-            É a saída para quando o login automático falha: você entra à mão na guia do sistema e o
-            HUB SNK guarda a sessão. Cada cartão mostra a situação da sessão:
-            <strong>Sessão ativa até</strong> a data e a hora,
-            <strong>Sankhya ID salvo, sem sessão capturada</strong> ou
-            <strong>Sem Sankhya ID</strong>. Capturar a sessão do Experience também ensina ao
-            aplicativo qual é o seu usuário lá, o que as Ordens de Serviço precisam.
+            O HUB SNK nunca digita a senha do Google. Se a sua conta Google sair do aplicativo, ou
+            se o Google pedir a senha ou a verificação em duas etapas, o login automático do
+            SankhyaOm para e o sino avisa. Um aviso só, mesmo que a guia e a Agenda parem ao mesmo
+            tempo.
           </p>
 
           <h3>Passo a passo</h3>
           <ol class="passos">
             <li>
-              Na aba <strong>Sankhya</strong> das Configurações, no cartão
-              <strong>SankhyaOm</strong> ou <strong>Experience</strong>, clique em
-              <strong>Abrir guia</strong>.
-              <figure>
-                <img
-                  src="img/sankhya-id/capturar-01-cartao.webp"
-                  alt="Cartão Experience sem sessão capturada, com Abrir guia e Capturar sessão"
-                  width="1264"
-                  height="821"
-                  loading="lazy"
-                />
-              </figure>
+              O sino mostra a notificação <strong>SankhyaOm pede o login do Google</strong>, com o
+              botão <strong>Entrar</strong>.
             </li>
             <li>
-              O aplicativo mostra a guia do sistema. Faça o login nela.
-              <!-- print-pendente: terceiros: SankhyaOm e Experience (tela de login na guia) -->
+              Clique em <strong>Entrar</strong> (ou em <strong>Entrar com Google</strong>, na aba
+              Sankhya das Configurações). A janela do login abre, com o e-mail já enviado.
             </li>
             <li>
-              Volte à guia <strong>Painel</strong>; as Configurações continuam abertas. Clique em
-              <strong>Capturar sessão</strong> no mesmo cartão. O aviso
-              <strong>Sessão capturada.</strong> aparece, e o cartão passa a
-              <strong>Sessão ativa até</strong>.
-              <figure>
-                <img
-                  src="img/sankhya-id/capturar-02-capturada.webp"
-                  alt="Selo Sessão ativa destacado no cartão Experience"
-                  width="1264"
-                  height="821"
-                  loading="lazy"
-                />
-              </figure>
+              Faça o login no Google. A janela fecha sozinha, o SankhyaOm volta a ficar
+              <strong>Conectado</strong>, e o login automático segue como antes.
+              <!-- print-pendente: terceiros: janela Entrar com Google (login do Google) -->
             </li>
           </ol>
 
           <h3>Configurações que dependem ou alteram</h3>
           <ul>
             <li>
-              <a href="configuracoes.html#sankhya-id-sessao-sankhyaom"
+              <a href="configuracoes.html#sankhya-id-sankhyaom"
                 >Configurações › Sankhya › SankhyaOm</a
-              >
-              e
-              <a href="configuracoes.html#sankhya-id-sessao-experience">Experience</a>: os cartões
-              desta seção.
+              >: o botão Entrar com Google e o selo do SankhyaOm.
             </li>
           </ul>
 
           <h3>Depende de</h3>
           <ul>
-            <li>
-              <a href="guias-e-navegacao.html#guias-fixas">Guias SankhyaOm e Experience</a>
-            </li>
-            <li>
-              É usado por: <a href="ordens-de-servico.html#visao-geral">Ordens de Serviço</a> e
-              <a href="agenda-de-recursos.html#atualizar-da-sankhya">Agenda de Recursos</a>.
-            </li>
+            <li><a href="#login-automatico">Login automático</a></li>
+            <li><a href="lembretes-e-notificacoes.html">Lembretes e notificações</a>: o sino.</li>
           </ul>
         </section>
 
         <section class="funcionalidade" id="sessao-da-experience">
-          <h2>Sessão da Experience em segundo plano</h2>
+          <h2>Sessão do Experience em segundo plano</h2>
           <p>
             Uma janela invisível do aplicativo entra no Experience com o Sankhya ID, renova a sessão
             10 minutos antes de ela vencer e a repassa ao Painel a cada 15 segundos. Por isso as
@@ -339,13 +347,12 @@
           <h3>Passo a passo</h3>
           <ol class="passos">
             <li>
-              Não há nada para fazer. Para conferir, veja o selo do cartão
-              <strong>Experience</strong> na aba Sankhya: <strong>Sessão ativa até</strong> a data e
-              a hora em que a sessão vence.
+              Não há nada para fazer. Para conferir, veja o selo da linha
+              <strong>Experience</strong> na aba Sankhya: <strong>Conectado</strong>.
               <figure>
                 <img
                   src="img/sankhya-id/sessao-experience-01.webp"
-                  alt="Selo Sessão ativa do cartão Experience destacado"
+                  alt="Selo Conectado da linha Experience destacado"
                   width="1264"
                   height="821"
                   loading="lazy"
@@ -357,14 +364,14 @@
           <h3>Configurações que dependem ou alteram</h3>
           <ul>
             <li>
-              <a href="configuracoes.html#sankhya-id-usuario-e-senha"
-                >Configurações › Sankhya › Usuário e senha</a
+              <a href="configuracoes.html#sankhya-id-email-e-senha"
+                >Configurações › Sankhya › E-mail e senha</a
               >: o login usado pela janela invisível.
             </li>
             <li>
-              <a href="configuracoes.html#sankhya-id-sessao-experience"
+              <a href="configuracoes.html#sankhya-id-experience"
                 >Configurações › Sankhya › Experience</a
-              >: onde a sessão aparece.
+              >: onde a conexão aparece.
             </li>
             <li>
               <a href="configuracoes.html#acessos-terceiro">Configurações › Acessos › Terceiro</a>:
@@ -374,7 +381,7 @@
 
           <h3>Depende de</h3>
           <ul>
-            <li><a href="#salvar-sankhya-id">Salvar o Sankhya ID</a></li>
+            <li><a href="#salvar-sankhya-id">Conectar o SankhyaOm e o Experience</a></li>
             <li>
               É usado por: <a href="ordens-de-servico.html#visao-geral">Ordens de Serviço</a> e
               <a href="agenda-de-recursos.html#situacao-no-experience"
@@ -387,13 +394,13 @@
         <section class="funcionalidade" id="bloqueio-de-conta">
           <h2>Proteção contra bloqueio da conta</h2>
           <p>
-            Se a senha foi trocada fora do HUB SNK, o login automático repetiria a senha antiga até
-            o Sankhya bloquear a conta. Para evitar isso, o HUB SNK envia a senha salva no máximo
-            <strong>duas vezes</strong> sem conseguir entrar. Depois disso, todo login automático
-            para: nas guias, na Agenda e na sessão do Experience. As duas tentativas valem para tudo
-            junto, mesmo quando as guias e a Agenda tentam entrar ao mesmo tempo, e reabrir ou
-            atualizar o aplicativo não libera tentativas novas. Só salvar o Sankhya ID de novo
-            libera.
+            Só o Experience usa a senha salva. Se ela foi trocada fora do HUB SNK, o login
+            automático repetiria a senha antiga até o Sankhya bloquear a conta. Para evitar isso, o
+            HUB SNK envia a senha salva no máximo <strong>duas vezes</strong> sem conseguir entrar.
+            Depois disso, o login automático do Experience para: na guia e na sessão em segundo
+            plano. As duas tentativas valem para tudo junto, e reabrir ou atualizar o aplicativo não
+            libera tentativas novas. Só conectar o Experience de novo libera. O SankhyaOm não é
+            afetado, porque entra pelo Google.
           </p>
 
           <h3>Passo a passo</h3>
@@ -406,12 +413,12 @@
               a conta pelo e-mail antes de continuar.
             </li>
             <li>
-              Na Agenda, a mensagem acima do calendário avisa que o
-              <strong>login automático</strong> foi <strong>suspenso</strong>.
+              Na aba Sankhya das Configurações, o <strong>Conectar</strong> do Experience avisa que
+              o <strong>login automático</strong> foi <strong>suspenso</strong>.
               <figure>
                 <img
-                  src="img/sankhya-id/bloqueio-01-agenda.webp"
-                  alt="Mensagem de login automático suspenso acima do calendário da Agenda"
+                  src="img/sankhya-id/bloqueio-01-cartao.webp"
+                  alt="Mensagem de login automático suspenso no cartão do Sankhya ID"
                   width="1264"
                   height="821"
                   loading="lazy"
@@ -419,26 +426,23 @@
               </figure>
             </li>
             <li>
-              Confira o usuário e a senha e <a href="#salvar-sankhya-id">salve o Sankhya ID</a> de
-              novo. O login automático volta na hora.
+              Confira a senha e clique em <strong>Conectar</strong> de novo. O login automático
+              volta na hora.
             </li>
           </ol>
 
           <h3>Configurações que dependem ou alteram</h3>
           <ul>
             <li>
-              <a href="configuracoes.html#sankhya-id-usuario-e-senha"
-                >Configurações › Sankhya › Usuário e senha</a
-              >: salvar de novo destrava o login automático.
+              <a href="configuracoes.html#sankhya-id-experience"
+                >Configurações › Sankhya › Experience</a
+              >: conectar de novo destrava o login automático.
             </li>
           </ul>
 
           <h3>Depende de</h3>
           <ul>
             <li><a href="#login-automatico">Login automático</a></li>
-            <li>
-              <a href="agenda-de-recursos.html#avisos-de-erro">Avisos da Agenda de Recursos</a>
-            </li>
           </ul>
         </section>
 
@@ -448,7 +452,7 @@
             Para quem não tem acesso ao SankhyaOm nem ao Experience. Marcado, esconde o que depende
             deles: a aba Sankhya, a aba Avisos (o alerta da agenda), a Agenda e as OS do topo e do
             cadastro do cliente, os nomes completos do cliente e as guias SankhyaOm e Experience do
-            aplicativo. O login automático e a sessão da Experience param. As caixas Agenda e OS de
+            aplicativo. O login automático e a sessão do Experience param. As caixas Agenda e OS de
             Acessos ficam travadas, e o que estava marcado nelas não muda.
           </p>
 

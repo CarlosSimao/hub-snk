@@ -99,7 +99,7 @@ const esquemaDeLancamentoDeOs = z.object({
 /** O aviso para a tela; vazio quando o aceite foi enviado. Nunca lança: a OS já existe. */
 async function enviarParaAceite(experience: Experience, os: OsLancada): Promise<string> {
   if (!os.aceitePermitido) {
-    return 'A Experience pede o aprovador antes do aceite: envie pela aba Aceite de OS de lá.';
+    return 'O Experience pede o aprovador antes do aceite: envie pela aba Aceite de OS de lá.';
   }
   try {
     await experience.enviarParaAceite(os);
@@ -293,7 +293,7 @@ export function registrarRotasDeAgenda(
       // Sem o login salvo, a janela oculta não entra no ERP e o erro chegaria genérico.
       if (!(await credenciais.status('sankhya-erp')).definido) {
         return resposta.status(400).send({
-          mensagem: 'Salve o Sankhya ID (usuário e senha) para consultar a agenda.',
+          mensagem: 'Conecte o SankhyaOm em Configurações › Sankhya para consultar a agenda.',
           configuracaoPendente: 'login-erp',
         });
       }
@@ -343,7 +343,7 @@ export function registrarRotasDeAgenda(
    * FAPs dele (negociações do ERP com `tipo: "2"`) e testa nesse dia em cada
    * um — é sempre pro usuário logado, sem seleção de pessoa.
    *
-   * A tela fecha a requisição quando o usuário troca de dia; a consulta da Experience é
+   * A tela fecha a requisição quando o usuário troca de dia; a consulta do Experience é
    * cancelada junto, para não ocupar a fila de quem está na tela.
    */
   servidor.get<{ Querystring: { codparc?: string; dia?: string } }>(
@@ -393,12 +393,12 @@ export function registrarRotasDeAgenda(
 
   /*
    * Uma gravação por vez: o duplo clique, ou a mesma OS lançada de duas telas, viraria
-   * duas OS na Experience.
+   * duas OS no Experience.
    */
   let lancandoOs = false;
 
   /**
-   * Lança a OS do dia sobre a tarefa aberta do parceiro na Experience e, se pedido, envia
+   * Lança a OS do dia sobre a tarefa aberta do parceiro no Experience e, se pedido, envia
    * para o aceite do cliente. Falha no aceite não desfaz a OS: volta como aviso, para a
    * tela não oferecer lançar de novo.
    */
@@ -423,7 +423,7 @@ export function registrarRotasDeAgenda(
     try {
       const fapIds = await fapsDoParceiroNoErp(credenciais, codparc);
       const os = await experience.lancarOs({ fapIds, dia, horarios, tarefasRealizadas, tipo });
-      requisicao.log.info({ numeroOs: os.numeroOs, dia }, 'OS lançada na Experience');
+      requisicao.log.info({ numeroOs: os.numeroOs, dia }, 'OS lançada no Experience');
       const avisoDoAceite = dados.data.enviarParaAceite
         ? await enviarParaAceite(experience, os)
         : '';

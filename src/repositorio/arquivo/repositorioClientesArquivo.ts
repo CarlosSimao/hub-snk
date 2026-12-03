@@ -1060,7 +1060,7 @@ export class RepositorioClientesArquivo implements RepositorioClientes {
         agendaCodparc: _agendaCodparcRemovido,
         agendaCodparcs: _agendaCodparcsRemovido,
         agendaRecursoUsuario: _agendaRecursoUsuarioRemovido,
-        // Campo removido: o vínculo com a Experience passou a ser só o `person_id` da
+        // Campo removido: o vínculo com o Experience passou a ser só o `person_id` da
         // configuração geral, sem `implantation_id` por cliente.
         experienceProjetoId: _experienceProjetoIdRemovido,
         ...cliente

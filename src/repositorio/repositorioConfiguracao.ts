@@ -82,7 +82,7 @@ export interface RepositorioConfiguracao {
 
   ler(): Promise<ConfiguracaoGlobal>;
   salvar(configuracao: ConfiguracaoParaSalvar): Promise<ConfiguracaoGlobal>;
-  /** Escrita isolada do `person_id` da Experience, fora do fluxo da tela de configuração. */
+  /** Escrita isolada do `person_id` do Experience, fora do fluxo da tela de configuração. */
   definirExperiencePersonId(personId: string): Promise<ConfiguracaoGlobal>;
   /** Escrita isolada do `CODUSU` do SankhyaOm, digitado em Sankhya ID. */
   definirSankhyaOmCodUsu(codusu: string): Promise<ConfiguracaoGlobal>;

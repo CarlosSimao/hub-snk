@@ -1,5 +1,5 @@
 /**
- * Cliente do shell para o backend: empurra a sessão da Experience capturada na aba
+ * Cliente do shell para o backend: empurra a sessão do Experience capturada na aba
  * (ver sessions.ts) para `Credenciais`/`SessaoDoDesktop` do lado do backend, e limpa
  * no logout real — ver src/rotas/rotasSankhya.ts (`POST`/`DELETE /api/sankhya/desktop/sessao/:sistema`).
  * Usa o mesmo token do bridge (mesma direção de confiança, ver bridgeServer.ts).
@@ -42,6 +42,15 @@ export function pushSessaoExperience(dados: {
 /** `desde` identifica a suspensão: o backend não repete a notificação da mesma. */
 export function avisarLoginAutomaticoSuspenso(desde: string): Promise<boolean> {
   return chamar('/api/sistema/login-automatico-suspenso', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ desde }),
+  });
+}
+
+/** `desde` identifica o pedido: o backend não repete a notificação do mesmo. */
+export function avisarSankhyaPedeGoogle(desde: string): Promise<boolean> {
+  return chamar('/api/sistema/sankhya-pede-google', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ desde }),

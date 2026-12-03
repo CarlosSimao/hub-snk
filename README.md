@@ -4,7 +4,7 @@
 [![Licença](https://img.shields.io/github/license/CarlosSimao/hub-snk)](LICENSE)
 
 Hub local de cadastro de clientes, das bases e dos repositórios Git de cada
-um, com o SankhyaOm e a Experience abertos em guias do próprio aplicativo. Roda
+um, com o SankhyaOm e o Experience abertos em guias do próprio aplicativo. Roda
 na sua máquina, sem Docker, sem banco de dados e sem conta para criar.
 
 O cadastro fica na sua máquina. Ele só sai dela se você ligar a cópia no seu próprio
@@ -87,7 +87,7 @@ Na primeira abertura, um assistente de boas-vindas pergunta, em quatro passos r�
 - nome, empresa, time e e-mail, todos opcionais;
 - o seu **perfil profissional** — Consultor, Analista, Gerente de Projetos ou
   Desenvolvedor —, que define as abas visíveis;
-- se você tem login no SankhyaOm e na Experience. Quem não tem é **Terceiro**: some
+- se você tem login no SankhyaOm e no Experience. Quem não tem é **Terceiro**: some
   o que depende deles (Sankhya ID, Agenda, OS e as guias dos dois sistemas).
 
 Tudo pode ser mudado depois em _Configurações_ › _Geral_ e _Configurações_ › _Acessos_.
@@ -115,8 +115,8 @@ A janela tem guias no topo:
 | Guia                | O que é                                                                                      |
 | ------------------- | -------------------------------------------------------------------------------------------- |
 | **Painel**          | O HUB SNK: Resumo do dia, clientes, bases, repositórios, ambiente local e agenda             |
-| **SankhyaOm**       | O ERP, que loga sozinho com o Sankhya ID salvo                                               |
-| **Experience**      | A Experience, com o mesmo login automático                                                   |
+| **SankhyaOm**       | O ERP, que entra sozinho pelo e-mail do Sankhya ID (o Google, quando pedido, é com você)     |
+| **Experience**      | O Experience, com o mesmo login automático                                                   |
 | Uma por base aberta | Cada base de cliente abre na sua própria guia, isolada das outras, com o login já preenchido |
 
 Onde os links do cadastro abrem — bases, repositórios, links gerais e links de
@@ -178,12 +178,13 @@ computador — não lê o cadastro. O painel recebe o token do aplicativo sem nu
 vê-lo, e por isso só funciona dentro dele. O backend confere ainda se cada
 requisição veio mesmo da própria máquina e recusa o resto — inclusive um site
 aberto no seu navegador tentando falar com o programa. As rotas que só o
-aplicativo chama (sessão da Experience, senha para o login automático,
+aplicativo chama (sessão do Experience, senha para o login automático,
 encerramento) exigem o token no cabeçalho, que a tela não tem. Como as
 conferências funcionam está em [docs/api.md](docs/api.md#autenticação).
 
-O Sankhya ID (um usuário e uma senha, que valem para o SankhyaOm e para a Experience)
-fica no cofre do sistema operacional, cifradas pelo aplicativo — nunca em texto puro.
+O Sankhya ID (o e-mail, que vale para o SankhyaOm e para o Experience, e a senha, que só o
+Experience usa: o SankhyaOm entra pela conta Google) fica no cofre do sistema operacional,
+cifrado pelo aplicativo — nunca em texto puro.
 
 ---
 
@@ -206,15 +207,15 @@ Os logs do aplicativo ficam em `%APPDATA%\HUB SNK\log` (`desktop.log` e
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Cadastro de clientes**    | Bases do ERP com usuário, senha e banco vinculado, repositórios Git, links avulsos, projetos e anotações livres                                                                                       |
 | **Guias do Sankhya**        | SankhyaOm e Experience dentro do aplicativo; cada base de cliente numa guia isolada, com usuário e senha preenchidos                                                                                  |
-| **Agenda de Recursos**      | Lida por uma janela oculta que loga no SankhyaOm sozinha; lança a OS do dia na Experience e ocorrências (férias, folga) no ERP; mostra a Solicitação de Serviços (DS) citada no evento, com os anexos |
+| **Agenda de Recursos**      | Lida por uma janela oculta que loga no SankhyaOm sozinha; lança a OS do dia no Experience e ocorrências (férias, folga) no ERP; mostra a Solicitação de Serviços (DS) citada no evento, com os anexos |
 | **Resumo do dia**           | A tela inicial do Painel: agenda de hoje, lembretes do dia, repositórios com pendência e OS não concluídas, cada item com seu atalho                                                                  |
-| **Notificações**            | Sino do topo e aviso do Windows, com som e e-mail opcional: evento da agenda sem tarefa na Experience e lembretes                                                                                     |
+| **Notificações**            | Sino do topo e aviso do Windows, com som e e-mail opcional: evento da agenda sem tarefa no Experience e lembretes                                                                                     |
 | **Lembretes**               | Aba própria no menu: numa data ou recorrentes (cron), ligados a um cliente ou projeto, com aviso e e-mail opcional                                                                                    |
 | **Kanban**                  | Quadro por projeto e por cliente, mais um Kanban geral; colunas e tipos cadastráveis; a IA gera as tarefas do escopo. JSON e MCP                                                                      |
 | **Importação de favoritos** | Transforma favoritos do Chrome, Edge, Opera, Firefox ou Safari em bases, deduzindo Produção ou Teste do nome                                                                                          |
 | **Botões do repositório**   | Abrem a pasta, o terminal, a IDE configurada e o assistente de IA (num terminal novo); e editam o `.sankhya-mcp.env` do MCP Claude                                                                    |
 | **Busca rápida**            | `Ctrl+K` no aplicativo ou `Ctrl+Shift+Espaço` em qualquer programa: acha cliente, base, repositório, link, contato ou atalho e abre                                                                   |
-| **Buscar na página**        | `Ctrl+F` em qualquer guia, inclusive na Experience e no SankhyaOm: destaca as ocorrências e anda entre elas, como no Chrome                                                                           |
+| **Buscar na página**        | `Ctrl+F` em qualquer guia, inclusive no Experience e no SankhyaOm: destaca as ocorrências e anda entre elas, como no Chrome                                                                           |
 | **Comunicação**             | WhatsApp Web, Gmail, Google Chat, Google Agenda e Meet na barra lateral; o contato abre a conversa ou um e-mail do HUB SNK                                                                            |
 | **Atalhos**                 | Lista de programas da sua máquina, iniciados com um clique pelo botão de raio, com busca a partir de seis cadastrados                                                                                 |
 | **Bases locais (Local)**    | Ligam, param e reiniciam o WildFly da sua máquina, com a situação do serviço, o log ao vivo e o `.sankhya-mcp.env` da instalação                                                                      |
@@ -241,15 +242,17 @@ Cada uma em detalhe, com as regras, em
 
 ## Solução de problemas
 
-| Sintoma                                                                                      | O que fazer                                                                                                                                                                                                                                                                      |
-| -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| _"HUB SNK — o backend não subiu"_ ao abrir                                                   | Com _"A porta 4100 já está em uso por outro programa, que não é o backend do HUB SNK"_, feche esse programa e abra o HUB SNK de novo: o aplicativo não usa um backend que não é dele. Sem essa frase, o backend falhou, e as últimas linhas estão na mensagem e em `backend.log` |
-| _"HUB SNK — a ponte com o backend não abriu"_ ao abrir                                       | A porta 4103 está ocupada por outro programa. Sankhya ID, Agenda e login automático ficam indisponíveis até você fechar esse programa e abrir o HUB SNK de novo                                                                                                                  |
-| O painel não carrega nada e o log do backend mostra _"Requisição sem token válido recusada"_ | O painel foi aberto fora do aplicativo, num navegador comum. Ele só funciona dentro do HUB SNK, que entrega o token da API à guia Painel                                                                                                                                         |
-| A agenda diz que o login automático falhou ou que não há usuário e senha salvos              | Confira o usuário e a senha no Sankhya ID e tente de novo                                                                                                                                                                                                                        |
-| A agenda diz _"login automático suspenso: ..."_, ou as guias pararam de logar sozinhas       | O Sankhya recusou a senha salva duas vezes seguidas, e o login automático parou para não bloquear a conta. Salve usuário e senha de novo no Sankhya ID (ou reabra o aplicativo)                                                                                                  |
-| Os botões de Git não fazem nada                                                              | O `git` precisa estar no PATH. Confira com `git --version` num terminal novo                                                                                                                                                                                                     |
-| Mensagem sobre esquema mais novo ao iniciar                                                  | O cadastro foi gravado por uma versão mais nova do HUB SNK. Instale a versão mais recente                                                                                                                                                                                        |
+| Sintoma                                                                                            | O que fazer                                                                                                                                                                                                                                                                      |
+| -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| _"HUB SNK — o backend não subiu"_ ao abrir                                                         | Com _"A porta 4100 já está em uso por outro programa, que não é o backend do HUB SNK"_, feche esse programa e abra o HUB SNK de novo: o aplicativo não usa um backend que não é dele. Sem essa frase, o backend falhou, e as últimas linhas estão na mensagem e em `backend.log` |
+| _"HUB SNK — a ponte com o backend não abriu"_ ao abrir                                             | A porta 4103 está ocupada por outro programa. Sankhya ID, Agenda e login automático ficam indisponíveis até você fechar esse programa e abrir o HUB SNK de novo                                                                                                                  |
+| O painel não carrega nada e o log do backend mostra _"Requisição sem token válido recusada"_       | O painel foi aberto fora do aplicativo, num navegador comum. Ele só funciona dentro do HUB SNK, que entrega o token da API à guia Painel                                                                                                                                         |
+| A agenda diz que o login automático falhou ou que não há Sankhya ID salvo                          | Em Configurações › Sankhya, confira o e-mail e clique em Entrar com Google                                                                                                                                                                                                       |
+| O sino avisa _"SankhyaOm pede o login do Google"_                                                  | O Google pediu a senha ou a verificação em duas etapas, que o HUB SNK nunca preenche. Clique em Entrar na notificação e faça o login na janela que abrir                                                                                                                         |
+| O Sankhya ID diz _"o SankhyaOm agora entra pelo e-mail do Google"_                                 | O que está salvo não é um e-mail. Informe o seu e-mail em Configurações › Sankhya e clique em Entrar com Google                                                                                                                                                                  |
+| O sino avisa _"Login automático do Sankhya suspenso"_, ou a guia Experience parou de logar sozinha | O Experience recusou a senha salva duas vezes seguidas, e o login automático dele parou para não bloquear a conta. Confira a senha do Experience em Configurações › Sankhya e clique em Conectar                                                                                 |
+| Os botões de Git não fazem nada                                                                    | O `git` precisa estar no PATH. Confira com `git --version` num terminal novo                                                                                                                                                                                                     |
+| Mensagem sobre esquema mais novo ao iniciar                                                        | O cadastro foi gravado por uma versão mais nova do HUB SNK. Instale a versão mais recente                                                                                                                                                                                        |
 
 Se não estiver na lista, [abra uma issue](https://github.com/CarlosSimao/hub-snk/issues/new/choose)
 citando a versão que aparece no rodapé da tela, e sem colar senha, host,

@@ -21,7 +21,7 @@ const esquemaDaSessaoEmpurrada = z.object({
 
 /**
  * Só o shell desktop empurra sessão: sem o token dele, qualquer processo da
- * máquina poderia trocar o JWT que o backend usa na Experience.
+ * máquina poderia trocar o JWT que o backend usa no Experience.
  */
 function registrarRotasDeSessaoDoDesktop(
   servidor: FastifyInstance,
@@ -50,7 +50,7 @@ function registrarRotasDeSessaoDoDesktop(
     /*
      * O shell empurra a cada 15s mesmo sem mudança nenhuma (ver `desktop/src/main.ts`):
      * só redescobre o `person_id` quando o token muda de verdade (login, renovação,
-     * ou backend reiniciado sem sessão em memória), senão vira uma chamada à Experience
+     * ou backend reiniciado sem sessão em memória), senão vira uma chamada ao Experience
      * a cada tick, para sempre.
      */
     const tokenAnterior = sessaoDoDesktop.obter()?.token;
@@ -77,7 +77,7 @@ function registrarRotasDeSessaoDoDesktop(
 }
 
 /**
- * Best-effort: se a Experience estiver fora do ar ou o token ainda não valer,
+ * Best-effort: se o Experience estiver fora do ar ou o token ainda não valer,
  * a captura da sessão continua ok — só o `person_id` fica para a próxima.
  */
 async function atualizarExperiencePersonId(
@@ -140,9 +140,10 @@ export function registrarRotasDeSankhya(
   servidor.post<{ Body: { usuario?: unknown; senha?: unknown } }>(
     '/api/sankhya/id',
     async (requisicao, resposta) => {
-      const { usuario, senha } = requisicao.body ?? {};
-      if (typeof usuario !== 'string' || typeof senha !== 'string' || !usuario.trim() || !senha) {
-        return resposta.status(400).send({ mensagem: 'Informe usuário e senha.' });
+      const { usuario, senha = '' } = requisicao.body ?? {};
+      // Só o e-mail é obrigatório: a senha é do Experience, e o SankhyaOm entra pelo Google.
+      if (typeof usuario !== 'string' || typeof senha !== 'string' || !usuario.trim()) {
+        return resposta.status(400).send({ mensagem: 'Informe o e-mail.' });
       }
 
       try {
@@ -161,44 +162,43 @@ export function registrarRotasDeSankhya(
     }
   });
 
-  /**
-   * Abre a janela do hub na tela de login, e depois lê o cookie de sessão
-   * dela. Dois passos de propósito: entre um e outro, quem digita a senha é o
-   * usuário — o hub nunca vê a senha, só o que sobra depois.
+  /*
+   * Abre a janela "Entrar com Google" no shell e espera a pessoa terminar o login nela.
+   * Só o SankhyaOm entra pelo Google.
    */
-  for (const acao of ['abrir', 'capturar', 'autologin'] as const) {
-    servidor.post<{ Params: { sistema: string } }>(
-      `/api/sankhya/navegador/${acao}/:sistema`,
-      async (requisicao, resposta) => {
-        const { sistema } = requisicao.params;
-        if (!ehSistemaValido(sistema)) {
-          return resposta.status(404).send({ mensagem: `sistema "${sistema}" não existe` });
-        }
+  servidor.post('/api/sankhya/navegador/google/sankhya-erp', async (_requisicao, resposta) => {
+    try {
+      const resultado = await credenciais.entrarComGoogle();
+      if (!resultado.ok) {
+        return resposta.status(409).send({ mensagem: resultado.erro ?? 'O login não terminou.' });
+      }
+      return resultado;
+    } catch (erro) {
+      return responderErroDoShell(resposta, erro);
+    }
+  });
 
-        try {
-          if (acao === 'abrir') {
-            return await credenciais.abrirNavegador(sistema);
-          }
+  /* Loga sozinho na guia do sistema com a credencial do cofre e captura a sessão em seguida. */
+  servidor.post<{ Params: { sistema: string } }>(
+    '/api/sankhya/navegador/autologin/:sistema',
+    async (requisicao, resposta) => {
+      const { sistema } = requisicao.params;
+      if (!ehSistemaValido(sistema)) {
+        return resposta.status(404).send({ mensagem: `sistema "${sistema}" não existe` });
+      }
 
-          // `capturar` só lê o cookie da guia (usuário já logou na mão); `autologin`
-          // loga sozinho com a credencial do cofre e captura em seguida.
-          const resultado =
-            acao === 'autologin'
-              ? await credenciais.autoLoginSankhya(sistema)
-              : await credenciais.capturarSessao(sistema);
-          if (!resultado.ok) {
-            return resposta
-              .status(409)
-              .send({ mensagem: resultado.erro ?? 'Nenhum cookie capturado.' });
-          }
-          if (sistema === 'sankhya-experience') {
-            await atualizarExperiencePersonId(experience, repositorioDeConfiguracao);
-          }
-          return resultado;
-        } catch (erro) {
-          return responderErroDoShell(resposta, erro);
+      try {
+        const resultado = await credenciais.autoLoginSankhya(sistema);
+        if (!resultado.ok) {
+          return resposta.status(409).send({ mensagem: resultado.erro ?? 'O login não terminou.' });
         }
-      },
-    );
-  }
+        if (sistema === 'sankhya-experience') {
+          await atualizarExperiencePersonId(experience, repositorioDeConfiguracao);
+        }
+        return resultado;
+      } catch (erro) {
+        return responderErroDoShell(resposta, erro);
+      }
+    },
+  );
 }

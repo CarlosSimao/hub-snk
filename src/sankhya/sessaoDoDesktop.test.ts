@@ -32,7 +32,7 @@ describe('SessaoDoDesktop', () => {
     assert.notEqual(sessao.obter(), undefined);
   });
 
-  it('esquece a sessão ao limpar, como no logout da Experience', () => {
+  it('esquece a sessão ao limpar, como no logout do Experience', () => {
     const sessao = new SessaoDoDesktop();
     sessao.definir({ usuario: 'u', token: 't', expira: '' });
     sessao.limpar();

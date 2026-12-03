@@ -1,5 +1,5 @@
 /**
- * Sankhya ID (usuário e senha, os mesmos para o SankhyaOm e para a Experience) e a sessão
+ * Sankhya ID (o e-mail, o mesmo para o SankhyaOm e para o Experience, e a senha do Experience) e a sessão
  * de cada um dos dois, guardados pelo cofre do shell desktop (`safeStorage` do Electron)
  * — nunca em texto puro pelo HUB SNK.
  *
@@ -20,7 +20,7 @@ export interface SegredoSankhya {
   senha: string;
   /** Cookies serializados como cabeçalho `Cookie`. */
   sessao: string;
-  /** JWT do `localStorage` — é o que a API da Experience aceita. */
+  /** JWT do `localStorage` — é o que a API do Experience aceita. */
   token: string;
   /** ISO-8601 do `exp` do JWT, quando há um. */
   expira: string;
@@ -28,6 +28,8 @@ export interface SegredoSankhya {
 
 /** A consulta atravessa o shell, a guia do ERP e o Sankhya — bem além do padrão. */
 const TIMEOUT_DAS_CONSULTAS_NA_GUIA_MS = 120_000;
+/** A janela do shell espera a pessoa até 5 minutos; o minuto a mais cobre a captura. */
+const TIMEOUT_DO_LOGIN_COM_GOOGLE_MS = 6 * 60_000;
 
 /** O que o shell devolve nas rotas de credencial, sem o `sistema`. */
 type RespostaCredencial = Omit<StatusCredencial, 'sistema'>;
@@ -117,11 +119,15 @@ export class Credenciais {
     return this.#statusDoId(corpo);
   }
 
-  /** Tira o Sankhya ID e as sessões dos dois sistemas. */
+  /**
+   * Tira o Sankhya ID e as sessões dos dois sistemas. A do Experience que o shell empurrou
+   * sai junto: sem isso, a tela a mostraria conectada até o próximo ciclo do shell.
+   */
   async remover(): Promise<StatusDoSankhyaId> {
     const corpo = await this.#requisitar<StatusDoSankhyaId>('/credentials/id', {
       method: 'DELETE',
     });
+    this.#sessaoDoDesktop.limpar();
     return this.#statusDoId(corpo);
   }
 
@@ -134,7 +140,7 @@ export class Credenciais {
   }
 
   /**
-   * A senha guardada no cofre, e nada mais — nem a sessão empurrada da
+   * A senha guardada no cofre, e nada mais — nem a sessão empurrada do
    * Experience, que não tem senha, serve aqui.
    */
   async revelarSenha(): Promise<string> {
@@ -246,31 +252,8 @@ export class Credenciais {
   }
 
   /**
-   * Mostra a aba do sistema no shell, na tela de login. Passos separados de
-   * propósito: entre abrir e capturar, quem age é o usuário, digitando a senha
-   * na aba — o hub nunca vê a senha, só o cookie que sobra depois.
-   */
-  abrirNavegador(sistema: SistemaSankhya): Promise<{ url: string }> {
-    return this.#requisitar<{ url: string }>(`/browser/abrir/${sistema}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({}),
-    });
-  }
-
-  /** Lê os cookies daquela aba e guarda cifrados. */
-  capturarSessao(
-    sistema: SistemaSankhya,
-  ): Promise<{ ok: boolean; cookies: number; erro?: string }> {
-    return this.#requisitar<{ ok: boolean; cookies: number; erro?: string }>(
-      `/browser/capturar/${sistema}`,
-      { method: 'POST' },
-    );
-  }
-
-  /**
    * Loga sozinho na guia do sistema com a credencial salva no cofre e já captura a
-   * sessão depois — sem passo manual de "abrir aba" nem "capturar sessão".
+   * sessão depois.
    */
   autoLoginSankhya(
     sistema: SistemaSankhya,
@@ -279,6 +262,15 @@ export class Credenciais {
       `/browser/autologin/${sistema}`,
       { method: 'POST' },
       { timeoutMs: TIMEOUT_DAS_CONSULTAS_NA_GUIA_MS },
+    );
+  }
+
+  /** Abre a janela "Entrar com Google" no shell e espera o login terminar nela. */
+  entrarComGoogle(): Promise<{ ok: boolean; cookies: number; erro?: string }> {
+    return this.#requisitar<{ ok: boolean; cookies: number; erro?: string }>(
+      '/browser/google/sankhya-erp',
+      { method: 'POST' },
+      { timeoutMs: TIMEOUT_DO_LOGIN_COM_GOOGLE_MS },
     );
   }
 }

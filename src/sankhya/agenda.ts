@@ -50,7 +50,7 @@ export function chaveNome(nome: string): string {
 
 /**
  * Duas chaves de `chaveNome` são do mesmo parceiro quando uma começa com a outra: o
- * cadastro costuma ter só o começo ("Konica") do nome do ERP ou da Experience ("KONICA
+ * cadastro costuma ter só o começo ("Konica") do nome do ERP ou do Experience ("KONICA
  * MINOLTA BUSINESS SOLUTIONS DO BRASIL LTDA"). Chave vazia não casa com nada — sem a
  * guarda, `startsWith('')` casaria com todos.
  */

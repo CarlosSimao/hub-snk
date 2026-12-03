@@ -285,14 +285,14 @@ describe('VerificadorDaAgendaDoDia', () => {
 
     assert.deepEqual(periodosAtualizados, [`${DIA}..${SEGUNDA_SEGUINTE}`]);
     assert.equal(emitidas.length, 1);
-    assert.equal(emitidas[0]?.titulo, 'Tarefa não lançada na Experience');
+    assert.equal(emitidas[0]?.titulo, 'Tarefa não lançada no Experience');
     assert.match(
       emitidas[0]?.mensagem ?? '',
       /28\/09\/2026, 08:00–12:00\): nenhuma tarefa nem OS no dia, há 7 dias\./,
     );
     assert.equal(
       emitidas[0]?.email?.assunto,
-      '[HUB SNK] Atenção - Tarefa não lançada na Experience (há 7 dias)',
+      '[HUB SNK] Atenção - Tarefa não lançada no Experience (há 7 dias)',
     );
   });
 
@@ -320,7 +320,7 @@ describe('VerificadorDaAgendaDoDia', () => {
     assert.equal(emitidas.length, 0);
   });
 
-  it('não cobra o evento marcado, nem consulta a Experience por ele', async () => {
+  it('não cobra o evento marcado, nem consulta o Experience por ele', async () => {
     decisoes = new Map([['1', { modo: 'nao-cobrar', gestorConfirmadoId: null }]]);
 
     await criarVerificador().verificar();
@@ -387,8 +387,8 @@ describe('VerificadorDaAgendaDoDia', () => {
     assert.equal(emitidas.length, 0);
   });
 
-  it('avisa uma vez por dia quando a sessão da Experience caiu', async () => {
-    situacoes.set(72965, new SessaoExpiradaError('Sessão da Experience expirada.'));
+  it('avisa uma vez por dia quando a sessão do Experience caiu', async () => {
+    situacoes.set(72965, new SessaoExpiradaError('Sessão do Experience expirada.'));
     const verificador = criarVerificador();
 
     await verificador.verificar();
@@ -432,12 +432,12 @@ describe('VerificadorDaAgendaDoDia', () => {
 
     it('DS que não pôde ser consultada não segura o e-mail e fica anotada', async () => {
       alerta = { ...alerta, contatoIdsEmCopia: ['gp'] };
-      solicitantes.set(3536, new Error('Sessão da Experience expirada.'));
+      solicitantes.set(3536, new Error('Sessão do Experience expirada.'));
 
       await criarVerificador().verificar();
 
       assert.deepEqual(emitidas[0]?.email?.copia, ['gp@empresa.com']);
-      assert.match(emitidas[0]?.avisoDaCopia ?? '', /DS 3536.*Sessão da Experience expirada/);
+      assert.match(emitidas[0]?.avisoDaCopia ?? '', /DS 3536.*Sessão do Experience expirada/);
     });
 
     it('sai no layout da cobrança, com quem cobra e a resposta para ele', async () => {

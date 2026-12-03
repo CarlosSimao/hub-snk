@@ -1,5 +1,5 @@
 /**
- * Captura do token da Experience (localStorage, com decodificação de `exp`). Cookie do
+ * Captura do token do Experience (localStorage, com decodificação de `exp`). Cookie do
  * ERP nunca é repassado ao backend: a Agenda vai pela ponte, consultada pela janela
  * oculta de `janelaAgendaOculta.ts`.
  */
@@ -42,7 +42,7 @@ export function decodificarJwt(token: string): { email: string; expIso: string }
 const VAZIA: SessaoExperience = { presente: false, usuario: '', token: '', expIso: '' };
 
 /**
- * Lê o `localStorage.token` de um `WebContents` já na origem da Experience — serve tanto
+ * Lê o `localStorage.token` de um `WebContents` já na origem do Experience — serve tanto
  * para a aba visível quanto para a janela oculta. Não loga evento: quem chama decide.
  */
 export async function capturarTokenDeWebContents(wc: WebContents): Promise<SessaoExperience> {
