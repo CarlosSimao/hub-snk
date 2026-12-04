@@ -9,6 +9,20 @@ número significa aqui.
 
 ## [Não publicado]
 
+## [2.29.1] - 2026-12-04
+
+### Corrigido
+
+- **Apresentar a tela no Meet**: ao clicar em **Apresentar** numa reunião aberta pelo HUB SNK,
+  o Meet mostrava **Você precisa conceder permissão para compartilhar a tela** e o seletor de
+  tela nem abria. Agora a janela **Escolha o que compartilhar** abre e a apresentação começa.
+
+### Alterado
+
+- **Dependências atualizadas**: o aplicativo do Windows passa a usar o Electron 45.5.0, e as
+  bibliotecas do servidor (envio de e-mail, agendador dos lembretes e arquivos estáticos)
+  foram para as versões mais recentes. Nada muda no uso.
+
 ## [2.29.0] - 2026-12-03
 
 ### O que fazer depois de atualizar
@@ -1301,6 +1315,7 @@ Primeira versão distribuída ao time.
   exposição significa antes de gravar.
 
 [não publicado]: https://github.com/CarlosSimao/hub-snk/compare/v2.18.1...HEAD
+[2.29.1]: https://github.com/CarlosSimao/hub-snk/compare/v2.29.0...v2.29.1
 [2.29.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.28.0...v2.29.0
 [2.28.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.27.5...v2.28.0
 [2.27.5]: https://github.com/CarlosSimao/hub-snk/compare/v2.27.4...v2.27.5
