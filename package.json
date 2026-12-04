@@ -28,7 +28,7 @@
     "empacotar-desktop": "npm --prefix desktop run empacotar"
   },
   "dependencies": {
-    "@fastify/static": "^10.1.8",
+    "@fastify/static": "^11.0.0",
     "croner": "^11.0.0",
     "fastify": "^5.12.1",
     "nodemailer": "^10.1.0",
