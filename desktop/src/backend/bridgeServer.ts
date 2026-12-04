@@ -393,13 +393,17 @@ export function criarBridgeServer(
       // pelo `POST /api/guias/abrir` do backend. A guia é a de um link `localhost` do painel.
       if (req.method === 'POST' && req.url === '/guias/abrir') {
         try {
-          const { url } = JSON.parse((await lerCorpo(req)) || '{}') as { url?: unknown };
+          const { url, titulo } = JSON.parse((await lerCorpo(req)) || '{}') as {
+            url?: unknown;
+            titulo?: unknown;
+          };
           const guias = tabs();
           if (!guias) {
             responderJson(res, 503, { erro: 'a janela do HUB SNK ainda não abriu' });
             return;
           }
-          if (typeof url !== 'string' || !guias.abrirGuiaLocal(url)) {
+          const nome = typeof titulo === 'string' ? titulo : undefined;
+          if (typeof url !== 'string' || !guias.abrirGuiaLocal(url, nome)) {
             responderJson(res, 400, { erro: 'informe { url } de um endereço desta máquina' });
             return;
           }

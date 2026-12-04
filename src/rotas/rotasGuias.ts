@@ -20,6 +20,11 @@ const esquemaDoCorpo = z.object({
   url: z
     .string({ error: 'Informe a url.' })
     .refine(ehEnderecoLocal, 'Só endereço desta máquina (localhost ou 127.x) abre em guia.'),
+  titulo: z
+    .string({ error: 'O título é texto.' })
+    .trim()
+    .max(80, 'Título com até 80 caracteres.')
+    .optional(),
 });
 
 /**
@@ -29,7 +34,8 @@ const esquemaDoCorpo = z.object({
  * Só endereço local: abrir um site qualquer a pedido de fora daria a qualquer processo
  * com o token uma guia do HUB SNK para enganar o usuário. A guia é a mesma de um link
  * `localhost` clicado no painel: isolada, sem login preenchido, e reabrir o mesmo
- * endereço foca a que já está aberta.
+ * endereço foca a que já está aberta. `titulo` dá nome à guia (o do atalho que abriu o
+ * programa, por exemplo); sem ele, `Local · <host>`.
  */
 export function registrarRotasDeGuias(
   servidor: FastifyInstance,
@@ -51,7 +57,7 @@ export function registrarRotasDeGuias(
       await ponteDoDesktop.requisitar('/guias/abrir', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ url: corpo.data.url }),
+        body: JSON.stringify({ url: corpo.data.url, titulo: corpo.data.titulo }),
       });
       return resposta.status(204).send();
     } catch (erro) {

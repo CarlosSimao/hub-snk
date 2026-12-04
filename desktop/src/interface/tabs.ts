@@ -702,8 +702,9 @@ export class TabManager {
    * como a Esteira de Deploy), isolada como uma base de cliente e sem login preenchido.
    * Reabrir a mesma origem foca a guia que já está aberta. O próprio hub fica de fora:
    * abrir o painel dentro dele mesmo não faz sentido. `false` quando o endereço não serve.
+   * `titulo` nomeia a guia (o do atalho que abriu o programa); sem ele, `Local · <host>`.
    */
-  abrirGuiaLocal(alvo: string): boolean {
+  abrirGuiaLocal(alvo: string, titulo?: string): boolean {
     let origin = '';
     try {
       origin = new URL(alvo).origin;
@@ -718,7 +719,7 @@ export class TabManager {
       {
         clienteId: '',
         baseId: '',
-        clienteNome: `Local · ${new URL(origin).host}`,
+        clienteNome: titulo?.trim() || `Local · ${new URL(origin).host}`,
         ambiente: 'outro',
         usuario: '',
         temSenha: false,

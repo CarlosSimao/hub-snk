@@ -7,8 +7,8 @@ import { registrarRotasDeGuias } from './rotasGuias.ts';
 function cenario(ponte?: PonteDoDesktop) {
   const servidor = Fastify();
   registrarRotasDeGuias(servidor, ponte);
-  return (url: unknown) =>
-    servidor.inject({ method: 'POST', url: '/api/guias/abrir', payload: { url } });
+  return (url: unknown, extra: Record<string, unknown> = {}) =>
+    servidor.inject({ method: 'POST', url: '/api/guias/abrir', payload: { url, ...extra } });
 }
 
 describe('POST /api/guias/abrir', () => {
@@ -32,6 +32,13 @@ describe('POST /api/guias/abrir', () => {
       caminho: '/guias/abrir',
       corpo: { url: 'http://127.0.0.1:8765/' },
     });
+
+    const comTitulo = await cenario(ponte)('http://127.0.0.1:8765/', { titulo: ' Esteira ' });
+    assert.equal(comTitulo.statusCode, 204);
+    assert.deepEqual(pedidos.at(-1), {
+      caminho: '/guias/abrir',
+      corpo: { url: 'http://127.0.0.1:8765/', titulo: 'Esteira' },
+    });
   });
 
   it('endereço de fora da máquina é 400 e não chega ao shell', async () => {
@@ -50,6 +57,10 @@ describe('POST /api/guias/abrir', () => {
       42,
     ]) {
       assert.equal((await cenario(ponte)(url)).statusCode, 400, String(url));
+    }
+    for (const titulo of [42, 'x'.repeat(81)]) {
+      const resposta = await cenario(ponte)('http://127.0.0.1:8765/', { titulo });
+      assert.equal(resposta.statusCode, 400, String(titulo));
     }
     assert.equal(chamou, false);
   });
