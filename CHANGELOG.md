@@ -9,6 +9,18 @@ número significa aqui.
 
 ## [Não publicado]
 
+## [2.30.0] - 2026-12-04
+
+### Adicionado
+
+- **Programa local abre a própria tela numa guia**: uma ferramenta da máquina iniciada por um
+  atalho (como a Esteira de Deploy) pode pedir para ser mostrada no HUB SNK. O aplicativo abre o
+  endereço dela numa guia própria, como um link `localhost` do Painel, e traz a janela para a
+  frente. A guia leva o nome que o programa informar; sem nome, fica `Local · <host>`.
+  Pedir de novo o mesmo endereço só volta para a guia já aberta. Só endereços da própria máquina
+  (`localhost`, `127.x`) são aceitos. Para quem escreve a ferramenta: `POST /api/guias/abrir`,
+  descrita em [docs/api.md](docs/api.md).
+
 ## [2.29.1] - 2026-12-04
 
 ### Corrigido
@@ -1315,6 +1327,7 @@ Primeira versão distribuída ao time.
   exposição significa antes de gravar.
 
 [não publicado]: https://github.com/CarlosSimao/hub-snk/compare/v2.18.1...HEAD
+[2.30.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.29.1...v2.30.0
 [2.29.1]: https://github.com/CarlosSimao/hub-snk/compare/v2.29.0...v2.29.1
 [2.29.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.28.0...v2.29.0
 [2.28.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.27.5...v2.28.0
