@@ -347,6 +347,7 @@ async function tratarSolicitacoes(
 export function criarBridgeServer(
   agenda: ConsultorDeAgenda,
   tabs: () => TabManager | null,
+  mostrarJanela: () => void = () => {},
 ): Server {
   const servidor = createServer((req, res) => {
     void (async () => {
@@ -385,6 +386,28 @@ export function criarBridgeServer(
 
       if (req.method === 'POST' && req.url === '/app/atualizar') {
         responderJson(res, 200, { situacao: atualizarAgora() });
+        return;
+      }
+
+      // Ferramenta da máquina (como a Esteira de Deploy) pedindo para aparecer numa guia,
+      // pelo `POST /api/guias/abrir` do backend. A guia é a de um link `localhost` do painel.
+      if (req.method === 'POST' && req.url === '/guias/abrir') {
+        try {
+          const { url } = JSON.parse((await lerCorpo(req)) || '{}') as { url?: unknown };
+          const guias = tabs();
+          if (!guias) {
+            responderJson(res, 503, { erro: 'a janela do HUB SNK ainda não abriu' });
+            return;
+          }
+          if (typeof url !== 'string' || !guias.abrirGuiaLocal(url)) {
+            responderJson(res, 400, { erro: 'informe { url } de um endereço desta máquina' });
+            return;
+          }
+          mostrarJanela();
+          responderJson(res, 200, { ok: true });
+        } catch (erro) {
+          responderJson(res, 400, { erro: (erro as Error).message });
+        }
         return;
       }
 

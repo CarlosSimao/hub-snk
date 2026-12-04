@@ -50,6 +50,7 @@ import { SolicitacoesDeServico, type SolicitanteDaDs } from './sankhya/solicitac
 import { registrarAutenticacaoDoPainel } from './rotas/seguranca/autenticacaoDoPainel.ts';
 import { registrarProtecaoDeOrigem } from './rotas/seguranca/protecaoDeOrigem.ts';
 import { registrarRotasDeAtalhos } from './rotas/rotasAtalhos.ts';
+import { registrarRotasDeGuias } from './rotas/rotasGuias.ts';
 import { registrarRotasDeBackup } from './rotas/rotasBackup.ts';
 import { registrarRotasDaContaDoGoogle } from './rotas/rotasDrive.ts';
 import { registrarRotasDeSuporte } from './rotas/rotasSuporte.ts';
@@ -314,6 +315,7 @@ async function iniciarServidor(): Promise<void> {
   registrarRotasDeGit(servidor, repositorioDeClientes, repositorioDeConfiguracao);
   registrarRotasDeLocal(servidor, repositorioLocal, repositorioDeConfiguracao);
   registrarRotasDeAtalhos(servidor, repositorioDeConfiguracao);
+  registrarRotasDeGuias(servidor, ponteDoDesktop);
   registrarRotasDeWebConnection(servidor, repositorioDeConfiguracao);
 
   /*

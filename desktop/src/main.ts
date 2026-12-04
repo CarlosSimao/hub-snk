@@ -559,7 +559,7 @@ app.whenReady().then(async () => {
   // pela web (único jeito de ter o ACL do serviço) e não depende da aba ERP visível do
   // usuário. Ela é criada preguiçosamente na primeira consulta — ver `janelaAgendaOculta.ts`.
   agendaOculta = new JanelaAgendaOculta();
-  criarBridgeServer(agendaOculta, () => tabs);
+  criarBridgeServer(agendaOculta, () => tabs, mostrarJanela);
 
   // Antes das guias: a sessão do Sankhya Pass precisa ser regravada desde o primeiro login.
   manterSessaoDoSankhyaPass();

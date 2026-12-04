@@ -490,21 +490,7 @@ export class TabManager {
       // WildFly na 9990) vira aba do app, isolada como uma base de cliente. Antes caía
       // na lista de pop-ups, que não tem `localhost`, e o clique morria em silêncio. O
       // próprio hub fica de fora: abrir o painel dentro dele mesmo não faz sentido.
-      if (id === 'hub' && origin && origemLocal(origin) && origin !== new URL(HUB_URL).origin) {
-        logEvento('link-local-solicitado', { alvo: origemSemQuery(alvo) });
-        this.abrirAbaCliente(
-          origin,
-          alvo,
-          {
-            clienteId: '',
-            baseId: '',
-            clienteNome: `Local · ${new URL(origin).host}`,
-            ambiente: 'outro',
-            usuario: '',
-            temSenha: false,
-          },
-          { autofill: false },
-        );
+      if (id === 'hub' && this.abrirGuiaLocal(alvo)) {
         return { action: 'deny' };
       }
       if (id === 'hub' && origin === new URL(HUB_URL).origin) {
@@ -709,6 +695,37 @@ export class TabManager {
     }
     logEvento('link-externo-aberto', { alvo: origemSemQuery(alvo) });
     await shell.openExternal(alvo);
+  }
+
+  /**
+   * Guia de um endereço desta máquina (o Sankhya local, o console do WildFly, uma ferramenta
+   * como a Esteira de Deploy), isolada como uma base de cliente e sem login preenchido.
+   * Reabrir a mesma origem foca a guia que já está aberta. O próprio hub fica de fora:
+   * abrir o painel dentro dele mesmo não faz sentido. `false` quando o endereço não serve.
+   */
+  abrirGuiaLocal(alvo: string): boolean {
+    let origin = '';
+    try {
+      origin = new URL(alvo).origin;
+    } catch {
+      return false;
+    }
+    if (!origemLocal(origin) || origin === new URL(HUB_URL).origin) return false;
+    logEvento('link-local-solicitado', { alvo: origemSemQuery(alvo) });
+    this.abrirAbaCliente(
+      origin,
+      alvo,
+      {
+        clienteId: '',
+        baseId: '',
+        clienteNome: `Local · ${new URL(origin).host}`,
+        ambiente: 'outro',
+        usuario: '',
+        temSenha: false,
+      },
+      { autofill: false },
+    );
+    return true;
   }
 
   mostrar(id: string): boolean {
