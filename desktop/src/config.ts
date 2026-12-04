@@ -180,10 +180,13 @@ export const LARGURA_MINIMA_PAINEL_COMUNICACAO = 480;
  * Sem handler, o Electron concede qualquer permissão pedida. Só o que os três serviços
  * usam: notificação de mensagem, microfone/câmera (áudio do WhatsApp, chamada do Chat),
  * cópia para a área de transferência, tela cheia de vídeo e tela acesa durante a reunião.
+ * `display-capture` é a apresentação do Meet: negada aqui, o seletor de tela nem abre e o
+ * Meet pede permissão. Quem escolhe o que compartilhar continua sendo o seletor do HUB.
  */
 export const PERMISSOES_COMUNICACAO: ReadonlySet<string> = new Set([
   'notifications',
   'media',
+  'display-capture',
   'clipboard-sanitized-write',
   'fullscreen',
   'screen-wake-lock',
