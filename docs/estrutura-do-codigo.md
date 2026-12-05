@@ -133,6 +133,7 @@ src/                                        backend (Fastify), sem build: o Node
       selecionarPasta.ts                    abre o seletor de pasta do SO
     bases/
       wildfly.ts  docker.ts                 situação das bases e dos bancos locais
+      criacaoEmContainer.ts                 cria base e banco em container e guarda a saída para a tela acompanhar
       logDaBase.ts                          final do server.log de uma base local e o que chega depois, para o log ao vivo
       baseDoCliente.ts                      checagem HTTP da base de um cliente
       versaoDaPlataforma.ts                 versão da plataforma lida da página inicial do Sankhya

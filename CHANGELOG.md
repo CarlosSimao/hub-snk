@@ -9,6 +9,20 @@ número significa aqui.
 
 ## [Não publicado]
 
+### Adicionado
+
+- **Criar base local em container**: na aba **Local**, a caixa (**Criar em container**) sobe
+  no Docker o WildFly, o banco (Oracle 11g XE ou SQL Server 2019) ou os dois, já com a base
+  modelo do Sankhya. Não precisa escrever nenhum comando: dá um nome, marca o que criar e a
+  porta livre é escolhida sozinha. A janela mostra o que o Docker está fazendo e pode ser
+  fechada, porque a criação continua e o sino avisa no fim. Pronto, o WPM abre numa guia e a
+  janela mostra os dados para configurar o banco nele. Precisa do Docker Desktop; no Mac
+  ainda não funciona.
+- **Banco local SQL Server**: o cadastro de banco local ganhou o campo **Banco de dados**, e
+  a situação passa a testar o login também no SQL Server.
+- **Excluir apagando o container**: ao excluir uma base ou um banco criados em container, a
+  confirmação oferece apagar também o container e os dados.
+
 ## [2.31.0] - 2026-12-05
 
 ### Adicionado

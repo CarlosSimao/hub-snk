@@ -417,4 +417,65 @@ export async function roteiro({ painel, aplicativo, print }) {
   await print('editar-e-excluir-banco-04-confirmar', { destacando: ['#btn-confirmar-exclusao'] });
   await painel.click('#btn-confirmar-exclusao');
   await esperarAvisos();
+
+  await criarEmContainer(painel, print, botao);
+}
+
+const ID_DA_CRIACAO = '00000000-0000-4000-8000-00000000c0de';
+
+/** O que o servidor manda pelo SSE numa criação de WildFly com Oracle, resumido. */
+function eventosDaCriacao() {
+  const saida = [
+    '$ docker pull frshaka/skdev-oracle:1.1.4\n1.1.4: Pulling from frshaka/skdev-oracle\nStatus: Downloaded newer image\n',
+    '$ docker run -d --name dev436-oracle --network dev436-rede ...\n',
+    '$ docker run -d --name dev436-wildfly --network dev436-rede ...\n',
+    'DATABASE IS READY TO USE!\n### Ajustes skdev aplicados ###\nWFLYSRV0025: WildFly Full 23.0.1.Final started\n',
+  ];
+  const resultado = {
+    banco: { sgbd: 'oracle', host: 'localhost', porta: 1522, nomeDoServico: 'XE' },
+    base: { nome: 'dev436', porta: 8081 },
+    senhaDoSys: 'Sexemplo0000000000000000',
+    conexaoParaOWpm: {
+      sgbd: 'oracle',
+      host: 'oracle',
+      porta: 1521,
+      nomeDoServico: 'XE',
+      usuario: 'SANKHYA',
+      senha: 'developer',
+    },
+  };
+  const evento = (tipo, dados) => `event: ${tipo}\ndata: ${JSON.stringify(dados)}\n\n`;
+  return saida.map((trecho) => evento('saida', trecho)).join('') + evento('concluida', resultado);
+}
+
+/** Nada chega ao Docker: a criação é respondida inteira por rota, já terminada. */
+async function criarEmContainer(painel, print, botao) {
+  await painel.route('**/api/local/containers/em-andamento', (rota) =>
+    rota.fulfill({ json: { id: null } }),
+  );
+  await painel.route('**/api/local/containers', (rota) =>
+    rota.fulfill({ status: 202, json: { id: ID_DA_CRIACAO } }),
+  );
+  await painel.route(`**/api/local/containers/${ID_DA_CRIACAO}/stream`, (rota) =>
+    rota.fulfill({ headers: { 'content-type': 'text/event-stream' }, body: eventosDaCriacao() }),
+  );
+  // O fim abre o WPM numa guia, que não é desta captura.
+  await painel.evaluate(() => {
+    window.open = () => null;
+  });
+
+  const secaoDasBases = painel.locator('#secao-bases-locais');
+  await secaoDasBases.scrollIntoViewIfNeeded();
+  await print('criar-em-container-01-botao', {
+    destacando: [botao(secaoDasBases, 'Criar em container')],
+  });
+  await botao(secaoDasBases, 'Criar em container').click();
+  await painel.fill('#campo-nome-container', 'dev436');
+  await print('criar-em-container-02-formulario', {
+    destacando: ['#etapa-formulario-container'],
+  });
+  await painel.click('#btn-criar-container-local');
+  await painel.locator('#resultado-container-local:not([hidden])').waitFor();
+  await print('criar-em-container-03-pronto', { destacando: ['#resultado-container-local'] });
+  await painel.click('#btn-cancelar-container-local');
 }

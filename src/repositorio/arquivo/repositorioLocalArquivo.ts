@@ -26,6 +26,11 @@ interface DadosDoArquivo {
 
 const ARQUIVO_INICIAL: DadosDoArquivo = { bases: [], bancos: [] };
 
+/** Banco gravado antes do SQL Server ser aceito no local não tem `sgbd`: era sempre Oracle. */
+function comSgbd(banco: BancoLocal): BancoLocal {
+  return { ...banco, sgbd: banco.sgbd ?? 'oracle' };
+}
+
 /**
  * Bases e bancos locais num arquivo JSON próprio, com a mesma escrita atômica
  * e a mesma fila de operações dos demais repositórios.
@@ -56,7 +61,7 @@ export class RepositorioLocalArquivo implements RepositorioLocal {
 
     const dados = (conteudo.corpo ?? {}) as Partial<DadosDoArquivo>;
     // Arquivo gravado antes de bancos locais existirem só tem as bases.
-    this.#dados = { bases: dados.bases ?? [], bancos: dados.bancos ?? [] };
+    this.#dados = { bases: dados.bases ?? [], bancos: (dados.bancos ?? []).map(comSgbd) };
 
     if (precisaMigrar(conteudo)) {
       await migrarArquivoDeDados({
@@ -89,9 +94,7 @@ export class RepositorioLocalArquivo implements RepositorioLocal {
 
       const base: BaseLocal = {
         id: randomUUID(),
-        nome: dadosDaBase.nome,
-        caminhoWildfly: dadosDaBase.caminhoWildfly,
-        porta: dadosDaBase.porta,
+        ...dadosDaBase,
         criadoEm: agora,
         atualizadoEm: agora,
       };
@@ -109,13 +112,17 @@ export class RepositorioLocalArquivo implements RepositorioLocal {
         throw new BaseLocalNaoEncontradaError(id);
       }
 
-      const base: BaseLocal = {
-        ...dados.bases[indice]!,
-        nome: dadosDaBase.nome,
-        caminhoWildfly: dadosDaBase.caminhoWildfly,
-        porta: dadosDaBase.porta,
-        atualizadoEm: new Date().toISOString(),
-      };
+      const atual = dados.bases[indice]!;
+      // Base em container: o caminho não se aplica e a porta é a publicada no `docker run`.
+      const base: BaseLocal = atual.container
+        ? { ...atual, nome: dadosDaBase.nome, atualizadoEm: new Date().toISOString() }
+        : {
+            ...atual,
+            nome: dadosDaBase.nome,
+            caminhoWildfly: dadosDaBase.caminhoWildfly,
+            porta: dadosDaBase.porta,
+            atualizadoEm: new Date().toISOString(),
+          };
 
       const bases = [...dados.bases];
       bases[indice] = base;

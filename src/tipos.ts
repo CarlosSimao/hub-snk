@@ -406,12 +406,18 @@ export interface Cliente {
 /**
  * Base local do WildFly, independente de cliente — a instância que roda na
  * máquina do usuário, não a base de um cliente cadastrado.
+ *
+ * Tem `caminhoWildfly` (WildFly instalado na máquina) ou `container` (WildFly
+ * num container Docker), nunca os dois.
  */
 export interface BaseLocal {
   id: string;
   nome: string;
-  caminhoWildfly: string;
+  caminhoWildfly?: string;
+  container?: string;
   porta: number;
+  /** Volumes Docker criados pelo HUB SNK junto com o container; ausente quando o container veio de fora. */
+  volumes?: string[];
   criadoEm: string;
   atualizadoEm: string;
 }
@@ -419,10 +425,16 @@ export interface BaseLocal {
 /**
  * Banco de dados local, independente de cliente e de `BaseLocal` — cadastro à
  * parte, sem vínculo obrigatório com uma base específica.
+ *
+ * `nomeDoServico` guarda o service name ou SID no Oracle e o nome do database
+ * no SQL Server, como em `BancoDeDados`.
  */
 export interface BancoLocal {
   id: string;
+  sgbd: Sgbd;
   container: string;
+  /** Volumes Docker criados pelo HUB SNK junto com o container; ausente quando o container veio de fora. */
+  volumes?: string[];
   host: string;
   porta: number;
   nomeDoServico: string;
