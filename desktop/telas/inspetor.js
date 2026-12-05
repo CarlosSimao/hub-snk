@@ -36,6 +36,7 @@
   const COLUNAS_SEM_CAMPO = /^(ag-Grid-AutoColumn|checkbox|cbx|0)$/i;
   const SELETOR_DA_GRADE = 'sk-datagrid, [sk-datagrid]';
   /** Nas células da grade o Sankhya cancela o clique direito sem mostrar menu nenhum. */
+  const PREFIXO_DOS_ELEMENTOS_DO_RUFFLE = 'ruffle-';
   const SELETOR_DO_CLIQUE_CANCELADO = '.ag-cell, .ag-row, .ag-header-cell, .ag-body-viewport';
   /** Recusa do Sankhya a quem não tem acesso à tela DbExplorer. */
   const SEM_ACESSO_AO_DBEXPLORER = /requer acesso a tela DbExplorer/i;
@@ -615,6 +616,28 @@
     .botao:hover, .botao:focus-visible { border-color: var(--destaque);
       background: color-mix(in srgb, var(--destaque) 12%, var(--fundo)); }
     .retorno { align-self: center; color: var(--marca); font-size: 12px; font-weight: 600; }
+    .busca { box-sizing: border-box; width: 100%; margin-bottom: 10px; padding: 7px 10px; border-radius: 10px;
+      border: 1px solid var(--borda-forte); background: var(--fundo-suave); color: var(--texto); font: 13px var(--sans); }
+    .busca:focus { outline: 2px solid var(--destaque); outline-offset: 1px; }
+    .painel.largo { width: min(640px, calc(100vw - 16px)); max-width: none; }
+    .lista-flex { max-height: min(440px, 58vh); overflow: auto; border: 1px solid var(--borda-forte); border-radius: 12px; }
+    .entidade-flex { position: sticky; top: 0; z-index: 1; display: flex; align-items: baseline; gap: 10px;
+      padding: 10px 14px; background: var(--fundo-suave); border-bottom: 1px solid var(--borda-forte); }
+    .entidade-flex + .campo-flex { border-top: 0; }
+    .entidade-flex .nome { font-weight: 700; font-size: 14px; }
+    .entidade-flex small { color: var(--texto-fraco); font: 12px var(--mono); }
+    .entidade-flex .quantidade { margin-left: auto; color: var(--texto-fraco); font-size: 12px; white-space: nowrap; }
+    .campo-flex { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 170px 1fr auto;
+      align-items: baseline; gap: 4px 14px; width: 100%; padding: 9px 14px; border-top: 1px solid var(--borda);
+      cursor: copy; font: 13px/1.45 var(--sans); }
+    .campo-flex:hover, .campo-flex:focus-visible { background: color-mix(in srgb, var(--destaque) 12%, var(--fundo)); }
+    .campo-flex .codigo { word-break: break-all; font-size: 12.5px; }
+    .campo-flex .tipo { padding: 1px 8px; border: 1px solid var(--borda-forte); border-radius: 999px;
+      color: var(--texto-fraco); font-size: 11px; white-space: nowrap; }
+    .campo-flex .detalhe { grid-column: 2 / -1; color: var(--texto-fraco); font-size: 12px; }
+    .campo-flex .detalhe b { font-weight: 600; color: var(--texto); }
+    .rodape-flex { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; }
+    [hidden] { display: none !important; }
   `;
 
   let painelAberto = null;
@@ -892,6 +915,10 @@
   }
 
   async function inspecionar() {
+    if (EH_TELA_FLEX) {
+      await mostrarCamposDaTelaFlex();
+      return;
+    }
     mostrarConsultando();
     try {
       mostrarResultado(await Promise.race([identificar(ultimoClique.caminho), semResposta()]));
@@ -899,6 +926,198 @@
       mostrarResultado({ campo: null, avisos: [`Falha ao identificar: ${erro?.message ?? erro}`] });
     }
   }
+
+  // ---------- telas Flex ----------
+  //
+  // A tela Flex é desenhada pelo Ruffle numa área só, sem campo para ler. O que dá para saber
+  // é o que ela pediu ao servidor: cada `CRUDServiceProvider.getMetadados` devolve, em XML,
+  // as entidades e os campos que a tela usa. O painel lista esses campos com uma busca.
+
+  const EH_TELA_FLEX = /\.flex$/i.test(location.pathname);
+  const SERVICO_DE_METADADOS = /serviceName=CRUDServiceProvider\.getMetadados/;
+  /** O Sankhya responde os metadados em ISO-8859-1: decodificar como UTF-8 estraga os acentos. */
+  const CODIFICACAO_DOS_METADADOS = 'iso-8859-1';
+  /** Entidades pedidas pela tela, por instância: `{ descricao, campos: Map<nome, campo> }`. */
+  const entidadesDaTelaFlex = new Map();
+
+  function camposDaEntidade(entidade) {
+    return [...entidade.children]
+      .filter((filho) => filho.localName === 'field')
+      .map((campo) => ({
+        nome: campo.getAttribute('name'),
+        descricao: campo.getAttribute('description') ?? '',
+        tipo: campo.getAttribute('type'),
+        referencia: campo.getAttribute('fkTargetEntityName'),
+        opcoes: [...campo.children]
+          .filter((filho) => filho.localName === 'option')
+          .map((opcao) => ({
+            valor: opcao.getAttribute('key'),
+            descricao: opcao.getAttribute('value'),
+          })),
+      }));
+  }
+
+  /** Entidade de ligação vem com o nome da relação (`Parceiro2`): a instância é o alvo da chave. */
+  function registrarMetadados(conteudo) {
+    const texto = new TextDecoder(CODIFICACAO_DOS_METADADOS).decode(conteudo);
+    const xml = new DOMParser().parseFromString(texto, 'text/xml');
+    const alvoDaRelacao = new Map(
+      [...xml.querySelectorAll('field[fkRelationName]')].map((campo) => [
+        campo.getAttribute('fkRelationName'),
+        campo.getAttribute('fkTargetEntityName'),
+      ]),
+    );
+    for (const entidade of xml.querySelectorAll('entity')) {
+      const nome = entidade.getAttribute('name');
+      const instancia = entidade.hasAttribute('path') ? (alvoDaRelacao.get(nome) ?? nome) : nome;
+      if (!instancia || !NOME_FISICO.test(instancia)) continue;
+      const registrada = entidadesDaTelaFlex.get(instancia) ?? {
+        descricao: entidade.getAttribute('description') ?? '',
+        campos: new Map(),
+      };
+      for (const campo of camposDaEntidade(entidade)) registrada.campos.set(campo.nome, campo);
+      entidadesDaTelaFlex.set(instancia, registrada);
+    }
+  }
+
+  /** O Ruffle busca tudo pelo `fetch` da página: a cópia da resposta é lida sem atrasar a tela. */
+  function observarMetadadosDoFlex() {
+    const fetchOriginal = window.fetch;
+    window.fetch = async function (entrada) {
+      const resposta = await fetchOriginal.apply(window, arguments);
+      const endereco = typeof entrada === 'string' ? entrada : String(entrada?.url ?? '');
+      if (SERVICO_DE_METADADOS.test(endereco)) {
+        resposta
+          .clone()
+          .arrayBuffer()
+          .then(registrarMetadados)
+          .catch((erro) => console.warn('HUB SNK: metadados da tela Flex não lidos', erro));
+      }
+      return resposta;
+    };
+  }
+
+  async function tabelasDasInstancias(instancias) {
+    const linhas = await consultar(
+      `SELECT NOMEINSTANCIA, NOMETAB FROM TDDINS WHERE NOMEINSTANCIA IN (${instancias.map((nome) => literal(nome)).join(', ')})`,
+    );
+    return new Map(linhas.map((linha) => [linha.NOMEINSTANCIA, linha.NOMETAB]));
+  }
+
+  function textoDeBusca(campo, entidade) {
+    return `${campo.nome} ${campo.descricao} ${entidade.descricao}`
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+  }
+
+  function linhaDoCampoFlex(campo, prefixo, retorno) {
+    const linha = criar('button', 'campo-flex');
+    linha.title = `Copiar ${prefixo}.${campo.nome}`;
+    linha.append(
+      criar('span', 'codigo', campo.nome),
+      criar('span', null, campo.descricao),
+      criar('span', 'tipo', TIPOS_DE_CAMPO[campo.tipo] ?? campo.tipo ?? ''),
+    );
+    const detalhe = (rotulo, texto) => {
+      const elemento = criar('span', 'detalhe');
+      elemento.append(criar('b', null, `${rotulo}: `), texto);
+      linha.appendChild(elemento);
+    };
+    if (campo.referencia) detalhe('Referência', campo.referencia);
+    if (campo.opcoes.length) {
+      detalhe(
+        'Opções',
+        campo.opcoes.map((opcao) => `${opcao.valor} = ${opcao.descricao}`).join(' · '),
+      );
+    }
+    linha.addEventListener('click', () => {
+      copiarTexto(`${prefixo}.${campo.nome}`).then(
+        () => (retorno.textContent = `Copiado: ${prefixo}.${campo.nome}`),
+        (erro) => (retorno.textContent = `Não foi possível copiar: ${erro.message}`),
+      );
+    });
+    return linha;
+  }
+
+  function listaDeCamposFlex(tabelas, retorno) {
+    const lista = criar('div', 'lista-flex');
+    const grupos = [...entidadesDaTelaFlex].map(([instancia, entidade]) => {
+      const prefixo = tabelas.get(instancia) ?? instancia;
+      const titulo = criar('div', 'entidade-flex');
+      titulo.append(
+        criar('span', 'nome', entidade.descricao || instancia),
+        criar('small', null, tabelas.has(instancia) ? `${prefixo} · ${instancia}` : instancia),
+        criar('span', 'quantidade', `${entidade.campos.size} campos`),
+      );
+      const linhas = [...entidade.campos.values()].map((campo) => ({
+        elemento: linhaDoCampoFlex(campo, prefixo, retorno),
+        busca: textoDeBusca(campo, entidade),
+      }));
+      lista.append(titulo, ...linhas.map((linha) => linha.elemento));
+      return { titulo, linhas };
+    });
+    const filtrar = (termo) => {
+      const procurado = textoDeBusca({ nome: termo, descricao: '' }, { descricao: '' }).trim();
+      for (const { titulo, linhas } of grupos) {
+        let algumVisivel = false;
+        for (const { elemento, busca } of linhas) {
+          elemento.hidden = !busca.includes(procurado);
+          algumVisivel ||= !elemento.hidden;
+        }
+        titulo.hidden = !algumVisivel;
+      }
+    };
+    return { lista, filtrar };
+  }
+
+  async function mostrarCamposDaTelaFlex() {
+    if (!entidadesDaTelaFlex.size) {
+      mostrarResultado({
+        campo: null,
+        resourceID: resourceIdDaTela(),
+        avisos: [
+          'A tela Flex ainda não pediu os campos ao Sankhya. Espere ela terminar de abrir (pode levar quase um minuto) e tente de novo. Se ela foi aberta antes de ligar o Inspetor, feche e abra a tela.',
+        ],
+      });
+      return;
+    }
+    mostrarConsultando();
+    const avisos = [];
+    let tabelas = new Map();
+    try {
+      tabelas = await tabelasDasInstancias([...entidadesDaTelaFlex.keys()]);
+    } catch (erro) {
+      const mensagem = String(erro?.message ?? erro);
+      avisos.push(
+        SEM_ACESSO_AO_DBEXPLORER.test(mensagem)
+          ? 'Sem acesso à tela DbExplorer: os campos aparecem pela instância, sem a tabela.'
+          : `Tabelas não consultadas: ${mensagem}`,
+      );
+    }
+    const painel = abrirPainel('Tela Flex do Sankhya');
+    painel.classList.add('largo');
+    const corpo = criar('div', 'corpo');
+    const busca = criar('input', 'busca');
+    busca.type = 'search';
+    busca.placeholder = 'Buscar pelo nome que aparece na tela';
+    busca.setAttribute('aria-label', 'Buscar campo');
+    const retorno = criar('div', 'retorno');
+    retorno.setAttribute('aria-live', 'polite');
+    const { lista, filtrar } = listaDeCamposFlex(tabelas, retorno);
+    busca.addEventListener('input', () => filtrar(busca.value));
+    corpo.append(busca, lista);
+    if (avisos.length) corpo.appendChild(criar('div', 'aviso', avisos.join(' ')));
+    // Na tela Flex não dá para saber o campo clicado: a lista inteira fica à disposição.
+    const rodape = criar('div', 'rodape-flex');
+    rodape.append(criar('span', 'chave', 'Clique num campo para copiar TABELA.CAMPO.'), retorno);
+    corpo.appendChild(rodape);
+    painel.appendChild(corpo);
+    posicionarPainel(painel);
+    busca.focus();
+  }
+
+  if (EH_TELA_FLEX) observarMetadadosDoFlex();
 
   // ---------- raio-x ----------
 
@@ -1119,8 +1338,12 @@
     (evento) => {
       const caminho = evento.composedPath().filter((no) => no.nodeType === Node.ELEMENT_NODE);
       ultimoClique = { caminho, x: evento.clientX, y: evento.clientY };
-      // Sem isto o menu do HUB nunca aparece nas células da grade.
-      if (caminho[0]?.closest?.(SELETOR_DO_CLIQUE_CANCELADO)) {
+      // As células da grade e o Ruffle (mesmo com o menu dele desligado) cancelam o clique
+      // direito: sem isto, o menu do HUB nunca aparece ali.
+      const cancelado =
+        caminho[0]?.closest?.(SELETOR_DO_CLIQUE_CANCELADO) ||
+        caminho.some((no) => no.localName.startsWith(PREFIXO_DOS_ELEMENTOS_DO_RUFFLE));
+      if (cancelado) {
         Object.defineProperty(evento, 'preventDefault', { value: () => {}, configurable: true });
       }
     },

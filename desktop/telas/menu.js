@@ -28,10 +28,10 @@ function criarTexto(classe, texto) {
   return elemento;
 }
 
-function criarItemClicavel({ id, tipo, rotulo, marcado, atalho }) {
+function criarItemClicavel({ id, tipo, rotulo, marcado, atalho, recuado }) {
   const botao = document.createElement('button');
   botao.type = 'button';
-  botao.className = `item ${tipo}${marcado ? ' marcado' : ''}`;
+  botao.className = `item ${tipo}${marcado ? ' marcado' : ''}${recuado ? ' recuado' : ''}`;
   botao.setAttribute('role', tipo === 'caixa' ? 'menuitemcheckbox' : 'menuitem');
   if (tipo === 'caixa') botao.setAttribute('aria-checked', String(marcado));
 

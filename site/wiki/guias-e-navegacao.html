@@ -637,7 +637,16 @@
             O que a tela não traz (a tabela pela instância, a descrição do campo, a lista de opções
             completa e os objetos do banco) é consultado no dicionário de dados, só com
             <code>SELECT</code>, e exige acesso à tela DbExplorer. Sem ele, o painel avisa e mostra
-            só o que a própria tela carregou. Telas em Flash não são identificadas.
+            só o que a própria tela carregou.
+          </p>
+          <p>
+            Nas telas Flex (abertas pelo Ruffle) não dá para saber o campo clicado: a tela é
+            desenhada numa área só. O clique direito abre a lista dos campos que a tela pediu ao
+            Sankhya, agrupados por entidade, com tabela, tipo, referência e opções. Digite na busca
+            o nome que aparece na tela e clique no campo para copiar <code>TABELA.CAMPO</code>. A
+            lista só fica pronta depois que a tela termina de abrir; tela aberta antes de ligar o
+            Inspetor precisa ser fechada e aberta de novo. Com o Inspetor ligado, o menu do Ruffle
+            no clique direito dá lugar ao do HUB.
           </p>
 
           <h3>Configurações que dependem ou alteram</h3>
