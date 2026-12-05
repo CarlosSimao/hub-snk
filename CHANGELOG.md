@@ -9,6 +9,8 @@ número significa aqui.
 
 ## [Não publicado]
 
+## [2.31.0] - 2026-12-05
+
 ### Adicionado
 
 - **Inspetor de campos do Sankhya**: clique com o botão direito num campo do formulário, numa
@@ -1366,6 +1368,7 @@ Primeira versão distribuída ao time.
   exposição significa antes de gravar.
 
 [não publicado]: https://github.com/CarlosSimao/hub-snk/compare/v2.18.1...HEAD
+[2.31.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.30.0...v2.31.0
 [2.30.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.29.1...v2.30.0
 [2.29.1]: https://github.com/CarlosSimao/hub-snk/compare/v2.29.0...v2.29.1
 [2.29.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.28.0...v2.29.0
