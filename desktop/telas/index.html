@@ -292,6 +292,8 @@
       }
       #recarregar,
       #baixados,
+      #wiki,
+      #ajuda,
       #novaGuia,
       #barraEndereco button {
         display: flex;
@@ -311,6 +313,8 @@
       }
       #recarregar:hover,
       #baixados:hover,
+      #wiki:hover,
+      #ajuda:hover,
       #novaGuia:hover,
       #barraEndereco button:hover:not(:disabled) {
         background: #1b1f27;
@@ -318,6 +322,8 @@
       }
       #recarregar svg,
       #baixados svg,
+      #wiki svg,
+      #ajuda svg,
       #novaGuia svg,
       #barraEndereco svg {
         display: block;
@@ -605,6 +611,43 @@
             >
               <path d="M21 12a9 9 0 1 1-2.64-6.36" />
               <path d="M21 3v6h-6" />
+            </svg>
+          </button>
+          <button id="wiki" title="Wiki do HUB SNK" aria-label="Wiki">
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z" />
+              <path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" />
+            </svg>
+          </button>
+          <button
+            id="ajuda"
+            title="Reportar problema ou sugerir"
+            aria-label="Reportar problema ou sugerir"
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9.5" />
+              <path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3" />
+              <path d="M12 17h.01" />
             </svg>
           </button>
         </div>

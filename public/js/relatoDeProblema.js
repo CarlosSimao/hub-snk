@@ -69,7 +69,7 @@ async function alternarPrevia() {
     const log = campoIncluirLog.checked
       ? previa.log || '(não há log para anexar)'
       : '(o log não será enviado: a opção está desmarcada)';
-    // O log pode ter 1 MB; a prévia mostra o final, que é o que mais interessa.
+    // O log pode ter dezenas de MB; a prévia mostra o final, que é o que mais interessa.
     const logVisivel =
       log.length > TAMANHO_MAXIMO_DA_PREVIA
         ? `[… início omitido na prévia; o envio leva o texto inteiro …]\n${log.slice(-TAMANHO_MAXIMO_DA_PREVIA)}`

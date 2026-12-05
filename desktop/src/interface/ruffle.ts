@@ -13,8 +13,9 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, extname, join } from 'node:path';
-import { app, ipcMain, protocol, session } from 'electron';
+import { app, ipcMain, protocol, session, webFrameMain, type WebContents } from 'electron';
 import { logEvento, origemSemQuery } from '../log';
+import { preferenciasDoInspetor } from './inspetor';
 
 const ESQUEMA = 'hub-ruffle';
 const ENDERECO_DOS_ARQUIVOS = `${ESQUEMA}://ruffle/`;
@@ -34,6 +35,10 @@ const TIPOS_POR_EXTENSAO: Record<string, string> = {
 const PASTA_DO_PACOTE = dirname(require.resolve('@ruffle-rs/ruffle'));
 
 const particoes = new Set<string>();
+/** Tela Flex do Sankhya Om, como `/mgeprod/OrdemProducao.flex`. */
+const CAMINHO_DE_TELA_FLEX = /\.flex$/i;
+/** Frames já recarregados por falta do Ruffle: uma vez só, para nunca entrar em ciclo. */
+const framesRecarregados = new Set<string>();
 /** Id do preload registrado em cada partição, enquanto o Ruffle está ligado. */
 const preloadsRegistrados = new Map<string, string>();
 let ligado: boolean | null = null;
@@ -73,9 +78,12 @@ export function ruffleLigado(): boolean {
  */
 function codigoParaAPagina(): string {
   codigoDoCarregador ??= readFileSync(join(PASTA_DO_PACOTE, 'ruffle.js'), 'utf8');
+  // Com o menu do Ruffle, o clique direito na tela Flex nunca chegaria ao do Inspetor.
+  const menuDeContexto = preferenciasDoInspetor().ligado ? 'off' : 'on';
   const configuracao = `window.RufflePlayer = window.RufflePlayer || {};
 window.RufflePlayer.config = Object.assign({}, window.RufflePlayer.config, {
   publicPath: ${JSON.stringify(ENDERECO_DOS_ARQUIVOS)},
+  contextMenu: ${JSON.stringify(menuDeContexto)},
 });`;
   return `${configuracao}\n${codigoDoCarregador}`;
 }
@@ -124,6 +132,39 @@ function removerPreload(particao: string): void {
   preloadsRegistrados.delete(particao);
 }
 
+function ehTelaFlex(endereco: string): boolean {
+  return ehPaginaDoSankhyaOm(endereco) && CAMINHO_DE_TELA_FLEX.test(new URL(endereco).pathname);
+}
+
+/**
+ * O Electron não roda o preload de sessão no primeiro carregamento do iframe que o Sankhya
+ * cria para a tela, e a tela Flex pede o Adobe Flash. Na segunda carga ele roda: a tela que
+ * terminou de carregar sem o Ruffle é recarregada uma vez.
+ */
+async function garantirRuffleNaTelaFlex(
+  conteudo: WebContents,
+  processo: number,
+  rota: number,
+): Promise<void> {
+  if (!ruffleLigado()) return;
+  const sessaoDoSankhya = [...particoes].some((p) => session.fromPartition(p) === conteudo.session);
+  const frame = webFrameMain.fromId(processo, rota);
+  const chave = `${processo}:${rota}`;
+  if (!sessaoDoSankhya || !frame || !ehTelaFlex(frame.url) || framesRecarregados.has(chave)) return;
+  try {
+    const temRuffle: unknown = await frame.executeJavaScript('Boolean(window.RufflePlayer)');
+    if (temRuffle === true) return;
+    framesRecarregados.add(chave);
+    logEvento('ruffle-tela-flex-recarregada', { url: origemSemQuery(frame.url) });
+    frame.reload();
+  } catch (err) {
+    logEvento('ruffle-tela-flex-nao-conferida', {
+      url: origemSemQuery(frame.url),
+      erro: (err as Error).message,
+    });
+  }
+}
+
 /** Antes do `app.whenReady`: esquema privilegiado só pode ser declarado nesse momento. */
 export function registrarEsquemaDoRuffle(): void {
   protocol.registerSchemesAsPrivileged([
@@ -142,6 +183,11 @@ export function registrarEsquemaDoRuffle(): void {
     }
     logEvento('ruffle-injetado', { url: origemSemQuery(endereco) });
     evento.returnValue = codigoParaAPagina();
+  });
+  app.on('web-contents-created', (_evento, conteudo) => {
+    conteudo.on('did-frame-finish-load', (_e, _principal, processo, rota) => {
+      void garantirRuffleNaTelaFlex(conteudo, processo, rota);
+    });
   });
 }
 

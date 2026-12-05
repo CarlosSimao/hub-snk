@@ -20,6 +20,8 @@ interface ItemDoMenu {
   rotulo: string;
   marcado: boolean;
   atalho: string;
+  /** Opção que só vale com a de cima marcada: aparece recuada debaixo dela. */
+  recuado: boolean;
 }
 
 type ObterMenu = () => Menu | null;
@@ -32,6 +34,9 @@ const FUNDO_TRANSPARENTE = '#00000000';
  * com foco, e com o menu aberto o foco é dele.
  */
 export const ID_DO_MENU_EDITAR = 'editar';
+
+/** Id de item do menu nativo que o menu flutuante desenha recuado, como dependente do anterior. */
+export const PREFIXO_DE_ITEM_RECUADO = 'recuado:';
 
 const TECLA_DE_COMANDO = process.platform === 'darwin' ? 'Cmd+' : 'Ctrl+';
 
@@ -57,6 +62,7 @@ function itensDoMenu(menu: Menu, prefixo = ''): ItemDoMenu[] {
         rotulo: item.label,
         marcado: false,
         atalho: '',
+        recuado: false,
       };
       return [titulo, ...itensDoMenu(item.submenu, id)];
     }
@@ -67,6 +73,7 @@ function itensDoMenu(menu: Menu, prefixo = ''): ItemDoMenu[] {
         rotulo: item.label,
         marcado: item.checked,
         atalho: atalhoLegivel(item.accelerator),
+        recuado: item.id?.startsWith(PREFIXO_DE_ITEM_RECUADO) ?? false,
       },
     ];
   });

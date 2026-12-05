@@ -9,6 +9,47 @@ número significa aqui.
 
 ## [Não publicado]
 
+## [2.31.0] - 2026-12-05
+
+### Adicionado
+
+- **Inspetor de campos do Sankhya**: clique com o botão direito num campo do formulário, numa
+  coluna da grade ou em qualquer ponto de uma tela do SankhyaOm (ou de uma tela de addon) e
+  escolha **Sankhya: tabela/campo**. O painel mostra `TABELA.COLUNA`, descrição, tipo,
+  referência de chave estrangeira, campo de ligação, instância, resourceID e a lista de opções
+  do campo, com botões para copiar cada informação e um `CASE` pronto para o SQL. Nas telas
+  Flex, que não têm campos para ler, o painel lista os campos que a tela pediu ao Sankhya, com
+  tabela, tipo e opções, e uma busca pelo nome que aparece na tela. O
+  **Raio-x dos campos** põe uma etiqueta com o nome físico sobre cada campo e coluna da tela,
+  e **Objetos do banco no Inspetor** acrescenta as triggers e os objetos que dependem da
+  tabela (Oracle e SQL Server). Liga em _☰ › Hub › Inspetor de campos do Sankhya_ e vem
+  desligado; o Raio-x e os Objetos do banco ficam logo abaixo e abrem sempre desmarcados. Só
+  lê, com a sessão e as permissões de quem está logado, e o que falta na tela é consultado no
+  dicionário de dados por quem tem acesso à tela DbExplorer.
+
+- **Atalhos de Wiki e Ajuda na barra de guias**, à direita do Recarregar: o livro abre a
+  wiki numa guia (ou volta à que já está aberta) e o **?** abre o **Reportar problema ou
+  sugerir**.
+
+### Alterado
+
+- **Sair saiu do menu ☰**: para encerrar o HUB SNK, use o **Sair** do ícone da bandeja. No Mac
+  o item continua no menu, para o Cmd+Q seguir funcionando.
+- **Relato de problema** leva o log inteiro gravado na máquina, inclusive os arquivos
+  anteriores ao último reinício do HUB ou do computador. Antes ia só o final dos arquivos
+  atuais, e o que veio antes de reiniciar se perdia.
+- **Alerta da agenda sem tarefa** só confere a agenda e manda o e-mail de cobrança em dia
+  útil, das 08:00 às 17:59, fora dos feriados nacionais (Carnaval e Corpus Christi, ponto
+  facultativo, não contam). Fora desse horário, o aviso e o e-mail ficam para a primeira
+  verificação dentro dele. A cobrança enviada pelo botão da notificação continua liberada a
+  qualquer hora.
+
+### Corrigido
+
+- **Tela Flex pedindo o Adobe Flash com o Ruffle ligado**: dependendo da ordem em que o Ruffle
+  era ligado e a base aberta, a tela Flex abria pedindo o Flash Player. Agora a tela que carrega
+  sem o Ruffle é recarregada sozinha uma vez e abre pelo Ruffle.
+
 ## [2.30.0] - 2026-12-04
 
 ### Adicionado
@@ -1327,6 +1368,7 @@ Primeira versão distribuída ao time.
   exposição significa antes de gravar.
 
 [não publicado]: https://github.com/CarlosSimao/hub-snk/compare/v2.18.1...HEAD
+[2.31.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.30.0...v2.31.0
 [2.30.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.29.1...v2.30.0
 [2.29.1]: https://github.com/CarlosSimao/hub-snk/compare/v2.29.0...v2.29.1
 [2.29.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.28.0...v2.29.0

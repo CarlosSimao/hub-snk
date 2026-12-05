@@ -52,6 +52,7 @@ import { avisarQueContinuaNaBandeja, criarBandeja } from './interface/bandeja';
 import { AtalhoGlobalDaBusca } from './interface/atalhoGlobal';
 import { abrirBuscaRapida } from './interface/buscaRapida';
 import { registrarEsquemaDoRuffle } from './interface/ruffle';
+import { registrarInspetor } from './interface/inspetor';
 import { iniciarAtualizacaoAutomatica } from './atualizacao';
 import { mostrarNovidadesSeAtualizado } from './novidades';
 import { completarPathComOShellDeLogin } from './pathDoShell';
@@ -89,6 +90,7 @@ if (process.platform === 'linux') {
 process.on('SIGTERM', () => app.quit());
 
 registrarEsquemaDoRuffle();
+registrarInspetor();
 
 let janelaPrincipal: BrowserWindow | null = null;
 let tabs: TabManager | null = null;
@@ -504,6 +506,10 @@ tratarDaBarraDeGuias('tabs:abrirMenuDaGuia', (id: string, x: number, y: number) 
 });
 
 tratarDaBarraDeGuias('avulsas:abrir', () => ({ ok: Boolean(tabs?.abrirAbaAvulsa()) }));
+tratarDaBarraDeGuias('atalhos:wiki', () => ({ ok: tabs?.abrirWiki() ?? false }));
+tratarDaBarraDeGuias('atalhos:relato', async () => ({
+  ok: (await tabs?.abrirRelatoDeProblema()) ?? false,
+}));
 tratarDaBarraDeGuias('avulsas:lista', () => tabs?.abasAvulsasAbertas() ?? []);
 tratarDaBarraDeGuias('avulsas:navegar', (id: string, texto: string) => ({
   ok: tabs?.navegarAbaAvulsa(id, String(texto)) ?? false,

@@ -54,6 +54,12 @@ contextBridge.exposeInMainWorld('hub', {
       ) => void,
     ) => ipcRenderer.on('avulsas:lista', (_e, lista) => cb(lista)),
   },
+  atalhos: {
+    /** A wiki numa guia avulsa (foca a que já estiver aberta). */
+    abrirWiki: () => ipcRenderer.invoke('atalhos:wiki'),
+    /** O "Reportar problema ou sugerir" do painel. */
+    abrirRelato: () => ipcRenderer.invoke('atalhos:relato'),
+  },
   menu: {
     /** Abre o menu do aplicativo na posição informada (coordenadas da janela). */
     abrir: (x: number, y: number) => ipcRenderer.invoke('menu:abrir', x, y),

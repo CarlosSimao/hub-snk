@@ -20,6 +20,7 @@ import { tentarAutofill } from '../sankhya/autofill';
 import { autoLoginSankhya, podeTentar } from '../sankhya/autoLoginSankhya';
 import * as cofre from '../sankhya/cofreCredenciais';
 import { prepararParticaoParaRuffle } from './ruffle';
+import { prepararParticaoParaInspetor } from './inspetor';
 import { garantirToken } from '../backend/tokenStore';
 
 export type TabId = 'hub' | 'erp' | 'experience';
@@ -150,6 +151,9 @@ export interface AbaAvulsaInfo {
 
 /** Id das guias avulsas: nunca colide com `hub`/`erp`/`experience` nem com um origin. */
 const PREFIXO_AVULSA = 'avulsa:';
+
+/** O site da wiki fica fora do HUB: o botão Wiki da barra a abre numa guia avulsa. */
+const URL_DA_WIKI = 'https://carlossimao.github.io/hub-snk/wiki/';
 
 /** Título da guia avulsa até a página informar o dela. */
 const TITULO_AVULSA_PADRAO = 'Nova guia';
@@ -462,6 +466,7 @@ export class TabManager {
     });
     this.#registrarDownloadsDaParticao(particao);
     prepararParticaoParaRuffle(particao);
+    prepararParticaoParaInspetor(particao);
     // Diagnóstico das abas remotas: sem isto, um erro de JS dentro da página do Sankhya
     // só aparece como caixa de alerta na tela do usuário, sem rastro nenhum de onde veio.
     // Só `error` (level 3) — `warning` do Sankhya é ruidoso demais para valer log.
@@ -1010,6 +1015,26 @@ export class TabManager {
     return id;
   }
 
+  /** Botão Wiki da barra: foca a guia avulsa que já está na wiki ou abre uma. */
+  abrirWiki(): boolean {
+    const aberta = this.abasAvulsasAbertas().find((aba) => aba.url.startsWith(URL_DA_WIKI));
+    if (aberta) return this.mostrar(aberta.id);
+    return Boolean(this.abrirAbaAvulsa(URL_DA_WIKI));
+  }
+
+  /**
+   * Botão Ajuda da barra: leva ao painel e abre o "Reportar problema ou sugerir" pelo
+   * próprio botão de Configurações › Sobre, que já prepara o diálogo.
+   */
+  async abrirRelatoDeProblema(): Promise<boolean> {
+    const painel = this.#abas.get('hub')?.webContents;
+    if (!painel || !this.mostrar('hub')) return false;
+    return (await painel.executeJavaScript(
+      `(() => { const b = document.getElementById('btn-reportar-problema'); b?.click(); return Boolean(b); })()`,
+      true,
+    )) as boolean;
+  }
+
   /** `false` quando o texto não vira endereço que se possa abrir (`file:`, vazio). */
   navegarAbaAvulsa(id: string, textoDigitado: string): boolean {
     const view = this.#viewAvulsa(id);
@@ -1134,6 +1159,7 @@ export class TabManager {
     // outro host do Google trocaria o da anterior. O Google já força HTTPS por HSTS.
     if (!opcoes.particao) {
       prepararParticaoParaRuffle(particao);
+      prepararParticaoParaInspetor(particao);
       manterHttpsDaBase(particao, origin);
     }
     view.webContents.on('did-finish-load', () => {
