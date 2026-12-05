@@ -320,7 +320,7 @@ conectar e abrir na agenda uma DS cujo solicitante tenha gestor no diretório.
 
 ## Relato de problema
 
-Configurações › Sobre › **Reportar problema ou sugerir** envia o relato ao suporte do
+Configurações › Sobre › **Reportar problema ou sugerir** (ou o botão **?** da barra de guias) envia o relato ao suporte do
 mantenedor (`src/suporte/`, `src/rotas/rotasSuporte.ts`, `public/js/relatoDeProblema.js`).
 É o único ponto do aplicativo que manda dado do usuário para fora da máquina.
 
@@ -329,14 +329,14 @@ e não para o mantenedor.
 
 O que segue no relato, e só quando o usuário clica em Enviar:
 
-| Dado                            | Observação                                                                                                                       |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Tipo e texto                    | O que ele escreveu.                                                                                                              |
-| E-mail                          | Só se ele preencher.                                                                                                             |
-| Dados técnicos                  | Versão do HUB SNK, do Windows, arquitetura e perfil.                                                                             |
-| Nome, empresa e time            | Obrigatórios, preenchidos em Configurações › Geral. Seguem em `context` (`usuario`, `empresa`, `time`) e na prévia.              |
-| Identificador da instalação     | UUID aleatório, criado no primeiro relato em `%APPDATA%\HUB SNK\suporte`. Sozinho, não identifica a pessoa; nunca viaja sozinho. |
-| Log de diagnóstico (se marcado) | Os últimos 512 KB do `desktop.log` e do `backend.log`, mascarados e compactados.                                                 |
+| Dado                            | Observação                                                                                                                             |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Tipo e texto                    | O que ele escreveu.                                                                                                                    |
+| E-mail                          | Só se ele preencher.                                                                                                                   |
+| Dados técnicos                  | Versão do HUB SNK, do Windows, arquitetura e perfil.                                                                                   |
+| Nome, empresa e time            | Obrigatórios, preenchidos em Configurações › Geral. Seguem em `context` (`usuario`, `empresa`, `time`) e na prévia.                    |
+| Identificador da instalação     | UUID aleatório, criado no primeiro relato em `%APPDATA%\HUB SNK\suporte`. Sozinho, não identifica a pessoa; nunca viaja sozinho.       |
+| Log de diagnóstico (se marcado) | Os arquivos do `desktop.log` e do `backend.log`, girados (`.3` a `.1`) e atuais, até 20 MB de texto por log, mascarados e compactados. |
 
 O envio exige os três campos de identificação: sem nome, empresa ou time em
 Configurações, a tela e a rota `POST /api/suporte/relatos` recusam o relato (`400`) e
@@ -356,7 +356,9 @@ O endereço de destino é fixo no código (`src/configuracao.ts`). `HUB_ENDERECO
 troca o destino para testar sem enviar nada de verdade.
 
 Os dois logs passam a ser **rotacionados** na abertura do aplicativo: acima de 5 MB o
-arquivo vira `.1` (até `.3`) e um novo começa.
+arquivo vira `.1` (até `.3`) e um novo começa. O relato leva os girados também: é neles
+que fica o que veio antes de reiniciar o aplicativo ou o computador. Passou do teto, o
+trecho mais antigo é cortado primeiro. Um relato com o log completo tem cerca de 2,5 MB.
 
 ## Publicando uma versão
 

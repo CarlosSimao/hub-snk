@@ -45,6 +45,9 @@ botaoRecarregar.addEventListener('click', (evento) => {
   botaoRecarregar.classList.add('girando');
 });
 
+document.getElementById('wiki').addEventListener('click', () => window.hub.atalhos.abrirWiki());
+document.getElementById('ajuda').addEventListener('click', () => window.hub.atalhos.abrirRelato());
+
 const botaoBaixados = document.getElementById('baixados');
 function atualizarBotaoDeDownloads(lista) {
   // Como no navegador: só aparece depois do primeiro download.

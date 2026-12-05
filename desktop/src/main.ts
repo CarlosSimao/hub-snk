@@ -506,6 +506,10 @@ tratarDaBarraDeGuias('tabs:abrirMenuDaGuia', (id: string, x: number, y: number) 
 });
 
 tratarDaBarraDeGuias('avulsas:abrir', () => ({ ok: Boolean(tabs?.abrirAbaAvulsa()) }));
+tratarDaBarraDeGuias('atalhos:wiki', () => ({ ok: tabs?.abrirWiki() ?? false }));
+tratarDaBarraDeGuias('atalhos:relato', async () => ({
+  ok: (await tabs?.abrirRelatoDeProblema()) ?? false,
+}));
 tratarDaBarraDeGuias('avulsas:lista', () => tabs?.abasAvulsasAbertas() ?? []);
 tratarDaBarraDeGuias('avulsas:navegar', (id: string, texto: string) => ({
   ok: tabs?.navegarAbaAvulsa(id, String(texto)) ?? false,

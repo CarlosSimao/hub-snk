@@ -22,8 +22,15 @@ número significa aqui.
   desligado: só lê, com a sessão e as permissões de quem está logado, e o que falta na tela
   é consultado no dicionário de dados por quem tem acesso à tela DbExplorer.
 
+- **Atalhos de Wiki e Ajuda na barra de guias**, à direita do Recarregar: o livro abre a
+  wiki numa guia (ou volta à que já está aberta) e o **?** abre o **Reportar problema ou
+  sugerir**.
+
 ### Alterado
 
+- **Relato de problema** leva o log inteiro gravado na máquina, inclusive os arquivos
+  anteriores ao último reinício do HUB ou do computador. Antes ia só o final dos arquivos
+  atuais, e o que veio antes de reiniciar se perdia.
 - **Alerta da agenda sem tarefa** só confere a agenda e manda o e-mail de cobrança em dia
   útil, das 08:00 às 17:59, fora dos feriados nacionais (Carnaval e Corpus Christi, ponto
   facultativo, não contam). Fora desse horário, o aviso e o e-mail ficam para a primeira

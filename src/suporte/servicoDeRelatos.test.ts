@@ -125,6 +125,37 @@ describe('log de diagnóstico', () => {
     assert.match(log, /===== backend\.log =====\nerro ao logar \[email-redigido\]/);
   });
 
+  it('leva os arquivos girados, do mais antigo ao atual', async () => {
+    writeFileSync(join(pastaDeLog, 'backend.log.2'), 'antes de reiniciar o computador\n');
+    writeFileSync(join(pastaDeLog, 'backend.log.1'), 'antes de reiniciar o HUB\n');
+    writeFileSync(join(pastaDeLog, 'backend.log'), 'agora\n');
+
+    const log = await montarLogDeDiagnostico(pastaDeLog);
+
+    const ordem = ['backend.log.2', 'backend.log.1', 'backend.log =='].map((nome) =>
+      log.indexOf(`===== ${nome}`),
+    );
+    assert.ok(ordem.every((posicao) => posicao >= 0));
+    assert.deepEqual(
+      [...ordem].sort((a, b) => a - b),
+      ordem,
+    );
+    assert.ok(log.includes('antes de reiniciar o computador'));
+  });
+
+  it('no teto, o mais antigo sai primeiro e o atual fica inteiro', async () => {
+    writeFileSync(join(pastaDeLog, 'backend.log.1'), 'velha 1\nvelha 2\nvelha 3\n');
+    writeFileSync(join(pastaDeLog, 'backend.log'), 'nova\n');
+
+    // +1: o corte cai no `\n` da linha anterior, e a "velha 3" entra inteira.
+    const teto = 'nova\n'.length + '\nvelha 3\n'.length;
+    const log = await montarLogDeDiagnostico(pastaDeLog, teto);
+
+    assert.ok(log.includes('nova'));
+    assert.ok(log.includes('velha 3'));
+    assert.ok(!log.includes('velha 1'));
+  });
+
   it('sem arquivo de log devolve vazio em vez de falhar', async () => {
     assert.equal(await montarLogDeDiagnostico(join(raiz, 'nao-existe')), '');
   });

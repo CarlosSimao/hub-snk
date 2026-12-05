@@ -152,6 +152,9 @@ export interface AbaAvulsaInfo {
 /** Id das guias avulsas: nunca colide com `hub`/`erp`/`experience` nem com um origin. */
 const PREFIXO_AVULSA = 'avulsa:';
 
+/** O site da wiki fica fora do HUB: o botão Wiki da barra a abre numa guia avulsa. */
+const URL_DA_WIKI = 'https://carlossimao.github.io/hub-snk/wiki/';
+
 /** Título da guia avulsa até a página informar o dela. */
 const TITULO_AVULSA_PADRAO = 'Nova guia';
 
@@ -1010,6 +1013,26 @@ export class TabManager {
     this.mostrar(id);
     logEvento('aba-avulsa-aberta', { id });
     return id;
+  }
+
+  /** Botão Wiki da barra: foca a guia avulsa que já está na wiki ou abre uma. */
+  abrirWiki(): boolean {
+    const aberta = this.abasAvulsasAbertas().find((aba) => aba.url.startsWith(URL_DA_WIKI));
+    if (aberta) return this.mostrar(aberta.id);
+    return Boolean(this.abrirAbaAvulsa(URL_DA_WIKI));
+  }
+
+  /**
+   * Botão Ajuda da barra: leva ao painel e abre o "Reportar problema ou sugerir" pelo
+   * próprio botão de Configurações › Sobre, que já prepara o diálogo.
+   */
+  async abrirRelatoDeProblema(): Promise<boolean> {
+    const painel = this.#abas.get('hub')?.webContents;
+    if (!painel || !this.mostrar('hub')) return false;
+    return (await painel.executeJavaScript(
+      `(() => { const b = document.getElementById('btn-reportar-problema'); b?.click(); return Boolean(b); })()`,
+      true,
+    )) as boolean;
   }
 
   /** `false` quando o texto não vira endereço que se possa abrir (`file:`, vazio). */
