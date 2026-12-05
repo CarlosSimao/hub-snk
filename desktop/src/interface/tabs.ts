@@ -34,6 +34,23 @@ export interface InfoBaseCliente {
   ambiente: string;
   usuario: string;
   temSenha: boolean;
+  /** Base local (aba Local do painel): a senha vem de outra rota do backend. */
+  baseLocal?: boolean;
+}
+
+/** O pedaço de `GET /api/local/bases` que o shell usa. */
+interface BaseLocalDoCadastro {
+  id: string;
+  nome: string;
+  porta: number;
+  usuario?: string;
+  senha?: string;
+}
+
+/** Porta da URL, com a padrão do protocolo quando ela não vem escrita. */
+function portaDe(origin: string): number {
+  const url = new URL(origin);
+  return Number(url.port || (url.protocol === 'https:' ? 443 : 80));
 }
 
 interface LinkDoCadastro {
@@ -495,7 +512,8 @@ export class TabManager {
       // WildFly na 9990) vira aba do app, isolada como uma base de cliente. Antes caía
       // na lista de pop-ups, que não tem `localhost`, e o clique morria em silêncio. O
       // próprio hub fica de fora: abrir o painel dentro dele mesmo não faz sentido.
-      if (id === 'hub' && this.abrirGuiaLocal(alvo)) {
+      if (id === 'hub' && this.#origemDeGuiaLocal(alvo)) {
+        void this.#abrirEnderecoLocalDoPainel(alvo);
         return { action: 'deny' };
       }
       if (id === 'hub' && origin === new URL(HUB_URL).origin) {
@@ -710,13 +728,8 @@ export class TabManager {
    * `titulo` nomeia a guia (o do atalho que abriu o programa); sem ele, `Local · <host>`.
    */
   abrirGuiaLocal(alvo: string, titulo?: string): boolean {
-    let origin = '';
-    try {
-      origin = new URL(alvo).origin;
-    } catch {
-      return false;
-    }
-    if (!origemLocal(origin) || origin === new URL(HUB_URL).origin) return false;
+    const origin = this.#origemDeGuiaLocal(alvo);
+    if (!origin) return false;
     logEvento('link-local-solicitado', { alvo: origemSemQuery(alvo) });
     this.abrirAbaCliente(
       origin,
@@ -732,6 +745,58 @@ export class TabManager {
       { autofill: false },
     );
     return true;
+  }
+
+  /** Origem do endereço desta máquina que vira guia; `null` para o resto e para o próprio hub. */
+  #origemDeGuiaLocal(alvo: string): string | null {
+    let origin = '';
+    try {
+      origin = new URL(alvo).origin;
+    } catch {
+      return null;
+    }
+    if (!origemLocal(origin) || origin === new URL(HUB_URL).origin) return null;
+    return origin;
+  }
+
+  /**
+   * Endereço local aberto pelo painel. Se a porta é a de uma base da aba Local, a guia
+   * leva o nome dela e o login cadastrado é preenchido, como numa base de cliente; senão,
+   * é a guia local comum. O cadastro é lido a cada clique: o login pode ter acabado de
+   * ser gravado.
+   */
+  async #abrirEnderecoLocalDoPainel(alvo: string): Promise<void> {
+    const origin = new URL(alvo).origin;
+    const base = await this.#baseLocalNaPorta(portaDe(origin));
+    if (!base) {
+      this.abrirGuiaLocal(alvo);
+      return;
+    }
+    logEvento('base-local-solicitada', { baseId: base.id, temLogin: Boolean(base.usuario) });
+    this.abrirAbaCliente(origin, alvo, {
+      clienteId: '',
+      baseId: base.id,
+      clienteNome: base.nome,
+      ambiente: 'outro',
+      usuario: base.usuario ?? '',
+      temSenha: Boolean(base.senha),
+      baseLocal: true,
+    });
+  }
+
+  async #baseLocalNaPorta(porta: number): Promise<BaseLocalDoCadastro | null> {
+    try {
+      const resposta = await fetch(`${HUB_URL}/api/local/bases`, {
+        headers: { 'x-hub-token': garantirToken() },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
+      const bases = (await resposta.json()) as BaseLocalDoCadastro[];
+      return bases.find((base) => base.porta === porta) ?? null;
+    } catch (erro) {
+      logEvento('bases-locais-falhou-ler', { erro: String(erro) });
+      return null;
+    }
   }
 
   mostrar(id: string): boolean {

@@ -2692,7 +2692,7 @@
             />
           </div>
 
-          <div class="campo">
+          <div class="campo" id="grupo-caminho-wildfly">
             <label for="campo-caminho-wildfly">Caminho do WildFly</label>
             <div class="campo-com-acao">
               <input
@@ -2723,6 +2723,36 @@
             />
           </div>
 
+          <div class="campo">
+            <label for="campo-usuario-base-local">User</label>
+            <input
+              id="campo-usuario-base-local"
+              type="text"
+              maxlength="120"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Opcional: login automático no SankhyaOm"
+            />
+          </div>
+
+          <div class="campo">
+            <label for="campo-senha-base-local">Password</label>
+            <div class="campo-com-acao">
+              <input
+                id="campo-senha-base-local"
+                type="password"
+                maxlength="200"
+                autocomplete="new-password"
+              />
+              <button
+                class="btn tiny botao-icone"
+                type="button"
+                id="btn-ver-senha-base-local"
+                aria-pressed="false"
+              ></button>
+            </div>
+          </div>
+
           <p class="erro-formulario" id="erro-base-local" hidden></p>
         </div>
 
@@ -2741,6 +2771,14 @@
         </div>
 
         <div class="modal-corpo">
+          <div class="campo">
+            <label for="campo-sgbd-local">Banco de dados</label>
+            <select id="campo-sgbd-local">
+              <option value="oracle">Oracle</option>
+              <option value="sqlserver">SQL Server</option>
+            </select>
+          </div>
+
           <div class="campo">
             <label for="campo-container-local">Container</label>
             <input
@@ -2772,7 +2810,7 @@
           </div>
 
           <div class="campo">
-            <label for="campo-servico-local">Service Name</label>
+            <label for="campo-servico-local" id="rotulo-servico-local">Service Name</label>
             <input
               id="campo-servico-local"
               type="text"
@@ -2818,6 +2856,99 @@
         <div class="modal-rodape">
           <button class="btn ghost" type="button" id="btn-cancelar-banco-local">Cancelar</button>
           <button class="btn primario" type="submit" id="btn-salvar-banco-local">Salvar</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!--
+      Criação de base e banco em container. Duas etapas no mesmo modal: o
+      formulário e o acompanhamento (saída do Docker e, no fim, os dados para o WPM).
+    -->
+    <dialog class="modal largo" id="modal-container-local">
+      <form method="dialog" id="formulario-container-local" novalidate>
+        <div class="modal-cabecalho">
+          <h2>Criar em container</h2>
+          <p>Sobe WildFly e/ou banco no Docker, com a base modelo do Sankhya.</p>
+        </div>
+
+        <div class="modal-corpo" id="etapa-formulario-container">
+          <div class="campo">
+            <label for="campo-nome-container">Nome</label>
+            <input
+              id="campo-nome-container"
+              type="text"
+              maxlength="40"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Ex.: dev436"
+            />
+            <p class="texto-auxiliar">
+              Prefixo dos containers e volumes (minúsculas, números, ponto, hífen).
+            </p>
+          </div>
+
+          <label class="campo-checkbox">
+            <input type="checkbox" id="campo-criar-wildfly" checked /> WildFly
+          </label>
+          <div class="campo-duplo" id="grupo-wildfly-container">
+            <div class="campo campo-estreito">
+              <label for="campo-porta-wildfly-container">Port</label>
+              <input
+                id="campo-porta-wildfly-container"
+                type="number"
+                min="1"
+                max="65535"
+                placeholder="automática"
+              />
+            </div>
+            <div class="campo" id="grupo-banco-existente">
+              <label for="campo-banco-existente">Banco para o WPM</label>
+              <!-- As opções são montadas pelo app.js. -->
+              <select id="campo-banco-existente"></select>
+            </div>
+          </div>
+
+          <label class="campo-checkbox">
+            <input type="checkbox" id="campo-criar-banco" checked /> Banco de dados
+          </label>
+          <div class="campo-duplo" id="grupo-banco-container">
+            <div class="campo">
+              <label for="campo-sgbd-container">SGBD</label>
+              <select id="campo-sgbd-container">
+                <option value="oracle">Oracle 11g XE</option>
+                <option value="sqlserver">SQL Server 2019</option>
+              </select>
+            </div>
+            <div class="campo campo-estreito">
+              <label for="campo-porta-banco-container">Port</label>
+              <input
+                id="campo-porta-banco-container"
+                type="number"
+                min="1"
+                max="65535"
+                placeholder="automática"
+              />
+            </div>
+          </div>
+
+          <p class="texto-auxiliar">
+            Baixa até 2,5 GB na primeira vez. A criação continua se você fechar esta janela.
+          </p>
+          <p class="erro-formulario" id="erro-container-local" hidden></p>
+        </div>
+
+        <div class="modal-corpo" id="etapa-progresso-container" hidden>
+          <p class="texto-auxiliar" id="situacao-container-local">Criando...</p>
+          <pre class="saida-container-local" id="saida-container-local"></pre>
+          <!-- Montado pelo app.js quando a criação termina. -->
+          <div id="resultado-container-local" hidden></div>
+        </div>
+
+        <div class="modal-rodape">
+          <button class="btn ghost" type="button" id="btn-cancelar-container-local">
+            Cancelar
+          </button>
+          <button class="btn primario" type="submit" id="btn-criar-container-local">Criar</button>
         </div>
       </form>
     </dialog>
@@ -3063,6 +3194,12 @@
       <div class="modal-cabecalho">
         <h2 id="titulo-exclusao">Excluir</h2>
         <p id="texto-exclusao">Esta ação não pode ser desfeita.</p>
+      </div>
+      <div class="modal-corpo" id="grupo-remover-container" hidden>
+        <label class="campo-checkbox">
+          <input type="checkbox" id="campo-remover-container" /> Apagar também o container e os
+          dados
+        </label>
       </div>
       <div class="modal-rodape">
         <button class="btn ghost" type="button" id="btn-cancelar-exclusao">Cancelar</button>

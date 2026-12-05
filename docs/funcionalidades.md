@@ -41,7 +41,9 @@ configuração — mudar a opção vale no próximo clique, sem reiniciar. As re
   exemplo) navega aquela guia até o endereço do link.
 - O monitor de log de uma base abre sempre na guia dela.
 - Endereço da própria máquina (`localhost`) abre numa guia do aplicativo, e
-  qualquer link que não esteja no cadastro abre no navegador do sistema.
+  qualquer link que não esteja no cadastro abre no navegador do sistema. Se a
+  porta é a de uma base da aba Local, a guia leva o nome dela e o login gravado
+  nela é preenchido.
 - Só `http` e `https` abrem no navegador do sistema; outro esquema (`file:`,
   `mailto:`) é recusado e fica registrado no log.
 
@@ -729,6 +731,17 @@ pé, e o cliente `docker` não o sobe sozinho. As ações que ligam o banco tent
 subi-lo antes e esperam ele atender — a primeira subida da VM leva bem mais que
 alguns segundos. Subir o Docker é abrir o `Docker Desktop.exe` do caminho de
 instalação encontrado.
+
+## Criar base e banco em container
+
+A aba Local cria o WildFly, o banco (Oracle ou SQL Server) ou os dois em containers, com a
+base modelo do Sankhya dentro da imagem. A criação roda no servidor e continua com o modal
+fechado; o fim sai no sino. Quando os dois são criados juntos, ficam numa rede própria e o
+WildFly acha o banco pelo apelido (`oracle` ou `sqlserver`); só o WildFly usa
+`host.docker.internal` para um banco da máquina. A instalação do Sankhya OM continua manual,
+pelo WPM, com os dados que o modal mostra no fim. A senha do SYS do Oracle é gerada e
+mostrada uma vez; a do SA do SQL Server vem fixa na imagem. Bloqueado no Mac: as imagens são
+só amd64.
 
 ## Diagnóstico dos repositórios Git
 

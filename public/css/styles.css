@@ -5136,3 +5136,46 @@ button.selo-situacao:focus-visible {
 .secao-ds .bloco-ds {
   margin-top: 6px;
 }
+
+/* Saída do Docker na criação em container: mesma tipografia da janela de log. */
+.saida-container-local {
+  max-height: 320px;
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: Consolas, 'Cascadia Code', 'Courier New', monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.dados-do-wpm {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 12px 0;
+}
+
+.dados-do-wpm dt {
+  color: var(--text-dim);
+}
+
+.dados-do-wpm dd {
+  margin: 0;
+  font-family: Consolas, 'Cascadia Code', 'Courier New', monospace;
+  user-select: all;
+}
+
+.secao-cabecalho-acoes {
+  display: flex;
+  gap: 6px;
+}
+
+/* `.modal-corpo` e `.campo-duplo` definem `display`, que venceria o `hidden` das etapas. */
+#modal-container-local [hidden] {
+  display: none;
+}

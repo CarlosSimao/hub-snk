@@ -175,31 +175,37 @@ organograma respondem como as do Drive.
 
 ## Ambiente local
 
-Bases locais são instalações do WildFly na máquina; bancos locais são containers
-Docker. Nenhuma destas rotas passa pelo shell desktop.
+Bases locais são o WildFly instalado na máquina (`caminhoWildfly`) ou num container
+Docker (`container`); bancos locais são containers Docker, Oracle ou SQL Server. Base em
+container é ligada, parada e lida pelo Docker, e não tem `.sankhya-mcp.env` (as rotas
+`/mcp` respondem `400`). Nenhuma destas rotas passa pelo shell desktop.
 
-| Método   | Rota                                     | Resposta                                                                     |
-| -------- | ---------------------------------------- | ---------------------------------------------------------------------------- |
-| `GET`    | `/api/local/bases`                       | `200` — bases locais, com a situação do `.sankhya-mcp.env` de cada uma       |
-| `POST`   | `/api/local/bases`                       | `201` — base local criada                                                    |
-| `PUT`    | `/api/local/bases/:id`                   | `200` — base local atualizada                                                |
-| `DELETE` | `/api/local/bases/:id`                   | `204` — sem conteúdo                                                         |
-| `POST`   | `/api/local/bases/:id/iniciar`           | `204` — WildFly iniciado; `503` quando o comando falha                       |
-| `POST`   | `/api/local/bases/:id/reiniciar`         | `204` — WildFly reiniciado; `503` quando o comando falha                     |
-| `POST`   | `/api/local/bases/:id/parar`             | `204` — WildFly parado; `503` quando o comando falha                         |
-| `GET`    | `/api/local/bases/:id/situacao`          | `200` — `{ servicoRodando, paginaInicialOk, versaoDaPlataforma, historico }` |
-| `GET`    | `/api/local/bases/:id/log/stream?desde=` | SSE — acompanha o `server.log` da base                                       |
-| `GET`    | `/api/local/bases/:id/log/download`      | `200` — `server.log` inteiro como anexo; `404` quando o arquivo não existe   |
-| `GET`    | `/api/local/bases/:id/mcp`               | `200` — conteúdo do `.sankhya-mcp.env` da pasta do WildFly                   |
-| `PUT`    | `/api/local/bases/:id/mcp`               | `204` — arquivo criado ou sobrescrito                                        |
-| `GET`    | `/api/local/bancos`                      | `200` — bancos locais                                                        |
-| `POST`   | `/api/local/bancos`                      | `201` — banco local criado                                                   |
-| `PUT`    | `/api/local/bancos/:id`                  | `200` — banco local atualizado                                               |
-| `DELETE` | `/api/local/bancos/:id`                  | `204` — sem conteúdo                                                         |
-| `POST`   | `/api/local/bancos/:id/iniciar`          | `204` — container iniciado; `503` sem Docker ou com o comando falhando       |
-| `POST`   | `/api/local/bancos/:id/reiniciar`        | `204` — container reiniciado; `503` sem Docker ou com o comando falhando     |
-| `POST`   | `/api/local/bancos/:id/parar`            | `204` — container parado; `503` sem Docker ou com o comando falhando         |
-| `GET`    | `/api/local/bancos/:id/situacao`         | `200` — `{ containerRodando, bancoAcessivel, historico }`                    |
+| Método   | Rota                                      | Resposta                                                                     |
+| -------- | ----------------------------------------- | ---------------------------------------------------------------------------- |
+| `GET`    | `/api/local/bases`                        | `200` — bases locais, com a situação do `.sankhya-mcp.env` de cada uma       |
+| `POST`   | `/api/local/bases`                        | `201` — base local criada                                                    |
+| `PUT`    | `/api/local/bases/:id`                    | `200` — base local atualizada                                                |
+| `DELETE` | `/api/local/bases/:id?removerContainer=`  | `204` — sem conteúdo; com `true`, apaga também o container e os volumes      |
+| `POST`   | `/api/local/bases/:id/senha`              | `200` — `{ senha }` do login da base; só com o token do shell                |
+| `POST`   | `/api/local/bases/:id/iniciar`            | `204` — WildFly iniciado; `503` quando o comando falha                       |
+| `POST`   | `/api/local/bases/:id/reiniciar`          | `204` — WildFly reiniciado; `503` quando o comando falha                     |
+| `POST`   | `/api/local/bases/:id/parar`              | `204` — WildFly parado; `503` quando o comando falha                         |
+| `GET`    | `/api/local/bases/:id/situacao`           | `200` — `{ servicoRodando, paginaInicialOk, versaoDaPlataforma, historico }` |
+| `GET`    | `/api/local/bases/:id/log/stream?desde=`  | SSE — acompanha o `server.log` da base                                       |
+| `GET`    | `/api/local/bases/:id/log/download`       | `200` — `server.log` inteiro como anexo; `404` quando o arquivo não existe   |
+| `GET`    | `/api/local/bases/:id/mcp`                | `200` — conteúdo do `.sankhya-mcp.env` da pasta do WildFly                   |
+| `PUT`    | `/api/local/bases/:id/mcp`                | `204` — arquivo criado ou sobrescrito                                        |
+| `GET`    | `/api/local/bancos`                       | `200` — bancos locais                                                        |
+| `POST`   | `/api/local/bancos`                       | `201` — banco local criado                                                   |
+| `PUT`    | `/api/local/bancos/:id`                   | `200` — banco local atualizado                                               |
+| `DELETE` | `/api/local/bancos/:id?removerContainer=` | `204` — sem conteúdo; com `true`, apaga também o container e os volumes      |
+| `POST`   | `/api/local/bancos/:id/iniciar`           | `204` — container iniciado; `503` sem Docker ou com o comando falhando       |
+| `POST`   | `/api/local/bancos/:id/reiniciar`         | `204` — container reiniciado; `503` sem Docker ou com o comando falhando     |
+| `POST`   | `/api/local/bancos/:id/parar`             | `204` — container parado; `503` sem Docker ou com o comando falhando         |
+| `GET`    | `/api/local/bancos/:id/situacao`          | `200` — `{ containerRodando, bancoAcessivel, historico }`                    |
+| `POST`   | `/api/local/containers`                   | `202` — `{ id }` da criação em container; `409` nome ou porta em uso         |
+| `GET`    | `/api/local/containers/em-andamento`      | `200` — `{ id }` da criação ainda rodando, ou `null`                         |
+| `GET`    | `/api/local/containers/:id/stream`        | SSE — saída da criação até o fim                                             |
 
 A situação da base local tem dois níveis: o serviço do WildFly responde e, só
 então, a página inicial na `porta` da base abre. A do banco também: o container
@@ -224,8 +230,19 @@ sem acento nem espaço.
 Base local:
 
 ```json
-{ "nome": "Local 4.30", "caminhoWildfly": "C:\\sankhya\\wildfly", "porta": 8080 }
+{
+  "nome": "Local 4.30",
+  "caminhoWildfly": "C:\\sankhya\\wildfly",
+  "porta": 8080,
+  "usuario": "SUP",
+  "senha": "..."
+}
 ```
+
+`usuario` e `senha` são opcionais: o login do SankhyaOm que o shell preenche quando a
+guia de `localhost:<porta>` abre. A senha chega ao shell por
+`POST /api/local/bases/:id/senha`, que só aceita o token do shell, como a das bases de
+cliente.
 
 Banco local:
 
@@ -241,7 +258,34 @@ Banco local:
 ```
 
 Todos os campos são obrigatórios nos dois cadastros, e `porta` segue a regra do
-banco de dados das bases de cliente.
+banco de dados das bases de cliente. `sgbd` (`oracle` ou `sqlserver`) é opcional e vale
+`oracle`; no SQL Server, `nomeDoServico` é o database. O login da situação roda dentro do
+container (`sqlplus` ou `sqlcmd`), na porta interna que publica a `porta` cadastrada.
+
+### Criar em container
+
+```json
+{ "nome": "dev436", "banco": { "sgbd": "oracle" }, "wildfly": { "porta": 8081 } }
+```
+
+`nome` (minúsculas, números, `.`, `-`, `_`) vira o prefixo de containers, volumes e rede:
+`dev436-oracle`, `dev436-oracle-dados`, `dev436-rede`. Informe `banco`, `wildfly` ou os dois;
+sem `porta`, o servidor escolhe a primeira livre a partir de 1521, 1433 ou 8080, pulando as
+dos cadastros e as das criações em andamento. Só com `wildfly`, `bancoLocalId` diz qual banco
+cadastrado entra nos dados do WPM. As imagens têm tag fixa (`frshaka/skdev-oracle:1.1.4`,
+`sankhyaimages/skdev-mssql:1.1.0`, `frshaka/skdev-wildfly:23.0.1`), as portas só abrem em
+`127.0.0.1` e os containers não têm `--restart`. Sem o Docker instalado, a resposta é `503`
+com `dockerAusente` (o endereço do download); no Mac, `400`.
+
+A criação roda em segundo plano: cada container entra no cadastro assim que o `docker run`
+volta, e o fim vira notificação do sistema. O stream emite:
+
+- **`saida`** — texto do Docker (`pull`, `run`, `logs`), na ordem em que saiu. Quem assina
+  depois recebe o que já saiu.
+- **`concluida`** — `{ banco, base, senhaDoSys, conexaoParaOWpm }` e fecha o stream.
+  `conexaoParaOWpm` é como o WildFly do container enxerga o banco (apelido na rede própria,
+  ou `host.docker.internal` para um banco da máquina).
+- **`falhou`** — a mensagem do erro e fecha o stream.
 
 ## Git AutoSync
 

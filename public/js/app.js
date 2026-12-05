@@ -30,6 +30,11 @@ const CAMINHO_DOS_ATALHOS = '/api/atalhos';
 const CAMINHO_DO_SISTEMA = '/api/sistema';
 const CAMINHO_DAS_BASES_LOCAIS = '/api/local/bases';
 const CAMINHO_DOS_BANCOS_LOCAIS = '/api/local/bancos';
+const CAMINHO_DOS_CONTAINERS = '/api/local/containers';
+/* A saída do `docker pull` cresce rápido; a tela guarda só o final. */
+const TAMANHO_MAXIMO_DA_SAIDA_DA_CRIACAO = 200_000;
+/* Senha que o WPM da imagem do WildFly pede no primeiro acesso, antes de obrigar a troca. */
+const SENHA_INICIAL_DO_WPM = 'admin';
 const CAMINHO_DAS_NOTIFICACOES = '/api/notificacoes';
 const CAMINHO_DOS_LEMBRETES = '/api/lembretes';
 const CAMINHO_DOS_CONTATOS = '/api/contatos';
@@ -191,6 +196,9 @@ const ICONES = {
   banco:
     'M12 8c4.97 0 9-1.34 9-3s-4.03-3-9-3-9 1.34-9 3 4.03 3 9 3z M3 5v7c0 1.66 4.03 3 9 3s9-1.34 9-3V5 M3 12v7c0 1.66 4.03 3 9 3s9-1.34 9-3v-7',
   plugue: 'M9 2v6 M15 2v6 M6 8h12v3a6 6 0 0 1-12 0z M12 17v5',
+  /* Caixa: criar base e banco em container Docker. */
+  caixa:
+    'M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z M3.3 7L12 12l8.7-5 M12 22V12',
   copiar:
     'M20 9H11a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2z M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1',
   engrenagem:
@@ -285,6 +293,8 @@ const estado = {
   bancosLocais: [],
   baseLocalEmEdicao: null,
   bancoLocalEmEdicao: null,
+  /* EventSource da criação em container acompanhada pelo modal. */
+  fonteDaCriacaoEmContainer: null,
   exclusaoPendente: null,
   /*
    * Anotações digitadas e ainda não gravadas, no formato
@@ -633,9 +643,13 @@ const elementos = {
   formularioBaseLocal: document.getElementById('formulario-base-local'),
   modalBaseLocalTitulo: document.getElementById('modal-base-local-titulo'),
   campoNomeBaseLocal: document.getElementById('campo-nome-base-local'),
+  grupoCaminhoWildfly: document.getElementById('grupo-caminho-wildfly'),
   campoCaminhoWildfly: document.getElementById('campo-caminho-wildfly'),
   botaoEscolherCaminhoWildfly: document.getElementById('btn-escolher-caminho-wildfly'),
   campoPortaBaseLocal: document.getElementById('campo-porta-base-local'),
+  campoUsuarioBaseLocal: document.getElementById('campo-usuario-base-local'),
+  campoSenhaBaseLocal: document.getElementById('campo-senha-base-local'),
+  botaoVerSenhaBaseLocal: document.getElementById('btn-ver-senha-base-local'),
   erroBaseLocal: document.getElementById('erro-base-local'),
   botaoSalvarBaseLocal: document.getElementById('btn-salvar-base-local'),
   botaoCancelarBaseLocal: document.getElementById('btn-cancelar-base-local'),
@@ -643,6 +657,8 @@ const elementos = {
   modalBancoLocal: document.getElementById('modal-banco-local'),
   formularioBancoLocal: document.getElementById('formulario-banco-local'),
   modalBancoLocalTitulo: document.getElementById('modal-banco-local-titulo'),
+  campoSgbdLocal: document.getElementById('campo-sgbd-local'),
+  rotuloServicoLocal: document.getElementById('rotulo-servico-local'),
   campoContainerLocal: document.getElementById('campo-container-local'),
   campoHostLocal: document.getElementById('campo-host-local'),
   campoPortaLocal: document.getElementById('campo-porta-local'),
@@ -653,6 +669,27 @@ const elementos = {
   erroBancoLocal: document.getElementById('erro-banco-local'),
   botaoSalvarBancoLocal: document.getElementById('btn-salvar-banco-local'),
   botaoCancelarBancoLocal: document.getElementById('btn-cancelar-banco-local'),
+
+  modalContainerLocal: document.getElementById('modal-container-local'),
+  formularioContainerLocal: document.getElementById('formulario-container-local'),
+  etapaFormularioContainer: document.getElementById('etapa-formulario-container'),
+  etapaProgressoContainer: document.getElementById('etapa-progresso-container'),
+  campoNomeContainer: document.getElementById('campo-nome-container'),
+  campoCriarWildfly: document.getElementById('campo-criar-wildfly'),
+  grupoWildflyContainer: document.getElementById('grupo-wildfly-container'),
+  campoPortaWildflyContainer: document.getElementById('campo-porta-wildfly-container'),
+  grupoBancoExistente: document.getElementById('grupo-banco-existente'),
+  campoBancoExistente: document.getElementById('campo-banco-existente'),
+  campoCriarBanco: document.getElementById('campo-criar-banco'),
+  grupoBancoContainer: document.getElementById('grupo-banco-container'),
+  campoSgbdContainer: document.getElementById('campo-sgbd-container'),
+  campoPortaBancoContainer: document.getElementById('campo-porta-banco-container'),
+  erroContainerLocal: document.getElementById('erro-container-local'),
+  situacaoContainerLocal: document.getElementById('situacao-container-local'),
+  saidaContainerLocal: document.getElementById('saida-container-local'),
+  resultadoContainerLocal: document.getElementById('resultado-container-local'),
+  botaoCancelarContainerLocal: document.getElementById('btn-cancelar-container-local'),
+  botaoCriarContainerLocal: document.getElementById('btn-criar-container-local'),
 
   corpoBackup: document.getElementById('corpo-backup'),
   abaConfiguracaoSankhyaId: document.getElementById('aba-configuracao-sankhya-id'),
@@ -941,6 +978,8 @@ const elementos = {
   tituloExclusao: document.getElementById('titulo-exclusao'),
   textoExclusao: document.getElementById('texto-exclusao'),
   botaoConfirmarExclusao: document.getElementById('btn-confirmar-exclusao'),
+  grupoRemoverContainer: document.getElementById('grupo-remover-container'),
+  campoRemoverContainer: document.getElementById('campo-remover-container'),
   botaoCancelarExclusao: document.getElementById('btn-cancelar-exclusao'),
 };
 
@@ -973,6 +1012,8 @@ async function requisitar(caminho, opcoes = {}) {
     erro.tarefas = Array.isArray(conteudo?.tarefas) ? conteudo.tarefas : [];
     // O Web Connection sem executável conhecido: a tela oferece o seletor.
     erro.caminhoPendente = Boolean(conteudo?.caminhoPendente);
+    // Criar em container sem o Docker instalado: o endereço de download do Docker Desktop.
+    erro.dockerAusente = conteudo?.dockerAusente ?? null;
     throw erro;
   }
 
@@ -1235,7 +1276,10 @@ const api = {
   criarBaseLocal: (dados) => requisitar(CAMINHO_DAS_BASES_LOCAIS, { metodo: 'POST', corpo: dados }),
   atualizarBaseLocal: (id, dados) =>
     requisitar(`${CAMINHO_DAS_BASES_LOCAIS}/${id}`, { metodo: 'PUT', corpo: dados }),
-  removerBaseLocal: (id) => requisitar(`${CAMINHO_DAS_BASES_LOCAIS}/${id}`, { metodo: 'DELETE' }),
+  removerBaseLocal: (id, removerContainer = false) =>
+    requisitar(`${CAMINHO_DAS_BASES_LOCAIS}/${id}?removerContainer=${removerContainer}`, {
+      metodo: 'DELETE',
+    }),
   iniciarBaseLocal: (id) =>
     requisitar(`${CAMINHO_DAS_BASES_LOCAIS}/${id}/iniciar`, { metodo: 'POST' }),
   reiniciarBaseLocal: (id) =>
@@ -1250,7 +1294,13 @@ const api = {
     requisitar(CAMINHO_DOS_BANCOS_LOCAIS, { metodo: 'POST', corpo: dados }),
   atualizarBancoLocal: (id, dados) =>
     requisitar(`${CAMINHO_DOS_BANCOS_LOCAIS}/${id}`, { metodo: 'PUT', corpo: dados }),
-  removerBancoLocal: (id) => requisitar(`${CAMINHO_DOS_BANCOS_LOCAIS}/${id}`, { metodo: 'DELETE' }),
+  removerBancoLocal: (id, removerContainer = false) =>
+    requisitar(`${CAMINHO_DOS_BANCOS_LOCAIS}/${id}?removerContainer=${removerContainer}`, {
+      metodo: 'DELETE',
+    }),
+  criarEmContainer: (pedido) =>
+    requisitar(CAMINHO_DOS_CONTAINERS, { metodo: 'POST', corpo: pedido }),
+  criacaoEmContainerEmAndamento: () => requisitar(`${CAMINHO_DOS_CONTAINERS}/em-andamento`),
   iniciarBancoLocal: (id) =>
     requisitar(`${CAMINHO_DOS_BANCOS_LOCAIS}/${id}/iniciar`, { metodo: 'POST' }),
   reiniciarBancoLocal: (id) =>
@@ -2667,7 +2717,10 @@ function criarAcoesDeBaseLocal(base) {
     ),
     botaoParar,
     criarBotaoDeIcone('btn tiny', ICONES.log, 'Abrir log', () => abrirJanelaDeLogDaBase(base)),
-    criarBotaoDeMcpDaBaseLocal(base),
+    // O MCP mora na pasta do WildFly; o WPM é por onde a base em container instala o Sankhya.
+    base.container
+      ? criarLinkDeIcone('btn tiny', ICONES.engrenagem, 'Abrir WPM', enderecoDoWpm(base.porta))
+      : criarBotaoDeMcpDaBaseLocal(base),
     criarLinkDeIcone(
       'btn tiny',
       ICONES.seta,
@@ -2986,9 +3039,16 @@ function criarLinhaDeBaseLocal(base) {
   const informacoes = criarElemento('div', 'recurso-info');
   informacoes.append(
     criarElemento('p', 'recurso-nome', base.nome),
-    criarElemento('p', 'recurso-caminho', base.caminhoWildfly),
+    criarElemento(
+      'p',
+      'recurso-caminho',
+      base.container ? `Container: ${base.container}` : base.caminhoWildfly,
+    ),
     criarElemento('p', 'recurso-caminho', `Porta: ${base.porta}`),
   );
+  if (base.usuario || base.senha) {
+    informacoes.append(criarLinhaDeCredencial(base.id, base.usuario, base.senha));
+  }
   if (situacao?.versaoDaPlataforma) {
     informacoes.append(
       criarElemento('p', 'recurso-caminho', `Versão: ${situacao.versaoDaPlataforma}`),
@@ -3012,6 +3072,7 @@ function criarLinhaDeBancoLocal(banco) {
   const informacoes = criarElemento('div', 'recurso-info');
   informacoes.append(
     criarElemento('p', 'recurso-nome', banco.container),
+    criarElemento('p', 'recurso-caminho', ROTULOS_DE_SGBD[banco.sgbd] ?? banco.sgbd),
     criarLinhaDeUrl(`${banco.host}:${banco.porta}/${banco.nomeDoServico}`),
     criarLinhaDeCredencial(banco.id, banco.usuario, banco.senha),
   );
@@ -3029,25 +3090,46 @@ function criarLinhaDeBancoLocal(banco) {
   return linha;
 }
 
+/** Seção de recursos locais com o botão de criar em container ao lado do de cadastrar. */
+function comBotaoDeCriarEmContainer(secao) {
+  const cabecalho = secao.querySelector('.secao-cabecalho');
+  const acoes = criarElemento('div', 'secao-cabecalho-acoes');
+  acoes.append(
+    cabecalho.lastElementChild,
+    criarBotaoDeIcone(
+      'btn tiny',
+      ICONES.caixa,
+      'Criar em container',
+      abrirModalDeCriacaoEmContainer,
+    ),
+  );
+  cabecalho.append(acoes);
+  return secao;
+}
+
 function renderizarLocal() {
   elementos.secaoBasesLocais.replaceChildren(
-    criarSecaoDeRecursos({
-      titulo: 'Bases',
-      rotuloDoBotao: 'Adicionar base',
-      aoAdicionar: abrirModalDeCadastroDeBaseLocal,
-      linhas: estado.basesLocais.map(criarLinhaDeBaseLocal),
-      mensagemVazia: 'Nenhuma base local cadastrada.',
-    }),
+    comBotaoDeCriarEmContainer(
+      criarSecaoDeRecursos({
+        titulo: 'Bases',
+        rotuloDoBotao: 'Adicionar base',
+        aoAdicionar: abrirModalDeCadastroDeBaseLocal,
+        linhas: estado.basesLocais.map(criarLinhaDeBaseLocal),
+        mensagemVazia: 'Nenhuma base local cadastrada.',
+      }),
+    ),
   );
 
   elementos.secaoBancosLocais.replaceChildren(
-    criarSecaoDeRecursos({
-      titulo: 'Bancos de dados',
-      rotuloDoBotao: 'Adicionar banco',
-      aoAdicionar: abrirModalDeCadastroDeBancoLocal,
-      linhas: estado.bancosLocais.map(criarLinhaDeBancoLocal),
-      mensagemVazia: 'Nenhum banco de dados local cadastrado.',
-    }),
+    comBotaoDeCriarEmContainer(
+      criarSecaoDeRecursos({
+        titulo: 'Bancos de dados',
+        rotuloDoBotao: 'Adicionar banco',
+        aoAdicionar: abrirModalDeCadastroDeBancoLocal,
+        linhas: estado.bancosLocais.map(criarLinhaDeBancoLocal),
+        mensagemVazia: 'Nenhum banco de dados local cadastrado.',
+      }),
+    ),
   );
 }
 
@@ -5914,6 +5996,13 @@ function abrirModalDeBaseLocal(base) {
   elementos.campoNomeBaseLocal.value = base?.nome ?? '';
   elementos.campoCaminhoWildfly.value = base?.caminhoWildfly ?? '';
   elementos.campoPortaBaseLocal.value = base?.porta ?? '';
+  elementos.campoUsuarioBaseLocal.value = base?.usuario ?? '';
+  elementos.campoSenhaBaseLocal.value = base?.senha ?? '';
+  mostrarOuMascararSenha(elementos.campoSenhaBaseLocal, elementos.botaoVerSenhaBaseLocal, false);
+  // Base em container: sem pasta na máquina, e a porta é a publicada no `docker run`.
+  const emContainer = Boolean(base?.container);
+  elementos.grupoCaminhoWildfly.hidden = emContainer;
+  elementos.campoPortaBaseLocal.disabled = emContainer;
 
   limparErro(elementos.erroBaseLocal);
   elementos.modalBaseLocal.showModal();
@@ -5957,6 +6046,8 @@ async function salvarBaseLocal(evento) {
     nome: elementos.campoNomeBaseLocal.value.trim(),
     caminhoWildfly: elementos.campoCaminhoWildfly.value.trim(),
     porta: elementos.campoPortaBaseLocal.value.trim(),
+    usuario: elementos.campoUsuarioBaseLocal.value.trim(),
+    senha: elementos.campoSenhaBaseLocal.value,
   };
 
   if (!dados.nome) {
@@ -5964,7 +6055,7 @@ async function salvarBaseLocal(evento) {
     return;
   }
 
-  if (!dados.caminhoWildfly) {
+  if (!dados.caminhoWildfly && !estado.baseLocalEmEdicao?.container) {
     exibirErro(elementos.erroBaseLocal, 'Informe o caminho do WildFly.');
     return;
   }
@@ -6002,22 +6093,31 @@ function pedirExclusaoDeBaseLocal(base) {
   pedirExclusao(
     'Excluir base',
     `Excluir a base "${base.nome}"? Esta ação não pode ser desfeita.`,
-    () => api.removerBaseLocal(base.id),
+    (removerContainer) => api.removerBaseLocal(base.id, removerContainer),
     'Base excluída.',
     carregarLocal,
   );
+  // Só oferece apagar o que o HUB SNK criou: container de fora pode ser de outro uso.
+  elementos.grupoRemoverContainer.hidden = !base.volumes?.length;
+}
+
+/** Olho ao lado de um campo de senha: mostra ou mascara o que foi digitado. */
+function mostrarOuMascararSenha(campo, botao, visivel) {
+  const rotulo = visivel ? 'Ocultar senha' : 'Mostrar senha';
+
+  campo.type = visivel ? 'text' : 'password';
+  botao.replaceChildren(criarIcone(visivel ? ICONES.olhoFechado : ICONES.olho));
+  botao.title = rotulo;
+  botao.setAttribute('aria-label', rotulo);
+  botao.setAttribute('aria-pressed', String(visivel));
 }
 
 function definirVisibilidadeDaSenhaDoBancoLocal(visivel) {
-  const rotulo = visivel ? 'Ocultar senha' : 'Mostrar senha';
-
-  elementos.campoSenhaBancoLocal.type = visivel ? 'text' : 'password';
-  elementos.botaoVerSenhaBancoLocal.replaceChildren(
-    criarIcone(visivel ? ICONES.olhoFechado : ICONES.olho),
+  mostrarOuMascararSenha(
+    elementos.campoSenhaBancoLocal,
+    elementos.botaoVerSenhaBancoLocal,
+    visivel,
   );
-  elementos.botaoVerSenhaBancoLocal.title = rotulo;
-  elementos.botaoVerSenhaBancoLocal.setAttribute('aria-label', rotulo);
-  elementos.botaoVerSenhaBancoLocal.setAttribute('aria-pressed', String(visivel));
 }
 
 function abrirModalDeBancoLocal(banco) {
@@ -6026,6 +6126,8 @@ function abrirModalDeBancoLocal(banco) {
   elementos.modalBancoLocalTitulo.textContent = banco
     ? 'Editar banco de dados'
     : 'Cadastrar banco de dados';
+  elementos.campoSgbdLocal.value = banco?.sgbd ?? 'oracle';
+  atualizarRotuloDoServicoLocal();
   elementos.campoContainerLocal.value = banco?.container ?? '';
   elementos.campoHostLocal.value = banco?.host ?? '';
   elementos.campoPortaLocal.value = banco?.porta ?? PORTA_PADRAO_DO_BANCO;
@@ -6039,6 +6141,12 @@ function abrirModalDeBancoLocal(banco) {
   elementos.campoContainerLocal.focus();
 }
 
+/** No SQL Server o campo do serviço guarda o nome do database. */
+function atualizarRotuloDoServicoLocal() {
+  elementos.rotuloServicoLocal.textContent =
+    elementos.campoSgbdLocal.value === 'sqlserver' ? ROTULO_DO_DATABASE : 'Service Name';
+}
+
 function abrirModalDeCadastroDeBancoLocal() {
   abrirModalDeBancoLocal(null);
 }
@@ -6049,6 +6157,7 @@ function abrirModalDeEdicaoDeBancoLocal(banco) {
 
 function lerFormularioDeBancoLocal() {
   return {
+    sgbd: elementos.campoSgbdLocal.value,
     container: elementos.campoContainerLocal.value.trim(),
     host: elementos.campoHostLocal.value.trim(),
     porta: elementos.campoPortaLocal.value.trim(),
@@ -6124,10 +6233,225 @@ function pedirExclusaoDeBancoLocal(banco) {
   pedirExclusao(
     'Excluir banco',
     `Excluir o banco "${banco.host}:${banco.porta}/${banco.nomeDoServico}"? Esta ação não pode ser desfeita.`,
-    () => api.removerBancoLocal(banco.id),
+    (removerContainer) => api.removerBancoLocal(banco.id, removerContainer),
     'Banco excluído.',
     carregarLocal,
   );
+  elementos.grupoRemoverContainer.hidden = !banco.volumes?.length;
+}
+
+/* ------------------------- criação em container ------------------------- */
+
+function enderecoDoWpm(porta) {
+  return `http://localhost:${porta}/wpm/`;
+}
+
+function mostrarEtapaDaCriacaoEmContainer(emProgresso) {
+  elementos.etapaFormularioContainer.hidden = emProgresso;
+  elementos.etapaProgressoContainer.hidden = !emProgresso;
+  elementos.botaoCriarContainerLocal.hidden = emProgresso;
+  elementos.botaoCancelarContainerLocal.textContent = emProgresso ? 'Fechar' : 'Cancelar';
+}
+
+function preencherBancosParaOWpm() {
+  const opcoes = [new Option('Nenhum (configuro depois)', '')];
+  for (const banco of estado.bancosLocais) {
+    const rotulo = `${banco.container} (${ROTULOS_DE_SGBD[banco.sgbd] ?? banco.sgbd})`;
+    opcoes.push(new Option(rotulo, banco.id));
+  }
+  elementos.campoBancoExistente.replaceChildren(...opcoes);
+}
+
+/** O banco cadastrado para o WPM só vale quando o WildFly sobe sem banco junto. */
+function atualizarCamposDaCriacaoEmContainer() {
+  const criarWildfly = elementos.campoCriarWildfly.checked;
+  const criarBanco = elementos.campoCriarBanco.checked;
+  elementos.grupoWildflyContainer.hidden = !criarWildfly;
+  elementos.grupoBancoContainer.hidden = !criarBanco;
+  elementos.grupoBancoExistente.hidden = criarBanco || estado.bancosLocais.length === 0;
+}
+
+/** Com uma criação ainda rodando, o modal reabre direto no acompanhamento dela. */
+async function abrirModalDeCriacaoEmContainer() {
+  limparErro(elementos.erroContainerLocal);
+  const { id } = await api.criacaoEmContainerEmAndamento().catch(() => ({ id: null }));
+
+  if (id) {
+    mostrarEtapaDaCriacaoEmContainer(true);
+    acompanharCriacaoEmContainer(id);
+  } else {
+    mostrarEtapaDaCriacaoEmContainer(false);
+    elementos.campoNomeContainer.value = '';
+    elementos.campoPortaWildflyContainer.value = '';
+    elementos.campoPortaBancoContainer.value = '';
+    preencherBancosParaOWpm();
+    atualizarCamposDaCriacaoEmContainer();
+  }
+
+  elementos.modalContainerLocal.showModal();
+  if (!id) elementos.campoNomeContainer.focus();
+}
+
+function lerPedidoDeCriacaoEmContainer() {
+  const pedido = { nome: elementos.campoNomeContainer.value.trim().toLowerCase() };
+  const portaDoWildfly = elementos.campoPortaWildflyContainer.value.trim();
+  const portaDoBanco = elementos.campoPortaBancoContainer.value.trim();
+
+  if (elementos.campoCriarWildfly.checked) {
+    pedido.wildfly = {};
+    if (portaDoWildfly) pedido.wildfly.porta = Number(portaDoWildfly);
+    const bancoParaOWpm = elementos.campoBancoExistente.value;
+    if (!elementos.campoCriarBanco.checked && bancoParaOWpm) {
+      pedido.wildfly.bancoLocalId = bancoParaOWpm;
+    }
+  }
+
+  if (elementos.campoCriarBanco.checked) {
+    pedido.banco = { sgbd: elementos.campoSgbdContainer.value };
+    if (portaDoBanco) pedido.banco.porta = Number(portaDoBanco);
+  }
+
+  return pedido;
+}
+
+function validarPedidoDeCriacaoEmContainer(pedido) {
+  if (!pedido.nome) return 'Informe o nome.';
+  if (!/^[a-z0-9][a-z0-9_.-]*$/.test(pedido.nome)) {
+    return 'Use só letras, números, ponto, hífen e sublinhado no nome.';
+  }
+  if (!pedido.wildfly && !pedido.banco) return 'Escolha o WildFly, o banco ou os dois.';
+  return null;
+}
+
+function exibirErroDaCriacaoEmContainer(erro) {
+  exibirErro(elementos.erroContainerLocal, erro.message);
+  if (!erro.dockerAusente) return;
+
+  const link = criarElemento('a', null, 'Baixar o Docker Desktop');
+  link.href = erro.dockerAusente;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  elementos.erroContainerLocal.append(' ', link);
+}
+
+async function criarEmContainer(evento) {
+  evento.preventDefault();
+
+  const pedido = lerPedidoDeCriacaoEmContainer();
+  const mensagemDeErro = validarPedidoDeCriacaoEmContainer(pedido);
+  if (mensagemDeErro) {
+    exibirErro(elementos.erroContainerLocal, mensagemDeErro);
+    return;
+  }
+
+  limparErro(elementos.erroContainerLocal);
+  elementos.botaoCriarContainerLocal.disabled = true;
+
+  try {
+    const { id } = await api.criarEmContainer(pedido);
+    mostrarEtapaDaCriacaoEmContainer(true);
+    acompanharCriacaoEmContainer(id);
+  } catch (erro) {
+    exibirErroDaCriacaoEmContainer(erro);
+  } finally {
+    elementos.botaoCriarContainerLocal.disabled = false;
+  }
+}
+
+function adicionarSaidaDaCriacaoEmContainer(trecho) {
+  const saida = elementos.saidaContainerLocal;
+  saida.textContent = (saida.textContent + trecho).slice(-TAMANHO_MAXIMO_DA_SAIDA_DA_CRIACAO);
+  saida.scrollTop = saida.scrollHeight;
+}
+
+function pararDeAcompanharCriacaoEmContainer() {
+  estado.fonteDaCriacaoEmContainer?.close();
+  estado.fonteDaCriacaoEmContainer = null;
+}
+
+function acompanharCriacaoEmContainer(id) {
+  pararDeAcompanharCriacaoEmContainer();
+  elementos.saidaContainerLocal.textContent = '';
+  elementos.resultadoContainerLocal.hidden = true;
+  elementos.situacaoContainerLocal.textContent =
+    'Criando... a primeira subida pode levar até 30 minutos.';
+
+  const fonte = new EventSource(`${CAMINHO_DOS_CONTAINERS}/${id}/stream`);
+  estado.fonteDaCriacaoEmContainer = fonte;
+
+  fonte.addEventListener('saida', (evento) =>
+    adicionarSaidaDaCriacaoEmContainer(JSON.parse(evento.data)),
+  );
+  fonte.addEventListener('concluida', (evento) => {
+    pararDeAcompanharCriacaoEmContainer();
+    mostrarResultadoDaCriacaoEmContainer(JSON.parse(evento.data));
+    carregarLocal();
+  });
+  fonte.addEventListener('falhou', (evento) => {
+    pararDeAcompanharCriacaoEmContainer();
+    elementos.situacaoContainerLocal.textContent = `Falhou: ${JSON.parse(evento.data)}`;
+    carregarLocal();
+  });
+}
+
+function criarListaDeDadosDoWpm(pares) {
+  const lista = criarElemento('dl', 'dados-do-wpm');
+  for (const [rotulo, valor] of pares) {
+    lista.append(criarElemento('dt', null, rotulo), criarElemento('dd', null, String(valor)));
+  }
+  return lista;
+}
+
+/**
+ * Fim da criação: os dados para copiar no WPM e, se subiu WildFly, o WPM aberto
+ * numa guia — a instalação do Sankhya OM continua manual.
+ */
+function mostrarResultadoDaCriacaoEmContainer(resultado) {
+  elementos.situacaoContainerLocal.textContent = 'Pronto.';
+  const blocos = [];
+  // Sem WildFly não há WPM: os dados mostrados são os de acesso pela máquina.
+  const conexao = resultado.conexaoParaOWpm ?? resultado.banco;
+
+  if (resultado.base) {
+    const endereco = enderecoDoWpm(resultado.base.porta);
+    blocos.push(
+      criarElemento(
+        'p',
+        null,
+        `No WPM (senha inicial "${SENHA_INICIAL_DO_WPM}"), configure o banco com os dados abaixo e instale o Sankhya OM. No primeiro acesso ao /mge, o usuário SUP entra sem senha.`,
+      ),
+    );
+    const link = criarElemento('a', 'btn tiny primario', 'Abrir WPM');
+    link.href = endereco;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    blocos.push(link);
+    window.open(endereco, '_blank', 'noopener');
+  }
+
+  if (conexao) {
+    const rotuloDoServico = conexao.sgbd === 'sqlserver' ? ROTULO_DO_DATABASE : 'SID';
+    blocos.push(
+      criarListaDeDadosDoWpm([
+        ['Banco', ROTULOS_DE_SGBD[conexao.sgbd] ?? conexao.sgbd],
+        ['Host', conexao.host],
+        ['Porta', conexao.porta],
+        [rotuloDoServico, conexao.nomeDoServico],
+        ['Usuário', conexao.usuario],
+        ['Senha', conexao.senha],
+      ]),
+    );
+  }
+
+  if (resultado.senhaDoSys) {
+    blocos.push(
+      criarElemento('p', 'texto-auxiliar', 'Senha do SYS/SYSTEM (anote, não fica gravada):'),
+      criarListaDeDadosDoWpm([['SYS', resultado.senhaDoSys]]),
+    );
+  }
+
+  elementos.resultadoContainerLocal.replaceChildren(...blocos);
+  elementos.resultadoContainerLocal.hidden = blocos.length === 0;
 }
 
 function abrirModalDeRepositorio(cliente, repositorio) {
@@ -9835,6 +10159,9 @@ function pedirExclusao(
   recarregar = recarregarClientes,
 ) {
   estado.exclusaoPendente = { executar, mensagemDeSucesso, recarregar };
+  // Quem oferece apagar o container mostra a opção depois de chamar aqui.
+  elementos.grupoRemoverContainer.hidden = true;
+  elementos.campoRemoverContainer.checked = false;
   elementos.tituloExclusao.textContent = titulo;
   elementos.textoExclusao.textContent = texto;
   elementos.modalExclusao.showModal();
@@ -9919,7 +10246,9 @@ async function confirmarExclusao() {
   elementos.botaoConfirmarExclusao.disabled = true;
 
   try {
-    await pendente.executar();
+    await pendente.executar(
+      !elementos.grupoRemoverContainer.hidden && elementos.campoRemoverContainer.checked,
+    );
     await pendente.recarregar();
     elementos.modalExclusao.close();
     exibirAviso(pendente.mensagemDeSucesso);
@@ -13714,6 +14043,23 @@ function registrarEventos() {
   elementos.botaoVerSenhaBancoLocal.addEventListener('click', () => {
     definirVisibilidadeDaSenhaDoBancoLocal(elementos.campoSenhaBancoLocal.type === 'password');
   });
+  elementos.campoSgbdLocal.addEventListener('change', atualizarRotuloDoServicoLocal);
+  elementos.botaoVerSenhaBaseLocal.addEventListener('click', () => {
+    mostrarOuMascararSenha(
+      elementos.campoSenhaBaseLocal,
+      elementos.botaoVerSenhaBaseLocal,
+      elementos.campoSenhaBaseLocal.type === 'password',
+    );
+  });
+
+  elementos.formularioContainerLocal.addEventListener('submit', criarEmContainer);
+  elementos.campoCriarWildfly.addEventListener('change', atualizarCamposDaCriacaoEmContainer);
+  elementos.campoCriarBanco.addEventListener('change', atualizarCamposDaCriacaoEmContainer);
+  elementos.botaoCancelarContainerLocal.addEventListener('click', () =>
+    elementos.modalContainerLocal.close(),
+  );
+  // Fechar só para de acompanhar: a criação segue no servidor e avisa pelo sino.
+  elementos.modalContainerLocal.addEventListener('close', pararDeAcompanharCriacaoEmContainer);
 
   registrarEventosDaImportacao();
 

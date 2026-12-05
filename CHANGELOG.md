@@ -9,6 +9,25 @@ número significa aqui.
 
 ## [Não publicado]
 
+## [2.32.0] - 2026-12-05
+
+### Adicionado
+
+- **Criar base local em container**: na aba **Local**, a caixa (**Criar em container**) sobe
+  no Docker o WildFly, o banco (Oracle 11g XE ou SQL Server 2019) ou os dois, já com a base
+  modelo do Sankhya. Não precisa escrever nenhum comando: dá um nome, marca o que criar e a
+  porta livre é escolhida sozinha. A janela mostra o que o Docker está fazendo e pode ser
+  fechada, porque a criação continua e o sino avisa no fim. Pronto, o WPM abre numa guia e a
+  janela mostra os dados para configurar o banco nele. Precisa do Docker Desktop; no Mac
+  ainda não funciona.
+- **Login automático na base local**: a base da aba **Local** ganhou **User** e **Password**,
+  opcionais. Com eles, **Abrir SankhyaOm** (e a busca rápida) abre a guia com o nome da base e
+  entra sozinho, como nas bases de cliente.
+- **Banco local SQL Server**: o cadastro de banco local ganhou o campo **Banco de dados**, e
+  a situação passa a testar o login também no SQL Server.
+- **Excluir apagando o container**: ao excluir uma base ou um banco criados em container, a
+  confirmação oferece apagar também o container e os dados.
+
 ## [2.31.0] - 2026-12-05
 
 ### Adicionado
@@ -1368,6 +1387,7 @@ Primeira versão distribuída ao time.
   exposição significa antes de gravar.
 
 [não publicado]: https://github.com/CarlosSimao/hub-snk/compare/v2.18.1...HEAD
+[2.32.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.31.0...v2.32.0
 [2.31.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.30.0...v2.31.0
 [2.30.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.29.1...v2.30.0
 [2.29.1]: https://github.com/CarlosSimao/hub-snk/compare/v2.29.0...v2.29.1
