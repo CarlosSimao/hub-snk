@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:net';
+import { createServer, type Server } from 'node:net';
 import {
   CriacoesEmContainer,
   escolherPortaLivre,
@@ -49,10 +49,26 @@ test('senha do SYS começa por letra e só tem letra e número', () => {
   assert.match(gerarSenhaDoSys(), /^[A-Za-z][A-Za-z0-9]+$/);
 });
 
+/*
+ * Fora da faixa efêmera (49152+): no Windows ela tem blocos reservados pelo Hyper-V, e a
+ * busca a partir de uma porta efêmera podia cair num bloco inteiro indisponível.
+ */
+const INICIO_DA_FAIXA_DO_TESTE = 30_000;
+
+/** Ocupa a primeira porta que abrir a partir de `INICIO_DA_FAIXA_DO_TESTE`. */
+async function ocuparUmaPorta(): Promise<{ porta: number; servidor: Server }> {
+  for (let porta = INICIO_DA_FAIXA_DO_TESTE; ; porta++) {
+    const servidor = createServer();
+    const abriu = await new Promise<boolean>((resolver) => {
+      servidor.once('error', () => resolver(false));
+      servidor.listen(porta, '127.0.0.1', () => resolver(true));
+    });
+    if (abriu) return { porta, servidor };
+  }
+}
+
 test('porta ocupada por outro programa ou por cadastro é pulada', async () => {
-  const servidor = createServer();
-  await new Promise<void>((resolver) => servidor.listen(0, '127.0.0.1', resolver));
-  const ocupada = (servidor.address() as { port: number }).port;
+  const { porta: ocupada, servidor } = await ocuparUmaPorta();
 
   try {
     const escolhida = await escolherPortaLivre(ocupada, new Set([ocupada + 1]));
