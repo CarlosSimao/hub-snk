@@ -52,6 +52,7 @@
             <li><a href="#pop-ups-e-sso">Pop-ups e login com Microsoft/Google</a></li>
             <li><a href="#downloads">Downloads</a></li>
             <li><a href="#flash-ruffle">Telas Flash (Ruffle)</a></li>
+            <li><a href="#inspetor-de-campos">Inspetor de campos do Sankhya</a></li>
             <li><a href="#web-connection">Sankhya Web Connection</a></li>
           </ol>
         </nav>
@@ -370,7 +371,7 @@
           <p>
             O menu do aplicativo fica no botão <strong>☰</strong>, à esquerda da guia Painel. Tem
             quatro seções: <strong>Hub</strong> (recarregar, busca rápida, buscar na página, Flash e
-            <strong>Sair</strong>), <strong>Guias</strong> (ir para as fixas, nova guia, voltar,
+            Inspetor de campos), <strong>Guias</strong> (ir para as fixas, nova guia, voltar,
             avançar e mostrar na barra), <strong>Janela</strong> (<strong>Minimizar</strong>,
             <strong>Tela cheia</strong> e as ferramentas de desenvolvedor) e
             <strong>Ajuda</strong> (lista de atalhos, atualização e versão). Cada item mostra a
@@ -434,7 +435,8 @@
               <a href="buscas-e-atalhos.html#buscar-na-pagina">Buscar na página</a>,
               <a href="buscas-e-atalhos.html#teclas-de-atalho">lista de atalhos</a>,
               <a href="primeiros-passos.html#atualizacao-automatica">atualização</a> e
-              <a href="bandeja.html#sair">Sair</a>.
+              <a href="#inspetor-de-campos">Inspetor de campos</a>. Para encerrar, use o
+              <a href="bandeja.html#sair">Sair</a> da bandeja.
             </li>
           </ul>
         </section>
@@ -563,6 +565,88 @@
               <a href="configuracoes.html#outras-ruffle"
                 >☰ › Hub › Compatibilidade com Flash (Ruffle)</a
               >: desligado por padrão.
+            </li>
+          </ul>
+
+          <h3>Depende de</h3>
+          <ul>
+            <li>
+              <a href="#guias-fixas">Guia SankhyaOm</a> ou a guia da
+              <a href="bases.html#abrir-base">base</a>
+            </li>
+            <li><a href="#fechar-e-recarregar">Recarregar a guia</a></li>
+          </ul>
+        </section>
+
+        <section class="funcionalidade" id="inspetor-de-campos">
+          <h2>Inspetor de campos do Sankhya</h2>
+          <p>
+            Mostra de qual tabela e coluna vem cada campo das telas do SankhyaOm e das telas de
+            addon: descrição, tipo, referência de chave estrangeira, campo de ligação, instância,
+            resourceID e a lista de opções do campo. Vale nas guias SankhyaOm e de base e nas
+            janelas abertas por elas. Só lê, com a sessão e as permissões de quem está logado. Vem
+            desligado.
+          </p>
+
+          <h3>Passo a passo</h3>
+          <ol class="passos">
+            <li>
+              Clique no menu <strong>☰</strong> e, em <strong>Hub</strong>, marque
+              <strong>Inspetor de campos do Sankhya</strong>.
+              <figure>
+                <img
+                  src="img/guias-e-navegacao/inspetor-de-campos-01-caixa.webp"
+                  alt="Caixa Inspetor de campos do Sankhya destacada no menu"
+                  width="1264"
+                  height="821"
+                  loading="lazy"
+                />
+              </figure>
+            </li>
+            <li>
+              Abra a tela. Ligar vale na hora, também para as telas já abertas. Ao desligar, o item
+              do clique direito some na hora, e o Inspetor sai das telas abertas quando a guia é
+              recarregada.
+            </li>
+            <li>
+              Clique com o botão direito num campo do formulário, numa coluna da grade ou em
+              qualquer ponto da tela e escolha <strong>Sankhya: tabela/campo</strong>. Os botões do
+              painel copiam <code>TABELA.CAMPO</code>, a tabela, o campo, a instância, a lista de
+              opções e um <code>CASE</code> pronto para o SQL. <kbd>Esc</kbd> fecha o painel.
+              <!-- print-pendente: terceiros: painel do Inspetor sobre a tela de Parceiros -->
+            </li>
+            <li>
+              Para ver o nome físico de todos os campos de uma vez, marque também
+              <strong>Raio-x dos campos</strong> no mesmo menu. Verde é campo da tabela, azul é
+              campo de ligação e cinza é campo calculado; clicar na etiqueta copia
+              <code>TABELA.COLUNA</code>. Muda na hora, sem recarregar.
+              <!-- print-pendente: terceiros: Raio-x sobre a grade de Parceiros -->
+            </li>
+            <li>
+              Para ver as triggers da tabela e os objetos que dependem dela (views, procedures,
+              functions, packages e triggers de outras tabelas), marque
+              <strong>Objetos do banco no Inspetor</strong>. Funciona no Oracle e no SQL Server.
+            </li>
+          </ol>
+          <p>
+            O que a tela não traz (a tabela pela instância, a descrição do campo, a lista de opções
+            completa e os objetos do banco) é consultado no dicionário de dados, só com
+            <code>SELECT</code>, e exige acesso à tela DbExplorer. Sem ele, o painel avisa e mostra
+            só o que a própria tela carregou. Telas em Flash não são identificadas.
+          </p>
+
+          <h3>Configurações que dependem ou alteram</h3>
+          <ul>
+            <li>
+              <a href="configuracoes.html#outras-inspetor"
+                >☰ › Hub › Inspetor de campos do Sankhya</a
+              >: desligado por padrão.
+            </li>
+            <li>
+              <a href="configuracoes.html#outras-inspetor-raio-x">☰ › Hub › Raio-x dos campos</a> e
+              <a href="configuracoes.html#outras-inspetor-objetos"
+                >☰ › Hub › Objetos do banco no Inspetor</a
+              >: aparecem com o Inspetor ligado e abrem sempre desmarcadas.
             </li>
           </ul>
 

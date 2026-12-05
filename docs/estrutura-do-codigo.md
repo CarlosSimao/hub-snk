@@ -194,6 +194,7 @@ desktop/                                    shell Electron: o aplicativo que o u
       enderecoDigitado.ts                   URL ou busca a partir do que foi digitado na guia avulsa
       janelaEmUso.ts                        diz se a janela está em uso (minimizada não conta)
       ruffle.ts                             compatibilidade com Flash pelo Ruffle, injetado no começo de cada frame
+      inspetor.ts                           Inspetor de campos: clique direito, Raio-x e objetos do banco nas telas do Sankhya
     preloads/
       preload.ts                            ponte da janela principal (telas/index.html)
       preloadMenu.ts  preloadBarraDeBusca.ts  preloadRuffle.ts   pontes das camadas e do Ruffle
@@ -202,6 +203,7 @@ desktop/                                    shell Electron: o aplicativo que o u
     menu.html  menu.js                      menu flutuante
     barraDeBusca.html  barraDeBusca.js      barra do Ctrl+F
     atalhos.html  atalhos.js                janela de atalhos
+    inspetor.js                             script do Inspetor de campos, injetado pelo inspetor.ts nos frames do Sankhya
   scripts/preparar-hub.mjs                  monta o backend do pacote, só com as dependências de produção
   instalador/remover-versao-pwa.ps1         remove a instalação PWA antiga, preservando o cadastro
   assets/installer.nsh                      personalização do NSIS: remoção da PWA, página de perfil (com a caixa

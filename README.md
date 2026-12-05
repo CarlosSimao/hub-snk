@@ -223,6 +223,7 @@ Os logs do aplicativo ficam em `%APPDATA%\HUB SNK\log` (`desktop.log` e
 | **Diagnóstico Git**         | Selo por repositório com a branch e a pendência mais grave — commit faltando, conflito, segredo rastreado —, atualizado sozinho                                                                       |
 | **Git AutoSync**            | Opcional, instalado pela aba Git AutoSync: commit e push automáticos, também na seção AutoSync da aba Git do cliente                                                                                  |
 | **Telas Flash**             | _Hub_ › _Compatibilidade com Flash (Ruffle)_ abre as telas Flex legadas do SankhyaOm, que pedem o Flash Player                                                                                        |
+| **Inspetor de campos**      | _Hub_ › _Inspetor de campos do Sankhya_: clique direito num campo mostra tabela, coluna, opções e objetos do banco; o Raio-x etiqueta todos os campos da tela                                         |
 | **Backup**                  | Cópia sempre atual no seu Google Drive e backup periódico numa pasta à sua escolha, com restauração pela tela                                                                                         |
 
 As bases e os bancos locais ficam no botão **Local**, no topo do painel, ao lado

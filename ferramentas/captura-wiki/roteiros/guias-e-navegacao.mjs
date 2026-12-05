@@ -158,6 +158,11 @@ export async function roteiro({ painel, aplicativo, print }) {
     itemDoMenu(menu, 'Compatibilidade com Flash (Ruffle)'),
   ]);
 
+  // Inspetor de campos (só destacado: o resto dele só existe numa tela do SankhyaOm)
+  await printNoAplicativo('inspetor-de-campos-01-caixa', [
+    itemDoMenu(menu, 'Inspetor de campos do Sankhya'),
+  ]);
+
   // Mostrar e esconder guias
   const caixaDaGuia = (rotulo) =>
     menu.locator('#menu button.item.caixa', { hasText: new RegExp(`^${rotulo}$`) });

@@ -9,6 +9,19 @@ número significa aqui.
 
 ## [Não publicado]
 
+### Adicionado
+
+- **Inspetor de campos do Sankhya**: clique com o botão direito num campo do formulário, numa
+  coluna da grade ou em qualquer ponto de uma tela do SankhyaOm (ou de uma tela de addon) e
+  escolha **Sankhya: tabela/campo**. O painel mostra `TABELA.COLUNA`, descrição, tipo,
+  referência de chave estrangeira, campo de ligação, instância, resourceID e a lista de opções
+  do campo, com botões para copiar cada informação e um `CASE` pronto para o SQL. O
+  **Raio-x dos campos** põe uma etiqueta com o nome físico sobre cada campo e coluna da tela,
+  e **Objetos do banco no Inspetor** acrescenta as triggers e os objetos que dependem da
+  tabela (Oracle e SQL Server). Liga em _☰ › Hub › Inspetor de campos do Sankhya_ e vem
+  desligado: só lê, com a sessão e as permissões de quem está logado, e o que falta na tela
+  é consultado no dicionário de dados por quem tem acesso à tela DbExplorer.
+
 ## [2.30.0] - 2026-12-04
 
 ### Adicionado

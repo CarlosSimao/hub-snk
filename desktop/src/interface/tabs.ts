@@ -20,6 +20,7 @@ import { tentarAutofill } from '../sankhya/autofill';
 import { autoLoginSankhya, podeTentar } from '../sankhya/autoLoginSankhya';
 import * as cofre from '../sankhya/cofreCredenciais';
 import { prepararParticaoParaRuffle } from './ruffle';
+import { prepararParticaoParaInspetor } from './inspetor';
 import { garantirToken } from '../backend/tokenStore';
 
 export type TabId = 'hub' | 'erp' | 'experience';
@@ -462,6 +463,7 @@ export class TabManager {
     });
     this.#registrarDownloadsDaParticao(particao);
     prepararParticaoParaRuffle(particao);
+    prepararParticaoParaInspetor(particao);
     // Diagnóstico das abas remotas: sem isto, um erro de JS dentro da página do Sankhya
     // só aparece como caixa de alerta na tela do usuário, sem rastro nenhum de onde veio.
     // Só `error` (level 3) — `warning` do Sankhya é ruidoso demais para valer log.
@@ -1134,6 +1136,7 @@ export class TabManager {
     // outro host do Google trocaria o da anterior. O Google já força HTTPS por HSTS.
     if (!opcoes.particao) {
       prepararParticaoParaRuffle(particao);
+      prepararParticaoParaInspetor(particao);
       manterHttpsDaBase(particao, origin);
     }
     view.webContents.on('did-finish-load', () => {

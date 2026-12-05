@@ -13,7 +13,13 @@ import {
 } from 'electron';
 import type { SituacaoDoAtalhoGlobal } from './atalhoGlobal';
 import { abrirJanelaDeAtalhos } from './janelaDeAtalhos';
-import { ID_DO_MENU_EDITAR } from './menuFlutuante';
+import { ID_DO_MENU_EDITAR, PREFIXO_DE_ITEM_RECUADO } from './menuFlutuante';
+import {
+  alternarInspetor,
+  alternarObjetosDoBanco,
+  alternarRaioX,
+  preferenciasDoInspetor,
+} from './inspetor';
 import { alternarRuffle, ruffleLigado } from './ruffle';
 import {
   ATUALIZACAO_AUTOMATICA_SUPORTADA,
@@ -62,6 +68,7 @@ export function montarMenu(
   const guiaBloqueada = (id: string): boolean => gerenciador?.guiaBloqueada(id) ?? false;
   const guias = (gerenciador?.guiasAbertas() ?? []).filter((guia) => !guiaBloqueada(guia.id));
   const versaoPronta = versaoProntaParaInstalar();
+  const inspetor = preferenciasDoInspetor();
   const menu = Menu.buildFromTemplate([
     {
       label: 'Hub',
@@ -107,8 +114,37 @@ export function montarMenu(
           checked: ruffleLigado(),
           click: () => alternarRuffle(),
         },
-        { type: 'separator' },
-        { label: 'Sair', role: 'quit' },
+        // Tudo vale na hora; desligado, o script das telas abertas só sai ao recarregar.
+        {
+          label: 'Inspetor de campos do Sankhya',
+          type: 'checkbox',
+          checked: inspetor.ligado,
+          click: () => {
+            alternarInspetor();
+            montarMenu(janela, tabs, acoes);
+          },
+        },
+        {
+          id: `${PREFIXO_DE_ITEM_RECUADO}objetos-do-banco`,
+          label: 'Objetos do banco no Inspetor',
+          type: 'checkbox',
+          visible: inspetor.ligado,
+          checked: inspetor.objetosDoBanco,
+          click: () => alternarObjetosDoBanco(),
+        },
+        {
+          id: `${PREFIXO_DE_ITEM_RECUADO}raio-x`,
+          label: 'Raio-x dos campos',
+          type: 'checkbox',
+          visible: inspetor.ligado,
+          checked: inspetor.raioX,
+          click: () => alternarRaioX(),
+        },
+        // Sair fica na bandeja. No Mac continua aqui: sem o papel `quit` no menu, o Cmd+Q
+        // não encerra o aplicativo.
+        ...(EH_MAC
+          ? [{ type: 'separator' as const }, { label: 'Sair', role: 'quit' as const }]
+          : []),
       ],
     },
     ...(EH_MAC ? [MENU_EDITAR] : []),
