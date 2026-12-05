@@ -41,7 +41,9 @@ configuração — mudar a opção vale no próximo clique, sem reiniciar. As re
   exemplo) navega aquela guia até o endereço do link.
 - O monitor de log de uma base abre sempre na guia dela.
 - Endereço da própria máquina (`localhost`) abre numa guia do aplicativo, e
-  qualquer link que não esteja no cadastro abre no navegador do sistema.
+  qualquer link que não esteja no cadastro abre no navegador do sistema. Se a
+  porta é a de uma base da aba Local, a guia leva o nome dela e o login gravado
+  nela é preenchido.
 - Só `http` e `https` abrem no navegador do sistema; outro esquema (`file:`,
   `mailto:`) é recusado e fica registrado no log.
 

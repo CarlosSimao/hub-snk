@@ -336,6 +336,8 @@ export async function roteiro({ painel, aplicativo, print }) {
   await painel.fill('#campo-nome-base-local', NOVA_BASE.nome);
   await painel.fill('#campo-caminho-wildfly', NOVA_BASE.caminho);
   await painel.fill('#campo-porta-base-local', '8380');
+  await painel.fill('#campo-usuario-base-local', 'SUP');
+  await painel.fill('#campo-senha-base-local', 'senha-ficticia');
   await print('cadastrar-base-02-formulario', {
     destacando: ['#formulario-base-local .modal-corpo'],
   });

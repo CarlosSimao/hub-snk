@@ -313,8 +313,12 @@ async function iniciarServidor(): Promise<void> {
   });
   registrarRotasDeConfiguracao(servidor, repositorioDeConfiguracao);
   registrarRotasDeGit(servidor, repositorioDeClientes, repositorioDeConfiguracao);
-  registrarRotasDeLocal(servidor, repositorioLocal, repositorioDeConfiguracao, (dados) =>
-    centralDeNotificacoes.emitir(dados),
+  registrarRotasDeLocal(
+    servidor,
+    repositorioLocal,
+    repositorioDeConfiguracao,
+    (dados) => centralDeNotificacoes.emitir(dados),
+    configuracao.ponteDoDesktopTokenFile,
   );
   registrarRotasDeAtalhos(servidor, repositorioDeConfiguracao);
   registrarRotasDeGuias(servidor, ponteDoDesktop);

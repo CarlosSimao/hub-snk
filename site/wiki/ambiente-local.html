@@ -133,8 +133,9 @@
           <h2>Cadastrar base local (WildFly)</h2>
           <p>
             Registra uma base Sankhya instalada num WildFly da sua máquina, com nome (até 120
-            caracteres), pasta do WildFly e porta HTTP (de 1 a 65535). Os três campos são
-            obrigatórios.
+            caracteres), pasta do WildFly e porta HTTP (de 1 a 65535), todos obrigatórios. O
+            <strong>User</strong> e a <strong>Password</strong> são opcionais: com eles, o SankhyaOm
+            da base entra sozinho ao abrir.
           </p>
 
           <h3>Passo a passo</h3>
@@ -155,8 +156,10 @@
             </li>
             <li>
               Na janela <strong>Cadastrar base</strong>, preencha o <strong>Nome</strong>, o
-              <strong>Caminho do WildFly</strong> e a <strong>Port</strong>. O botão de pasta ao
-              lado do caminho abre o seletor de pastas do sistema; o campo continua editável.
+              <strong>Caminho do WildFly</strong> e a <strong>Port</strong> e, se quiser o login
+              automático, o <strong>User</strong> e a <strong>Password</strong> do SankhyaOm. O
+              botão de pasta ao lado do caminho abre o seletor de pastas do sistema; o campo
+              continua editável.
               <!-- print-pendente: sistema: seletor de pasta do Windows -->
               <figure>
                 <img
@@ -337,8 +340,10 @@
           <h2>Abrir o SankhyaOm local</h2>
           <p>
             Abre <code>http://localhost:&lt;porta&gt;/mge</code> da base. No aplicativo desktop, o
-            endereço da própria máquina abre numa guia do HUB SNK chamada
-            <strong>Local · localhost:&lt;porta&gt;</strong>, sem preenchimento de login. No
+            endereço abre numa guia do HUB SNK com o nome da base e, se ela tiver
+            <strong>User</strong> e <strong>Password</strong> gravados, o login é preenchido e
+            enviado sozinho, como nas bases de cliente. Endereço da máquina que não é de nenhuma
+            base abre como <strong>Local · localhost:&lt;porta&gt;</strong>, sem login. No
             navegador, abre numa aba nova.
           </p>
 

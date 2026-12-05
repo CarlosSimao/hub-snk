@@ -66,6 +66,7 @@ import {
 } from '../sistema/arquivoMcp.ts';
 import { PastaNaoEncontradaError } from '../sistema/pasta.ts';
 import { esquemaDeConfiguracaoMcp } from './comum/esquemaDeConfiguracaoMcp.ts';
+import { requisicaoVeioDoShell } from './seguranca/autenticacaoDoShell.ts';
 import { createReadStream, existsSync } from 'node:fs';
 import { SGBDS, type BancoLocal, type BaseLocal } from '../tipos.ts';
 
@@ -97,6 +98,22 @@ const esquemaDeDadosDeBaseLocal = z.object({
     .trim()
     .min(1, 'Informe o nome da base.')
     .max(TAMANHO_MAXIMO_DO_NOME, `O nome deve ter no máximo ${TAMANHO_MAXIMO_DO_NOME} caracteres.`),
+  // Login opcional do SankhyaOm, para a guia da base entrar sozinha.
+  usuario: z
+    .string()
+    .trim()
+    .max(
+      TAMANHO_MAXIMO_DO_USUARIO,
+      `O usuário deve ter no máximo ${TAMANHO_MAXIMO_DO_USUARIO} caracteres.`,
+    )
+    .optional(),
+  senha: z
+    .string()
+    .max(
+      TAMANHO_MAXIMO_DA_SENHA,
+      `A senha deve ter no máximo ${TAMANHO_MAXIMO_DA_SENHA} caracteres.`,
+    )
+    .optional(),
   porta: z.coerce
     .number({ error: 'A porta deve ser um número.' })
     .int('A porta deve ser um número inteiro.')
@@ -467,6 +484,7 @@ export function registrarRotasDeLocal(
   repositorio: RepositorioLocal,
   repositorioDeConfiguracao: RepositorioConfiguracao,
   emitirNotificacao: (dados: DadosDeNotificacao) => Promise<unknown>,
+  arquivoTokenDoDesktop: string,
 ): void {
   const criacoes = new CriacoesEmContainer();
   const portasReservadas = new Set<number>();
@@ -536,6 +554,28 @@ export function registrarRotasDeLocal(
       return resposta.status(204).send();
     } catch (erro) {
       return responderErroDoDocker(resposta, erro);
+    }
+  });
+
+  /**
+   * Senha do login da base para o preenchedor do shell, como a das bases de cliente:
+   * `POST` porque revela um segredo, e só o shell pode pedir.
+   */
+  servidor.post('/api/local/bases/:id/senha', async (requisicao, resposta) => {
+    if (!requisicaoVeioDoShell(requisicao, resposta, arquivoTokenDoDesktop)) {
+      return resposta;
+    }
+
+    const parametros = esquemaDeParametros.safeParse(requisicao.params);
+    if (!parametros.success) {
+      return responderErroDeValidacao(resposta, parametros.error);
+    }
+
+    try {
+      const base = await obterBaseOuFalhar(repositorio, parametros.data.id);
+      return { senha: base.senha ?? '' };
+    } catch (erro) {
+      return responderErroDeDominio(resposta, erro);
     }
   });
 

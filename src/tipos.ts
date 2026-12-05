@@ -416,6 +416,13 @@ export interface BaseLocal {
   caminhoWildfly?: string;
   container?: string;
   porta: number;
+  /**
+   * Login do SankhyaOm desta base, preenchido sozinho quando ela abre numa guia do HUB
+   * SNK. Opcional; ausente nas gravadas antes do campo existir. Senha em texto puro, como
+   * na `Base` de cliente.
+   */
+  usuario?: string;
+  senha?: string;
   /** Volumes Docker criados pelo HUB SNK junto com o container; ausente quando o container veio de fora. */
   volumes?: string[];
   criadoEm: string;

@@ -18,6 +18,9 @@ número significa aqui.
   fechada, porque a criação continua e o sino avisa no fim. Pronto, o WPM abre numa guia e a
   janela mostra os dados para configurar o banco nele. Precisa do Docker Desktop; no Mac
   ainda não funciona.
+- **Login automático na base local**: a base da aba **Local** ganhou **User** e **Password**,
+  opcionais. Com eles, **Abrir SankhyaOm** (e a busca rápida) abre a guia com o nome da base e
+  entra sozinho, como nas bases de cliente.
 - **Banco local SQL Server**: o cadastro de banco local ganhou o campo **Banco de dados**, e
   a situação passa a testar o login também no SQL Server.
 - **Excluir apagando o container**: ao excluir uma base ou um banco criados em container, a

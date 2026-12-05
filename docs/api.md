@@ -186,6 +186,7 @@ container é ligada, parada e lida pelo Docker, e não tem `.sankhya-mcp.env` (a
 | `POST`   | `/api/local/bases`                        | `201` — base local criada                                                    |
 | `PUT`    | `/api/local/bases/:id`                    | `200` — base local atualizada                                                |
 | `DELETE` | `/api/local/bases/:id?removerContainer=`  | `204` — sem conteúdo; com `true`, apaga também o container e os volumes      |
+| `POST`   | `/api/local/bases/:id/senha`              | `200` — `{ senha }` do login da base; só com o token do shell                |
 | `POST`   | `/api/local/bases/:id/iniciar`            | `204` — WildFly iniciado; `503` quando o comando falha                       |
 | `POST`   | `/api/local/bases/:id/reiniciar`          | `204` — WildFly reiniciado; `503` quando o comando falha                     |
 | `POST`   | `/api/local/bases/:id/parar`              | `204` — WildFly parado; `503` quando o comando falha                         |
@@ -229,8 +230,19 @@ sem acento nem espaço.
 Base local:
 
 ```json
-{ "nome": "Local 4.30", "caminhoWildfly": "C:\\sankhya\\wildfly", "porta": 8080 }
+{
+  "nome": "Local 4.30",
+  "caminhoWildfly": "C:\\sankhya\\wildfly",
+  "porta": 8080,
+  "usuario": "SUP",
+  "senha": "..."
+}
 ```
+
+`usuario` e `senha` são opcionais: o login do SankhyaOm que o shell preenche quando a
+guia de `localhost:<porta>` abre. A senha chega ao shell por
+`POST /api/local/bases/:id/senha`, que só aceita o token do shell, como a das bases de
+cliente.
 
 Banco local:
 

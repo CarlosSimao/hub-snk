@@ -114,14 +114,19 @@ export class RepositorioLocalArquivo implements RepositorioLocal {
 
       const atual = dados.bases[indice]!;
       // Base em container: o caminho não se aplica e a porta é a publicada no `docker run`.
+      const editaveis = {
+        nome: dadosDaBase.nome,
+        usuario: dadosDaBase.usuario,
+        senha: dadosDaBase.senha,
+        atualizadoEm: new Date().toISOString(),
+      };
       const base: BaseLocal = atual.container
-        ? { ...atual, nome: dadosDaBase.nome, atualizadoEm: new Date().toISOString() }
+        ? { ...atual, ...editaveis }
         : {
             ...atual,
-            nome: dadosDaBase.nome,
+            ...editaveis,
             caminhoWildfly: dadosDaBase.caminhoWildfly,
             porta: dadosDaBase.porta,
-            atualizadoEm: new Date().toISOString(),
           };
 
       const bases = [...dados.bases];

@@ -25,8 +25,10 @@ import { garantirToken } from '../backend/tokenStore';
  * A senha vem de uma rota própria, protegida pelo token do shell, e só na hora de
  * preencher: o `TabManager` guarda apenas se a base tem senha, nunca o valor.
  */
-async function revelarSenhaBase(clienteId: string, baseId: string): Promise<string | null> {
-  const caminho = `/api/clientes/${encodeURIComponent(clienteId)}/bases/${encodeURIComponent(baseId)}/senha`;
+async function revelarSenhaBase(info: InfoBaseCliente): Promise<string | null> {
+  const caminho = info.baseLocal
+    ? `/api/local/bases/${encodeURIComponent(info.baseId)}/senha`
+    : `/api/clientes/${encodeURIComponent(info.clienteId)}/bases/${encodeURIComponent(info.baseId)}/senha`;
   try {
     const resposta = await fetch(`${HUB_URL}${caminho}`, {
       method: 'POST',
@@ -199,7 +201,7 @@ export async function tentarAutofill(
     return;
   }
 
-  const senha = await revelarSenhaBase(info.clienteId, info.baseId);
+  const senha = await revelarSenhaBase(info);
   if (!senha) {
     logEvento('autofill-sem-senha', { clienteId: info.clienteId, baseId: info.baseId });
     return;

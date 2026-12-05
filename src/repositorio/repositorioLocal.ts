@@ -6,6 +6,8 @@ export interface DadosDeBaseLocal {
   caminhoWildfly?: string;
   container?: string;
   porta: number;
+  usuario?: string;
+  senha?: string;
   volumes?: string[];
 }
 

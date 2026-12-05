@@ -647,6 +647,9 @@ const elementos = {
   campoCaminhoWildfly: document.getElementById('campo-caminho-wildfly'),
   botaoEscolherCaminhoWildfly: document.getElementById('btn-escolher-caminho-wildfly'),
   campoPortaBaseLocal: document.getElementById('campo-porta-base-local'),
+  campoUsuarioBaseLocal: document.getElementById('campo-usuario-base-local'),
+  campoSenhaBaseLocal: document.getElementById('campo-senha-base-local'),
+  botaoVerSenhaBaseLocal: document.getElementById('btn-ver-senha-base-local'),
   erroBaseLocal: document.getElementById('erro-base-local'),
   botaoSalvarBaseLocal: document.getElementById('btn-salvar-base-local'),
   botaoCancelarBaseLocal: document.getElementById('btn-cancelar-base-local'),
@@ -3043,6 +3046,9 @@ function criarLinhaDeBaseLocal(base) {
     ),
     criarElemento('p', 'recurso-caminho', `Porta: ${base.porta}`),
   );
+  if (base.usuario || base.senha) {
+    informacoes.append(criarLinhaDeCredencial(base.id, base.usuario, base.senha));
+  }
   if (situacao?.versaoDaPlataforma) {
     informacoes.append(
       criarElemento('p', 'recurso-caminho', `Versão: ${situacao.versaoDaPlataforma}`),
@@ -5990,6 +5996,9 @@ function abrirModalDeBaseLocal(base) {
   elementos.campoNomeBaseLocal.value = base?.nome ?? '';
   elementos.campoCaminhoWildfly.value = base?.caminhoWildfly ?? '';
   elementos.campoPortaBaseLocal.value = base?.porta ?? '';
+  elementos.campoUsuarioBaseLocal.value = base?.usuario ?? '';
+  elementos.campoSenhaBaseLocal.value = base?.senha ?? '';
+  mostrarOuMascararSenha(elementos.campoSenhaBaseLocal, elementos.botaoVerSenhaBaseLocal, false);
   // Base em container: sem pasta na máquina, e a porta é a publicada no `docker run`.
   const emContainer = Boolean(base?.container);
   elementos.grupoCaminhoWildfly.hidden = emContainer;
@@ -6037,6 +6046,8 @@ async function salvarBaseLocal(evento) {
     nome: elementos.campoNomeBaseLocal.value.trim(),
     caminhoWildfly: elementos.campoCaminhoWildfly.value.trim(),
     porta: elementos.campoPortaBaseLocal.value.trim(),
+    usuario: elementos.campoUsuarioBaseLocal.value.trim(),
+    senha: elementos.campoSenhaBaseLocal.value,
   };
 
   if (!dados.nome) {
@@ -6090,16 +6101,23 @@ function pedirExclusaoDeBaseLocal(base) {
   elementos.grupoRemoverContainer.hidden = !base.volumes?.length;
 }
 
-function definirVisibilidadeDaSenhaDoBancoLocal(visivel) {
+/** Olho ao lado de um campo de senha: mostra ou mascara o que foi digitado. */
+function mostrarOuMascararSenha(campo, botao, visivel) {
   const rotulo = visivel ? 'Ocultar senha' : 'Mostrar senha';
 
-  elementos.campoSenhaBancoLocal.type = visivel ? 'text' : 'password';
-  elementos.botaoVerSenhaBancoLocal.replaceChildren(
-    criarIcone(visivel ? ICONES.olhoFechado : ICONES.olho),
+  campo.type = visivel ? 'text' : 'password';
+  botao.replaceChildren(criarIcone(visivel ? ICONES.olhoFechado : ICONES.olho));
+  botao.title = rotulo;
+  botao.setAttribute('aria-label', rotulo);
+  botao.setAttribute('aria-pressed', String(visivel));
+}
+
+function definirVisibilidadeDaSenhaDoBancoLocal(visivel) {
+  mostrarOuMascararSenha(
+    elementos.campoSenhaBancoLocal,
+    elementos.botaoVerSenhaBancoLocal,
+    visivel,
   );
-  elementos.botaoVerSenhaBancoLocal.title = rotulo;
-  elementos.botaoVerSenhaBancoLocal.setAttribute('aria-label', rotulo);
-  elementos.botaoVerSenhaBancoLocal.setAttribute('aria-pressed', String(visivel));
 }
 
 function abrirModalDeBancoLocal(banco) {
@@ -14026,6 +14044,13 @@ function registrarEventos() {
     definirVisibilidadeDaSenhaDoBancoLocal(elementos.campoSenhaBancoLocal.type === 'password');
   });
   elementos.campoSgbdLocal.addEventListener('change', atualizarRotuloDoServicoLocal);
+  elementos.botaoVerSenhaBaseLocal.addEventListener('click', () => {
+    mostrarOuMascararSenha(
+      elementos.campoSenhaBaseLocal,
+      elementos.botaoVerSenhaBaseLocal,
+      elementos.campoSenhaBaseLocal.type === 'password',
+    );
+  });
 
   elementos.formularioContainerLocal.addEventListener('submit', criarEmContainer);
   elementos.campoCriarWildfly.addEventListener('change', atualizarCamposDaCriacaoEmContainer);
