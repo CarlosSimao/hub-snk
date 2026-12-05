@@ -22,6 +22,14 @@ número significa aqui.
   desligado: só lê, com a sessão e as permissões de quem está logado, e o que falta na tela
   é consultado no dicionário de dados por quem tem acesso à tela DbExplorer.
 
+### Alterado
+
+- **Alerta da agenda sem tarefa** só confere a agenda e manda o e-mail de cobrança em dia
+  útil, das 08:00 às 17:59, fora dos feriados nacionais (Carnaval e Corpus Christi, ponto
+  facultativo, não contam). Fora desse horário, o aviso e o e-mail ficam para a primeira
+  verificação dentro dele. A cobrança enviada pelo botão da notificação continua liberada a
+  qualquer hora.
+
 ## [2.30.0] - 2026-12-04
 
 ### Adicionado

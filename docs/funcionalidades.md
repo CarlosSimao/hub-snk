@@ -477,7 +477,12 @@ e, conforme as opções, dos **dias úteis anteriores** (0 a 10; 0 desliga) e do
 dia útil**. A periodicidade conta da última verificação, gravada nesta máquina
 (`alerta-da-agenda/estado.json`, ao lado da pasta de log): fechar e reabrir o HUB não
 antecipa a verificação nem repete o aviso. Sem verificação anterior, ou passado o
-intervalo, a primeira roda dois minutos depois de abrir. A cada verificação:
+intervalo, a primeira roda dois minutos depois de abrir. A verificação só acontece em dia
+útil, das 08:00 às 17:59, fora dos feriados nacionais obrigatórios (01/01, Sexta-feira
+Santa, 21/04, 01/05, 07/09, 12/10, 02/11, 15/11, 20/11 e 25/12, calculados no próprio HUB;
+Carnaval e Corpus Christi, ponto facultativo, não contam). Fora disso ela fica para a
+primeira hora dentro do horário, e nenhum aviso nem e-mail de cobrança sai. A cada
+verificação:
 
 1. traz o período de novo do SankhyaOm, pela guia já logada — sem conseguir, vale o
    que já estava no snapshot;

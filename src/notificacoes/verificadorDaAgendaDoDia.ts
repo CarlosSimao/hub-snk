@@ -22,6 +22,8 @@ import {
   diasEntre,
   diasUteisEntre,
   diaUtilAnterior,
+  ehFeriado,
+  ehHorarioComercial,
   horaLocal,
   lerDataHoraDaAgenda,
   proximoDiaUtil,
@@ -181,7 +183,8 @@ function descreverDia(dia: string, hoje: string): string {
  * de hoje — e, se pedido, a dos dias úteis anteriores e a do próximo dia útil — e, para
  * cada evento de parceiro não marcado como "não cobrar", confere no Experience se o dia
  * tem tarefa ou OS. Sem nenhuma das duas, notifica: uma vez por evento por dia ou, com a
- * repetição ligada, a cada execução até resolver ou o dia sair da janela.
+ * repetição ligada, a cada execução até resolver ou o dia sair da janela. Só verifica em
+ * dia útil, das 08:00 às 17:59, fora dos feriados nacionais.
  */
 export class VerificadorDaAgendaDoDia {
   readonly #dependencias: DependenciasDoVerificadorDaAgenda;
@@ -259,12 +262,18 @@ export class VerificadorDaAgendaDoDia {
     this.#verificando = true;
     try {
       const { alertaDaAgenda } = await this.#dependencias.configuracao.ler();
-      const agora = this.#dependencias.agora().getTime();
+      const momento = this.#dependencias.agora();
+      const agora = momento.getTime();
       const intervalo = alertaDaAgenda.intervaloHoras * MILISSEGUNDOS_POR_HORA;
       const estado = await this.#dependencias.estado.ler();
       const ultima = Date.parse(estado.ultimaVerificacaoEm);
       // Reabrir o HUB não antecipa a verificação: o intervalo conta da última, gravada.
       if (!Number.isNaN(ultima) && agora - ultima < intervalo) {
+        return;
+      }
+      // Fora do horário de cobrança a verificação não acontece nem conta como a última: o
+      // alerta e o e-mail saem na primeira verificação dentro do horário.
+      if (!ehHorarioComercial(momento) || ehFeriado(dataIsoLocal(momento))) {
         return;
       }
       await this.#dependencias.estado.gravar({
