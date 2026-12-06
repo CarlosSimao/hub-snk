@@ -137,7 +137,7 @@ const ENDERECO_DO_SUPORTE_PADRAO = 'https://mano.simplifin.app/intake/v1/reports
  * segredo: o que dá acesso à conta é o token de cada usuário, que fica no cofre. Vazia, a
  * publicação no Trello aparece como não disponível. A variável serve para testar outra chave.
  */
-const CHAVE_DA_API_DO_TRELLO = '';
+const CHAVE_DA_API_DO_TRELLO = '1299f283472ffd7d4eb8c838302e6331';
 
 function lerChaveDaApiDoTrello(): string {
   return process.env.HUB_TRELLO_API_KEY?.trim() || CHAVE_DA_API_DO_TRELLO;
