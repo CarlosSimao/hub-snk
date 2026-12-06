@@ -1145,9 +1145,9 @@ export function iniciarKanban(dependencias) {
 
   function partesDaSituacaoDoTrello(demanda, situacao) {
     if (!situacao.ligada) return [];
-    const partes = [criarElemento('span', 'texto-auxiliar', 'Trello:')];
+    const partes = [criarElemento('strong', null, 'Trello')];
     if (situacao.url) {
-      const link = criarElemento('a', null, 'abrir board');
+      const link = criarElemento('a', null, 'Abrir board ↗');
       link.href = situacao.url;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
@@ -1170,7 +1170,7 @@ export function iniciarKanban(dependencias) {
       );
     }
     partes.push(
-      criarBotao('btn tiny', 'Publicar agora', (evento) =>
+      criarBotao('btn tiny ghost', 'Publicar agora', (evento) =>
         alterarTrello(evento.currentTarget, () => api.publicarNoTrello(demanda.id)),
       ),
       criarBotao('btn tiny ghost', 'Parar de publicar', (evento) =>
