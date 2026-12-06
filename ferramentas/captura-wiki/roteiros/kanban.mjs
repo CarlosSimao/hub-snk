@@ -750,5 +750,74 @@ export async function roteiro({ painel, print }) {
   await painel.click('#btn-kanban-salvar-tipos');
   await chip('tipos', 'Migração').waitFor();
   await print('colunas-e-tipos-05-tipos', { destacando: ['#lista-kanban-tipos'] });
+
+  // Publicar no Trello: conta e publicação simuladas, nada chega ao Trello
+  const trello = await simularTrello(painel);
+  const relerAbaKanban = async () => {
+    await painel.click('#aba-configuracao-mcp');
+    await painel.click('#aba-configuracao-kanban');
+  };
+  await relerAbaKanban();
+  await painel.waitForSelector('#bloco-trello-token:not([hidden])');
+  await painel.fill('#campo-trello-token', 'tokenficticio');
+  await print('publicar-no-trello-01-conectar', {
+    destacando: ['#btn-trello-autorizar', '#campo-trello-token', '#btn-trello-conectar'],
+  });
+  trello.conectado = true;
+  await relerAbaKanban();
+  await painel.locator('#situacao-trello', { hasText: 'Conectado' }).waitFor();
+  await print('publicar-no-trello-02-conectado', {
+    destacando: ['#situacao-trello', '#btn-trello-desconectar'],
+  });
   await painel.click('#btn-cancelar-configuracao');
+
+  await painel.click('#btn-visualizacao-clientes');
+  await painel.locator('.item-cliente', { hasText: CLIENTE }).click();
+  await abaDoDetalhe('Projetos').click();
+  const exibir = cardDoProjeto(PROJETO_DA_IA).locator(
+    '[aria-label="Exibir informações do projeto"]',
+  );
+  if (await exibir.isVisible()) await exibir.click();
+  await botaoDaLinha(PROJETO_DA_IA, 'Abrir o quadro').click();
+  await painel.waitForSelector('#modal-kanban[open] .cartao-kanban');
+  await painel.waitForSelector('#btn-kanban-trello:not([hidden])');
+  await print('publicar-no-trello-03-botao', { destacando: ['#btn-kanban-trello'] });
+  await painel.click('#btn-kanban-trello');
+  await painel.waitForSelector('.situacao-trello-kanban a');
+  await print('publicar-no-trello-04-publicado', {
+    destacando: ['.situacao-trello-kanban', '.aviso'],
+  });
+  await fecharQuadro();
+}
+
+/**
+ * A conta do Trello e a publicação do kanban respondidas aqui: o token e o board não
+ * existem. Devolve o estado, que o roteiro muda entre um print e outro.
+ */
+async function simularTrello(painel) {
+  const estado = { conectado: false, ligada: false };
+  await painel.route('**/api/trello', (rota) => {
+    if (rota.request().method() === 'PUT') estado.conectado = true;
+    return rota.fulfill({
+      json: {
+        configurado: true,
+        conectado: estado.conectado,
+        usuario: estado.conectado ? 'consultor.exemplo' : '',
+      },
+    });
+  });
+  await painel.route('**/api/kanban/demandas/*/trello', (rota) => {
+    if (rota.request().method() === 'PUT') estado.ligada = rota.request().postDataJSON().ligado;
+    return rota.fulfill({
+      json: {
+        ligada: estado.ligada,
+        url: estado.ligada ? 'https://trello.com/b/exemplo/pesagem-de-rebanho' : '',
+        enviadoEm: estado.ligada ? new Date().toISOString() : '',
+        erro: '',
+        pausada: false,
+        enviando: false,
+      },
+    });
+  });
+  return estado;
 }
