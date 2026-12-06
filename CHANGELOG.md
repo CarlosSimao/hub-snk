@@ -9,6 +9,8 @@ número significa aqui.
 
 ## [Não publicado]
 
+## [2.33.0] - 2026-12-05
+
 ### Adicionado
 
 - **Publicar o kanban no Trello**: o cliente e o gestor acompanham as tarefas pelo Trello, só
@@ -1400,6 +1402,7 @@ Primeira versão distribuída ao time.
   exposição significa antes de gravar.
 
 [não publicado]: https://github.com/CarlosSimao/hub-snk/compare/v2.18.1...HEAD
+[2.33.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.32.0...v2.33.0
 [2.32.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.31.0...v2.32.0
 [2.31.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.30.0...v2.31.0
 [2.30.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.29.1...v2.30.0
