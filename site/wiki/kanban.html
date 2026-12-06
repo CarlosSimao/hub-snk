@@ -57,6 +57,7 @@
             <li><a href="#aba-do-cliente">Aba Kanban do cliente</a></li>
             <li><a href="#visao-geral">Kanban do menu (quadro Interno)</a></li>
             <li><a href="#colunas-e-tipos">Colunas e tipos de tarefa</a></li>
+            <li><a href="#publicar-no-trello">Publicar no Trello</a></li>
           </ol>
         </nav>
 
@@ -1240,6 +1241,115 @@
               <a href="#gerar-tarefas-com-ia">as tarefas da IA</a> e o que os
               <a href="mcp.html#agente-no-kanban">agentes de IA</a> enxergam.
             </li>
+          </ul>
+        </section>
+
+        <section class="funcionalidade" id="publicar-no-trello">
+          <h2>Publicar no Trello</h2>
+          <p>
+            Publica o kanban num board do Trello, para o cliente e o gestor acompanharem o projeto
+            sem acesso ao HUB SNK. É só de ida: o HUB SNK manda e o Trello mostra. Cada cliente vira
+            um workspace <em>HUB - &lt;cliente&gt;</em> e cada kanban, um board privado com o nome
+            do projeto (o kanban sem projeto vira o board <em>Geral</em>). As listas são as colunas,
+            e cada tarefa vira um card com título, descrição, critérios de aceite, checklist e
+            etiquetas de prioridade e tipo. Estimativa e notas ficam só no HUB SNK. O quadro Interno
+            não é publicado.
+          </p>
+
+          <h3>Passo a passo</h3>
+          <ol class="passos">
+            <li>
+              Nas Configurações, aba <strong>Kanban</strong>, grupo <strong>Trello</strong>, clique
+              em <strong>Gerar token no Trello</strong>. O navegador abre a autorização do Trello:
+              entre com a sua conta, clique em <strong>Permitir</strong> e copie o token que
+              aparece. Cole o token no campo e clique em <strong>Conectar</strong>.
+              <figure>
+                <img
+                  src="img/kanban/publicar-no-trello-01-conectar.webp"
+                  alt="Grupo Trello da aba Kanban com os botões Gerar token no Trello e Conectar e o campo do token destacados"
+                  width="1264"
+                  height="821"
+                  loading="lazy"
+                />
+              </figure>
+            </li>
+            <!-- print-pendente: terceiros: página de autorização do Trello com o token -->
+            <li>
+              Conectado, o grupo mostra a conta. É uma vez só por computador:
+              <strong>Desconectar</strong> tira o token do HUB SNK.
+              <figure>
+                <img
+                  src="img/kanban/publicar-no-trello-02-conectado.webp"
+                  alt="Grupo Trello mostrando a conta conectada e o botão Desconectar"
+                  width="1264"
+                  height="821"
+                  loading="lazy"
+                />
+              </figure>
+            </li>
+            <li>
+              Abra o quadro do projeto e clique em <strong>Publicar no Trello</strong>. Na primeira
+              vez, o HUB SNK cria o workspace do cliente e o board do projeto.
+              <figure>
+                <img
+                  src="img/kanban/publicar-no-trello-03-botao.webp"
+                  alt="Botão Publicar no Trello destacado no topo do quadro"
+                  width="1264"
+                  height="821"
+                  loading="lazy"
+                />
+              </figure>
+            </li>
+            <li>
+              Publicado, o quadro mostra o grupo <strong>Trello</strong>, com
+              <strong>Abrir board</strong>, a hora da última publicação,
+              <strong>Publicar agora</strong> e <strong>Parar de publicar</strong>. Daí em diante,
+              cada mudança no quadro chega ao Trello cerca de um minuto depois, e o que mudou com o
+              HUB SNK fechado vai quando ele abre.
+              <figure>
+                <img
+                  src="img/kanban/publicar-no-trello-04-publicado.webp"
+                  alt="Grupo Trello no quadro com Abrir board, a hora da publicação e os botões Publicar agora e Parar de publicar"
+                  width="1264"
+                  height="821"
+                  loading="lazy"
+                />
+              </figure>
+            </li>
+            <li>
+              No Trello, abra o board e clique em <strong>Compartilhar</strong> para convidar o
+              cliente e o gestor pelo e-mail. No plano gratuito do Trello o convidado entra como
+              membro e consegue editar, mas tudo o que é do HUB SNK (cards, listas e etiquetas)
+              volta ao que está no HUB SNK na publicação seguinte. Comentários e anexos ficam.
+            </li>
+            <!-- print-pendente: terceiros: board publicado no Trello -->
+          </ol>
+          <p>
+            Edite sempre no HUB SNK: o que muda no Trello não volta para ele. Tarefa concluída há
+            mais de 30 dias e tarefa excluída têm o card arquivado (nunca excluído). Parar de
+            publicar mantém o board no Trello, e ligar de novo volta a usar o mesmo. No plano
+            gratuito, cada workspace aceita até 10 boards abertos e 10 colaboradores; passando
+            disso, o erro do Trello aparece no quadro e a publicação daquele kanban fica pausada até
+            <strong>Publicar agora</strong>.
+          </p>
+
+          <h3>Configurações que dependem ou alteram</h3>
+          <ul>
+            <li>
+              <a href="configuracoes.html#kanban-trello">Configurações › Kanban › Trello</a>: a
+              conta do Trello que publica.
+            </li>
+            <li>
+              <a href="configuracoes.html#kanban-colunas">Configurações › Kanban › Colunas</a> e
+              <a href="configuracoes.html#kanban-tipos">Tipos</a>: viram as listas e as etiquetas de
+              tipo dos boards.
+            </li>
+          </ul>
+
+          <h3>Depende de</h3>
+          <ul>
+            <li><a href="#criar-kanban">Criar kanban</a></li>
+            <li><a href="#abrir-quadro">Abrir o quadro</a></li>
           </ul>
         </section>
       </main>

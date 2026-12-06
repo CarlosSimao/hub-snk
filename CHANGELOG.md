@@ -9,6 +9,21 @@ número significa aqui.
 
 ## [Não publicado]
 
+## [2.33.0] - 2026-12-05
+
+### Adicionado
+
+- **Publicar o kanban no Trello**: o cliente e o gestor acompanham as tarefas pelo Trello, só
+  para leitura. Conecte a conta em **Configurações > Kanban > Trello** e ligue **Publicar no
+  Trello** no cabeçalho de cada kanban. Cada cliente vira um workspace (`HUB - <cliente>`) e
+  cada kanban, um board privado (o sem projeto é o "Geral"); quem pode ver você convida no
+  próprio Trello. Vão título, descrição, critérios de aceite, checklist, prioridade e tipo;
+  estimativa e notas ficam só no HUB SNK. A publicação sai um minuto depois de cada mudança,
+  ao abrir o HUB SNK e no **Publicar agora**. O que alguém mudar no Trello volta ao que está no
+  HUB SNK; comentários e anexos ficam. Concluídas há mais de 30 dias saem do board
+  (arquivadas). No plano gratuito do Trello, cada workspace aceita até 10 boards abertos e 10
+  colaboradores: passando disso, o erro do Trello aparece no quadro.
+
 ## [2.32.0] - 2026-12-05
 
 ### Adicionado
@@ -1387,6 +1402,7 @@ Primeira versão distribuída ao time.
   exposição significa antes de gravar.
 
 [não publicado]: https://github.com/CarlosSimao/hub-snk/compare/v2.18.1...HEAD
+[2.33.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.32.0...v2.33.0
 [2.32.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.31.0...v2.32.0
 [2.31.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.30.0...v2.31.0
 [2.30.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.29.1...v2.30.0

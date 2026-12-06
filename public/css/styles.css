@@ -4408,6 +4408,11 @@ button.selo-situacao:focus-visible {
   gap: 6px;
 }
 
+/* O `display: flex` acima venceria o atributo: a conta do Trello esconde o bloco do token. */
+.edicao-kanban-cadastro[hidden] {
+  display: none;
+}
+
 .edicao-kanban-cadastro input {
   flex: 1;
   min-width: 0;
@@ -4496,6 +4501,31 @@ button.selo-situacao:focus-visible {
 
 .situacao-kanban:empty {
   display: none;
+}
+
+/* Publicação no Trello: um grupo à direita, separado do progresso do quadro. */
+.situacao-trello-kanban {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  padding: 3px 4px 3px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+}
+
+.situacao-trello-kanban:empty {
+  display: none;
+}
+
+.situacao-trello-kanban a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.situacao-trello-kanban a:hover {
+  text-decoration: underline;
 }
 
 .resumo-kanban summary {
