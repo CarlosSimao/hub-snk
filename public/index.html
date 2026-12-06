@@ -2272,6 +2272,32 @@
                 </button>
               </div>
             </fieldset>
+            <!-- Conta do Trello; a lógica fica no contaDoTrello.js. -->
+            <fieldset class="grupo-de-acessos">
+              <legend>Trello</legend>
+              <p class="texto-auxiliar" id="situacao-trello">Carregando…</p>
+              <div class="edicao-kanban-cadastro" id="bloco-trello-token" hidden>
+                <button class="btn tiny" type="button" id="btn-trello-autorizar">
+                  Gerar token no Trello
+                </button>
+                <input
+                  id="campo-trello-token"
+                  type="password"
+                  autocomplete="off"
+                  maxlength="200"
+                  placeholder="Cole o token aqui"
+                  aria-label="Token do Trello"
+                />
+                <button class="btn tiny primario" type="button" id="btn-trello-conectar">
+                  Conectar
+                </button>
+              </div>
+              <div class="edicao-kanban-cadastro">
+                <button class="btn tiny danger" type="button" id="btn-trello-desconectar" hidden>
+                  Desconectar
+                </button>
+              </div>
+            </fieldset>
           </div>
 
           <div
@@ -3221,6 +3247,15 @@
           </button>
           <button class="btn tiny" type="button" id="btn-kanban-analisar" hidden>
             Gerar tarefas com a IA
+          </button>
+          <button
+            class="btn tiny"
+            type="button"
+            id="btn-kanban-trello"
+            title="Publica este kanban num board do Trello, para o cliente acompanhar"
+            hidden
+          >
+            Publicar no Trello
           </button>
           <button
             class="btn tiny botao-icone"

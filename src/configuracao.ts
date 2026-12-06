@@ -132,6 +132,17 @@ function lerPastaDeLog(): string {
  */
 const ENDERECO_DO_SUPORTE_PADRAO = 'https://mano.simplifin.app/intake/v1/reports/hub-snk';
 
+/**
+ * Chave da API do Trello do aplicativo HUB SNK (Power-Up no portal do Trello). Não é
+ * segredo: o que dá acesso à conta é o token de cada usuário, que fica no cofre. Vazia, a
+ * publicação no Trello aparece como não disponível. A variável serve para testar outra chave.
+ */
+const CHAVE_DA_API_DO_TRELLO = '';
+
+function lerChaveDaApiDoTrello(): string {
+  return process.env.HUB_TRELLO_API_KEY?.trim() || CHAVE_DA_API_DO_TRELLO;
+}
+
 function lerEnderecoDoSuporte(): string {
   return process.env.HUB_ENDERECO_DO_SUPORTE?.trim() || ENDERECO_DO_SUPORTE_PADRAO;
 }
@@ -158,6 +169,7 @@ export const configuracao = {
   pastaDoInstalador: lerPastaDoInstalador(),
   pastaDeLog: lerPastaDeLog(),
   enderecoDoSuporte: lerEnderecoDoSuporte(),
+  chaveDaApiDoTrello: lerChaveDaApiDoTrello(),
   credencialDoGoogle: lerCredencialDoGoogle(
     join(raizDoProjeto, NOME_DO_ARQUIVO_DA_CREDENCIAL),
     process.env,

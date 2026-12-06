@@ -4408,6 +4408,11 @@ button.selo-situacao:focus-visible {
   gap: 6px;
 }
 
+/* O `display: flex` acima venceria o atributo: a conta do Trello esconde o bloco do token. */
+.edicao-kanban-cadastro[hidden] {
+  display: none;
+}
+
 .edicao-kanban-cadastro input {
   flex: 1;
   min-width: 0;

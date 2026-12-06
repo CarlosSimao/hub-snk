@@ -20,6 +20,7 @@ import { iniciarEscritaDeEmail } from './escritaDeEmail.js';
 import { criarCampoDeContatos } from './campoDeContatos.js';
 import { iniciarKanban } from './kanban.js';
 import { iniciarConfiguracaoDoKanban } from './configuracaoDoKanban.js';
+import { iniciarContaDoTrello } from './contaDoTrello.js';
 import { lerArvoreDeFavoritos } from './leitorDeFavoritos.js';
 import { separarTipoDoNome } from './tipoDeBaseNoNome.js';
 
@@ -7084,6 +7085,7 @@ function selecionarAbaDaConfiguracao(abaEscolhida) {
     void backup.abrir();
   } else if (abaEscolhida === elementos.abaConfiguracaoKanban) {
     void configuracaoDoKanban.carregar();
+    void contaDoTrello.carregar();
   }
 }
 
@@ -14314,7 +14316,14 @@ const kanban = iniciarKanban({
   clienteSelecionado,
   listarClientes: () => estado.clientes,
   excluirProjetoSemKanban: pedirExclusaoDeProjetoSemKanban,
+  abrirContaDoTrello: () =>
+    abrirConfiguracaoNaAba(
+      elementos.abaConfiguracaoKanban,
+      document.getElementById('btn-trello-autorizar'),
+    ),
 });
+
+const contaDoTrello = iniciarContaDoTrello({ requisitar, exibirAviso });
 
 const configuracaoDoKanban = iniciarConfiguracaoDoKanban({
   requisitar,
