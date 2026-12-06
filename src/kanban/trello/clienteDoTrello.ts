@@ -11,6 +11,8 @@ const JANELA_DO_LIMITE_MS = 10_000;
 /* Abaixo dos 100 do Trello: sobra para o usuário mexer no Trello com o mesmo token. */
 const REQUISICOES_POR_JANELA = 80;
 const ESPERA_DEPOIS_DO_429_MS = 10_000;
+/* Chave saturada por outras instalações não pode prender a fila: desiste e tenta mais tarde. */
+const TENTATIVAS_NO_429 = 3;
 const PRAZO_DA_REQUISICAO_MS = 30_000;
 
 /** O Trello respondeu com erro. `status` 0 é falha de rede, antes de qualquer resposta. */
@@ -236,7 +238,12 @@ export class ClienteDoTrello {
     return parametros;
   }
 
-  async #chamar<T>(metodo: string, caminho: string, parametros: Parametros): Promise<T> {
+  async #chamar<T>(
+    metodo: string,
+    caminho: string,
+    parametros: Parametros,
+    tentativa = 1,
+  ): Promise<T> {
     await this.#respeitarLimite();
     const endereco = new URL(`${ENDERECO_DA_API}${caminho}`);
     for (const [nome, valor] of Object.entries({
@@ -261,9 +268,9 @@ export class ClienteDoTrello {
       );
     }
 
-    if (resposta.status === 429) {
+    if (resposta.status === 429 && tentativa < TENTATIVAS_NO_429) {
       await this.#esperar(ESPERA_DEPOIS_DO_429_MS);
-      return this.#chamar(metodo, caminho, parametros);
+      return this.#chamar(metodo, caminho, parametros, tentativa + 1);
     }
     const texto = await resposta.text();
     if (!resposta.ok) {

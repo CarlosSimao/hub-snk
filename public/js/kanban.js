@@ -1126,16 +1126,18 @@ export function iniciarKanban(dependencias) {
   }
 
   async function lerSituacaoDoTrello(demanda, alvo) {
-    let situacao;
+    let situacao = null;
     try {
       situacao = await api.publicacaoNoTrello(demanda.id);
     } catch {
-      return; // Sem a situação, o quadro segue sem o Trello; a próxima releitura tenta de novo.
+      // Sem a situação, o quadro mostra a última que leu e tenta de novo na próxima releitura.
     }
     if (!alvo.isConnected) return;
-    elementos.botaoTrello.hidden = situacao.ligada;
-    alvo.replaceChildren(...partesDaSituacaoDoTrello(demanda, situacao));
-    if (situacao.ligada && elementos.modalQuadro.open) {
+    if (situacao) {
+      elementos.botaoTrello.hidden = situacao.ligada;
+      alvo.replaceChildren(...partesDaSituacaoDoTrello(demanda, situacao));
+    }
+    if ((situacao?.ligada ?? true) && elementos.modalQuadro.open) {
       releituraDoTrello = setTimeout(
         () => void lerSituacaoDoTrello(demanda, alvo),
         INTERVALO_DA_SITUACAO_DO_TRELLO_MS,

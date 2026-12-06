@@ -8,12 +8,12 @@
 import type { ItemDaLista, ItemDoCadastro, TarefaDoKanban } from '../tiposDoKanban.ts';
 
 /** Concluída há mais tempo que isto sai do board (arquivada) e fica só no hub. */
-export const DIAS_DA_CONCLUIDA_NO_BOARD = 30;
+const DIAS_DA_CONCLUIDA_NO_BOARD = 30;
 const MS_POR_DIA = 86_400_000;
-/* O Trello aceita 16384 caracteres na descrição; a sobra é do rodapé e dos critérios. */
-const TAMANHO_MAXIMO_DA_DESCRICAO = 15_000;
+/* O Trello aceita 16384 caracteres na descrição e recusa o card inteiro acima disso. */
+const TAMANHO_MAXIMO_DA_DESCRICAO = 16_000;
 /** Espaço entre posições: o Trello ordena por `pos` e aceita qualquer número positivo. */
-export const PASSO_DA_POSICAO = 1024;
+const PASSO_DA_POSICAO = 1024;
 export const NOME_DO_CHECKLIST = 'Checklist';
 export const AVISO_DO_BOARD =
   'Espelho do HUB SNK. Cards, listas e etiquetas do HUB SNK são sobrescritos a cada ' +
@@ -43,13 +43,18 @@ export function posicaoNoTrello(indice: number): number {
   return (indice + 1) * PASSO_DA_POSICAO;
 }
 
+/** Texto longo demais é cortado antes do rodapé: o marcador nunca pode se perder. */
 export function descricaoDoCard(tarefa: TarefaDoKanban): string {
-  const partes = [tarefa.descricao.slice(0, TAMANHO_MAXIMO_DA_DESCRICAO)];
+  const rodape = `---\nPublicado pelo HUB SNK · hub:${tarefa.id}`;
+  const partes = [tarefa.descricao];
   if (tarefa.criteriosDeAceite) {
     partes.push(`**Critérios de aceite**\n${tarefa.criteriosDeAceite}`);
   }
-  partes.push(`---\nPublicado pelo HUB SNK · hub:${tarefa.id}`);
-  return partes.filter(Boolean).join('\n\n');
+  const corpo = partes
+    .filter(Boolean)
+    .join('\n\n')
+    .slice(0, TAMANHO_MAXIMO_DA_DESCRICAO - rodape.length - 2);
+  return [corpo, rodape].filter(Boolean).join('\n\n');
 }
 
 /** A tarefa do card, pelo marcador; `null` em card que não foi o hub que criou. */

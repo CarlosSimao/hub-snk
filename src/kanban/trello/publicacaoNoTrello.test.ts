@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { after, describe, it } from 'node:test';
 import { KanbanDosProjetos } from '../kanbanDosProjetos.ts';
 import { ContaDoTrello, type CofreDoTrello, type SegredoDoTrello } from './contaDoTrello.ts';
+import { descricaoDoCard, idDaTarefaNoCard } from './conteudoDoCard.ts';
 import { PublicacaoNoTrello } from './publicacaoNoTrello.ts';
 
 const CLIENTE = '11111111-1111-4111-8111-111111111111';
@@ -67,7 +68,10 @@ class TrelloFalso {
       case 'PUT /organizations/:id':
         return this.#alterar(achar(this.organizacoes), { displayName: p.displayName });
       case 'GET /organizations/:id/boards':
-        return this.boards.filter((board) => board.idOrganization === id && !board.closed);
+        return (
+          achar(this.organizacoes) &&
+          this.boards.filter((board) => board.idOrganization === id && !board.closed)
+        );
       case 'POST /boards': {
         const board = this.#criar(this.boards, {
           name: p.name,
@@ -407,6 +411,67 @@ describe('PublicacaoNoTrello', () => {
       trello.cardsAbertos().map((card) => card.name),
       ['Nova'],
     );
+  });
+
+  it('workspace apagado no Trello é recriado com o board', async () => {
+    const { trello, publicacao, demanda } = montar();
+    await publicacao.ligar(demanda.id);
+    trello.organizacoes.splice(0);
+    trello.boards.splice(0);
+
+    const situacao = await publicacao.publicarAgora(demanda.id);
+
+    assert.equal(situacao.erro, '');
+    assert.equal(trello.organizacoes.length, 1);
+    assert.equal(trello.boards.length, 1);
+  });
+
+  it('board arquivado no Trello pausa com aviso em vez de publicar nele', async () => {
+    const { trello, publicacao, demanda } = montar();
+    await publicacao.ligar(demanda.id);
+    trello.boards[0]!.closed = true;
+
+    const situacao = await publicacao.publicarAgora(demanda.id);
+
+    assert.equal(situacao.pausada, true);
+    assert.match(situacao.erro, /arquivado/);
+  });
+
+  it('cópia de card feita no Trello é arquivada', async () => {
+    const { trello, kanban, publicacao, demanda } = montar();
+    kanban.criarTarefa(demanda.id, { titulo: 'A' });
+    await publicacao.ligar(demanda.id);
+    trello.cards.push({ ...trello.cards[0]!, id: 'copia' });
+
+    await publicacao.publicarAgora(demanda.id);
+
+    assert.equal(trello.cardsAbertos().length, 1);
+  });
+
+  it('descrição longa é cortada antes do marcador, dentro do limite do Trello', () => {
+    const tarefa = {
+      id: 7,
+      descricao: 'x'.repeat(15_000),
+      criteriosDeAceite: 'y'.repeat(5_000),
+    } as Parameters<typeof descricaoDoCard>[0];
+
+    const descricao = descricaoDoCard(tarefa);
+
+    assert.ok(descricao.length <= 16_384);
+    assert.equal(idDaTarefaNoCard(descricao), 7);
+  });
+
+  it('dois projetos com o mesmo nome ganham boards separados', async () => {
+    const { trello, kanban, publicacao, demanda } = montar();
+    const homonimo = kanban.criarDemanda(CLIENTE, {
+      projetoId: '55555555-5555-4555-8555-555555555555',
+      nome: demanda.nome,
+    });
+
+    await publicacao.ligar(demanda.id);
+    await publicacao.ligar(homonimo.id);
+
+    assert.equal(trello.boards.length, 2);
   });
 
   it('desligado não publica, e o board continua no Trello', async () => {

@@ -45,6 +45,8 @@ import {
 } from './conteudoDoCard.ts';
 
 const ESPERA_DEPOIS_DA_MUDANCA_MS = 60_000;
+/* Um agente mexendo sem parar adiaria a publicação para sempre: depois disto ela sai. */
+const ESPERA_MAXIMA_DESDE_A_PRIMEIRA_MUDANCA_MS = 5 * 60_000;
 const PRIMEIRA_ESPERA_DE_NOVA_TENTATIVA_MS = 30_000;
 const MAIOR_ESPERA_DE_NOVA_TENTATIVA_MS = 30 * 60_000;
 const NOME_DO_BOARD_SEM_PROJETO = 'Geral';
@@ -104,6 +106,7 @@ export class PublicacaoNoTrello {
   readonly #dependencias: DependenciasDaPublicacao;
   readonly #agendadas = new Map<number, NodeJS.Timeout>();
   readonly #tentativas = new Map<number, number>();
+  readonly #primeiraMudanca = new Map<number, number>();
   readonly #enviando = new Set<number>();
   readonly #desligarOuvintes: (() => void)[] = [];
   #fila: Promise<void> = Promise.resolve();
@@ -218,9 +221,14 @@ export class PublicacaoNoTrello {
       this.#db.prepare('DELETE FROM kb_trello_publicacoes WHERE demanda_id = ?').run(demandaId);
       return;
     }
-    if (this.#publicavel(demandaId)) {
-      this.#agendar(demandaId, this.#espera());
+    if (!this.#publicavel(demandaId)) {
+      return;
     }
+    const agora = Date.now();
+    const primeira = this.#primeiraMudanca.get(demandaId) ?? agora;
+    this.#primeiraMudanca.set(demandaId, primeira);
+    const restante = primeira + ESPERA_MAXIMA_DESDE_A_PRIMEIRA_MUDANCA_MS - agora;
+    this.#agendar(demandaId, Math.max(0, Math.min(this.#espera(), restante)));
   }
 
   #publicavel(demandaId: number): boolean {
@@ -259,12 +267,20 @@ export class PublicacaoNoTrello {
     this.#agendadas.delete(demandaId);
   }
 
+  /** A fila nunca fica rejeitada: uma falha inesperada não pode parar as próximas publicações. */
   #enfileirar(demandaId: number): Promise<void> {
-    this.#fila = this.#fila.then(() => this.#publicar(demandaId));
+    this.#fila = this.#fila
+      .then(() => this.#publicar(demandaId))
+      .catch((erro: unknown) =>
+        this.#dependencias.registrador.warn(
+          `Publicação do kanban ${demandaId} no Trello falhou: ${erro instanceof Error ? erro.message : String(erro)}`,
+        ),
+      );
     return this.#fila;
   }
 
   async #publicar(demandaId: number): Promise<void> {
+    this.#primeiraMudanca.delete(demandaId);
     if (!this.#publicavel(demandaId)) {
       return;
     }
@@ -302,7 +318,9 @@ export class PublicacaoNoTrello {
         .run(MENSAGEM_DO_TOKEN_RECUSADO);
       return;
     }
-    const passageiro = erro instanceof ErroDoTrello && (erro.status === 0 || erro.status >= 500);
+    const passageiro =
+      erro instanceof ErroDoTrello &&
+      (erro.status === 0 || erro.status === 429 || erro.status >= 500);
     this.#db
       .prepare('UPDATE kb_trello_publicacoes SET erro = ?, pausada = ? WHERE demanda_id = ?')
       .run(mensagem.slice(0, TAMANHO_MAXIMO_DO_ERRO), passageiro ? 0 : 1, demandaId);
@@ -329,8 +347,7 @@ export class PublicacaoNoTrello {
       throw new PublicacaoNoTrelloInvalidaError('O cliente deste kanban não existe mais.');
     }
     const trello = await conta.cliente();
-    const idDoWorkspace = await this.#garantirWorkspace(trello, demanda.clienteId, cliente);
-    const idDoBoard = await this.#garantirBoard(trello, demanda, idDoWorkspace);
+    const idDoBoard = await this.#garantirDestino(trello, demanda, cliente);
 
     const tarefas = kanban
       .tarefasDaDemanda(demandaId)
@@ -338,6 +355,25 @@ export class PublicacaoNoTrello {
     const listas = await this.#garantirListas(trello, idDoBoard);
     const etiquetas = await this.#garantirEtiquetas(trello, idDoBoard, tarefas);
     await this.#sincronizarCards(trello, idDoBoard, tarefas, listas, etiquetas);
+  }
+
+  /** Workspace apagado no Trello responde 404 pelo vínculo velho: esquece, recria e tenta uma vez. */
+  async #garantirDestino(
+    trello: ClienteDoTrello,
+    demanda: DemandaDoKanban,
+    nomeDoCliente: string,
+  ): Promise<string> {
+    const idDoWorkspace = await this.#garantirWorkspace(trello, demanda.clienteId, nomeDoCliente);
+    try {
+      return await this.#garantirBoard(trello, demanda, idDoWorkspace);
+    } catch (erro) {
+      if (!(erro instanceof ErroDoTrello && erro.status === 404)) {
+        throw erro;
+      }
+      this.#apagarVinculo('workspace', '', demanda.clienteId);
+      const recriado = await this.#garantirWorkspace(trello, demanda.clienteId, nomeDoCliente);
+      return this.#garantirBoard(trello, demanda, recriado);
+    }
   }
 
   /** Workspace perdido do vínculo (banco restaurado) é reencontrado pelo nome antes de criar outro. */
@@ -381,6 +417,11 @@ export class PublicacaoNoTrello {
     if (idAtual) {
       try {
         const board = await trello.board(idAtual);
+        if (board.closed) {
+          throw new PublicacaoNoTrelloInvalidaError(
+            'O board deste kanban está arquivado no Trello: desarquive para voltar a publicar, ou pare de publicar.',
+          );
+        }
         if (board.name !== nome) {
           await trello.renomearBoard(board.id, nome);
         }
@@ -392,9 +433,20 @@ export class PublicacaoNoTrello {
         this.#db.prepare('DELETE FROM kb_trello WHERE escopo = ?').run(idAtual);
       }
     }
+    // Dois projetos com o mesmo nome não podem cair no mesmo board.
+    const deOutrosKanbans = new Set(
+      (
+        this.#db
+          .prepare(
+            `SELECT board_id FROM kb_trello_publicacoes WHERE demanda_id <> ? AND board_id <> ''`,
+          )
+          .all(demanda.id) as { board_id: string }[]
+      ).map((linha) => linha.board_id),
+    );
     const board =
-      (await trello.boardsDoWorkspace(idDoWorkspace)).find((item) => item.name === nome) ??
-      (await trello.criarBoard(nome, idDoWorkspace, AVISO_DO_BOARD));
+      (await trello.boardsDoWorkspace(idDoWorkspace)).find(
+        (item) => item.name === nome && !deOutrosKanbans.has(item.id),
+      ) ?? (await trello.criarBoard(nome, idDoWorkspace, AVISO_DO_BOARD));
     this.#db
       .prepare('UPDATE kb_trello_publicacoes SET board_id = ?, url = ? WHERE demanda_id = ?')
       .run(board.id, board.url, demanda.id);
@@ -473,9 +525,15 @@ export class PublicacaoNoTrello {
       trello.checklists(idDoBoard),
     ]);
     const porTarefa = new Map<number, CardDoTrello>();
+    const copias: CardDoTrello[] = [];
     for (const card of cards) {
       const id = idDaTarefaNoCard(card.desc);
-      if (id !== null && !porTarefa.has(id)) {
+      if (id === null) {
+        continue;
+      }
+      if (porTarefa.has(id)) {
+        copias.push(card);
+      } else {
         porTarefa.set(id, card);
       }
     }
@@ -496,11 +554,14 @@ export class PublicacaoNoTrello {
       await this.#sincronizarChecklist(trello, card.id, tarefa, doCard);
     }
 
+    // Card copiado no Trello leva o marcador junto: a cópia sai, fica só um card por tarefa.
     const noBoard = new Set(tarefas.map((tarefa) => tarefa.id));
-    for (const [idDaTarefa, card] of porTarefa) {
-      if (!noBoard.has(idDaTarefa) && !card.closed) {
-        await trello.alterarCard(card.id, { closed: true });
-      }
+    const sobrando = [
+      ...[...porTarefa].filter(([idDaTarefa]) => !noBoard.has(idDaTarefa)).map(([, card]) => card),
+      ...copias,
+    ];
+    for (const card of sobrando.filter((item) => !item.closed)) {
+      await trello.alterarCard(card.id, { closed: true });
     }
   }
 
