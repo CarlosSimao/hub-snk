@@ -9,6 +9,8 @@ número significa aqui.
 
 ## [Não publicado]
 
+## [2.35.0] - 2026-12-10
+
 ### Adicionado
 
 - **Buscar o banco da base no Vault**: na janela do banco de dados de uma base, **Buscar no
@@ -19,6 +21,13 @@ número significa aqui.
   produção, `tst` para teste). Nada é gravado até o **Salvar**; o acesso ao Vault fica só na
   memória do aplicativo enquanto ele está aberto. Só no aplicativo desktop, e some com
   **Terceiro** marcado.
+- A página do HUB SNK ganhou o card do **Inspetor de campos do Sankhya** entre as
+  funcionalidades, logo depois das guias do SankhyaOm e do Experience.
+
+### Alterado
+
+- Quando o aplicativo desktop está aberto mas não responde a tempo, a tela agora diz que ele
+  não respondeu, em vez de avisar que está fechado.
 
 ## [2.34.0] - 2026-12-09
 
@@ -1448,6 +1457,7 @@ Primeira versão distribuída ao time.
   exposição significa antes de gravar.
 
 [não publicado]: https://github.com/CarlosSimao/hub-snk/compare/v2.18.1...HEAD
+[2.35.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.34.0...v2.35.0
 [2.34.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.33.0...v2.34.0
 [2.33.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.32.0...v2.33.0
 [2.32.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.31.0...v2.32.0
