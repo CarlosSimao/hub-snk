@@ -9,6 +9,57 @@ número significa aqui.
 
 ## [Não publicado]
 
+### Alterado
+
+- **Selos de situação com o mesmo jeito em todo o painel**: sempre uma bolinha com texto, e só
+  cinco cores com sentido — verde ok, âmbar atenção, vermelho erro, azul em andamento e cinza
+  para desconhecido ou inativo. Os status de OS que não são Concluído nem Gerado deixaram o
+  âmbar e o vermelho, e o selo do status da OS passou a levar a cor só na bolinha.
+- **Tema claro mais legível**: texto verde, âmbar e vermelho dos selos, texto esmaecido, links
+  e bolinhas ficaram mais escuros, com contraste suficiente para leitura. A cor da marca nos
+  botões e no logo não mudou.
+- **Textos de estado padronizados**: _Operacional_, _Parado_, _Não responde_ e _Não foi
+  possível verificar_ para base e banco; _Desconectado_ e _Aguardando autorização_ no Google
+  Drive; _Ativo_ e _Inativo_ no backup local; _Conectado como @usuário_ e _Desconectado_ no
+  Trello; _Token gravado_ ou _Sem token_ no GitLab (o HUB SNK não testa o token).
+- **Botões mostram o que estão fazendo**: _Salvando…_, _Excluindo…_, _Lançando…_ e afins,
+  travados até terminar; clicar de novo não repete a ação. Botão travado diz o motivo ao
+  passar o mouse.
+- **Iniciar, Parar e Reiniciar de base e banco locais** deixam o selo em _Iniciando…_,
+  _Parando…_ ou _Reiniciando…_ até o serviço subir ou parar, e um aviso confirma o fim. Parar
+  continua disponível durante Iniciar e Reiniciar.
+- **Avisos de erro ficam 10 segundos** e não somem com o mouse em cima; todo aviso tem botão
+  de fechar.
+- **Selo de base e banco com a hora da conferência** ao passar o mouse e, sem conferência
+  nova há dois intervalos, _desatualizado desde HH:MM_.
+- **Notificação não lida** leva a marca _Nova_ e o título em negrito; **Limpar** pede
+  confirmação.
+- **Resumo**: carregando, vazio e erro têm cara própria, e a seção que falha oferece _Tentar
+  de novo_.
+- **Animações do Windows desligadas**: nada pisca. O indicador do Git ganha um anel, o W fica
+  sublinhado ao iniciar e o sino fica aceso.
+
+### Corrigido
+
+- Base ou banco ficavam em _Verificando…_ para sempre, e o gráfico de uptime sumia, quando a
+  conferência falhava. Agora o selo diz _Não foi possível verificar_, com _Tentar de novo_, e
+  o último estado continua.
+- Logo depois de Iniciar, a base aparecia como parada em vermelho, e um segundo clique
+  disparava a ação de novo.
+- Depois de uma exclusão que falhou, o botão Excluir parava de funcionar.
+- A criação em container ficava em _Criando…_ para sempre se a conexão com o andamento caísse;
+  agora reconecta e, sem volta, oferece _Tentar de novo_. O fim sai num aviso, e a falha
+  aparece como erro.
+- O selo da agenda reaproveitava por horas a situação do Experience; agora vale 5 minutos e
+  mostra a hora da conferência. Falha na consulta aparece em cinza, _Não foi possível
+  verificar no Experience_, e não mais no mesmo vermelho de _Sem tarefa aberta_.
+- Lançar OS, ocorrência e cobrança não fecham mais durante o envio, e o erro também sai num
+  aviso.
+- Enter no código de usuário do SankhyaOm grava o campo.
+- O resultado do teste de SMTP some ao alterar um campo.
+- Redesenho automático da lista e da aba Local não tira mais o foco do teclado.
+- O W do Web Connection sem resposta aparece riscado, diferente de parado.
+
 ## [2.36.0] - 2026-12-10
 
 ### Adicionado
