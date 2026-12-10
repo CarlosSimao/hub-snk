@@ -594,6 +594,25 @@
         </div>
 
         <div class="modal-corpo">
+          <!-- Aparece depois do login no Vault, pelo "Buscar no Vault" do rodapé. -->
+          <div class="campo-duplo" id="grupo-vault" hidden>
+            <div class="campo">
+              <label for="campo-pasta-vault">Pasta no Vault</label>
+              <select id="campo-pasta-vault"></select>
+            </div>
+
+            <div class="campo campo-estreito">
+              <label for="campo-ambiente-vault">Ambiente</label>
+              <select id="campo-ambiente-vault">
+                <option value="">Escolha</option>
+                <option value="prd">prd</option>
+                <option value="tst">tst</option>
+              </select>
+            </div>
+
+            <button class="btn" type="button" id="btn-preencher-do-vault">Preencher</button>
+          </div>
+
           <div class="campo-duplo">
             <div class="campo">
               <label for="campo-sgbd">SGBD</label>
@@ -711,6 +730,9 @@
         <div class="modal-rodape">
           <button class="btn danger" type="button" id="btn-desvincular-banco" hidden>
             Desvincular
+          </button>
+          <button class="btn ghost" type="button" id="btn-buscar-no-vault" hidden>
+            Buscar no Vault
           </button>
           <span class="rodape-espacador"></span>
           <button class="btn ghost" type="button" id="btn-cancelar-banco">Cancelar</button>

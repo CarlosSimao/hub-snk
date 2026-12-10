@@ -1,7 +1,8 @@
 /**
  * Serviço local que o backend chama (`src/sankhya/ponteDoDesktop.ts`) para o que só o
  * Electron consegue fazer: cofre de credenciais e de segredos, captura de sessão,
- * consultas ao `service.sbr` de dentro da página logada e o reinício do aplicativo.
+ * consultas ao `service.sbr` de dentro da página logada, a credencial de banco do Vault
+ * e o reinício do aplicativo.
  * Porta fixa, token de arquivo (`x-hub-token`) e só em 127.0.0.1.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
@@ -28,6 +29,7 @@ import {
   baixarAnexoDoSistema,
   consultarSolicitacao,
 } from '../sankhya/solicitacaoServicos';
+import * as vault from '../sankhya/vault';
 
 function lerCorpo(req: IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -340,6 +342,43 @@ async function tratarSolicitacoes(
 }
 
 /**
+ * Credencial de banco do Vault — ver `vault.ts`. `pastas` abre o login quando não há
+ * token, e por isso pode esperar o usuário por minutos.
+ */
+async function tratarVault(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  try {
+    if (req.url === '/vault/pastas') {
+      responderJson(res, 200, { pastas: await vault.listarPastas() });
+      return;
+    }
+    if (req.url === '/vault/segredo') {
+      const { mount, pasta, ambiente } = JSON.parse((await lerCorpo(req)) || '{}') as Record<
+        string,
+        unknown
+      >;
+      if (
+        typeof mount !== 'string' ||
+        typeof pasta !== 'string' ||
+        !mount ||
+        !pasta ||
+        !(vault.AMBIENTES_DO_VAULT as readonly unknown[]).includes(ambiente)
+      ) {
+        responderJson(res, 400, { erro: 'informe { mount, pasta, ambiente: prd|tst }' });
+        return;
+      }
+      const segredo = await vault.lerSegredo(mount, pasta, ambiente as vault.AmbienteDoVault);
+      responderJson(res, 200, { segredo });
+      return;
+    }
+    responderJson(res, 404, { erro: `rota desconhecida: ${req.url}` });
+  } catch (erro) {
+    const status = erro instanceof vault.VaultError ? erro.status : 500;
+    logEvento('bridge-vault-falhou', { rota: req.url, status });
+    responderJson(res, status, { erro: (erro as Error).message });
+  }
+}
+
+/**
  * @param tabs Lido a cada requisicao (funcao, nao valor): o servidor sobe junto com a
  *   janela, e guardar a referencia no boot deixaria o bridge preso a um TabManager que
  *   pode ser recriado (`activate` no macOS, janela fechada e reaberta).
@@ -484,6 +523,11 @@ export function criarBridgeServer(
         } catch (err) {
           responderJson(res, 500, { erro: String(err) });
         }
+        return;
+      }
+
+      if (req.method === 'POST' && req.url?.startsWith('/vault/')) {
+        await tratarVault(req, res);
         return;
       }
 

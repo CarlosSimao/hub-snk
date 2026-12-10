@@ -2236,6 +2236,16 @@ button.selo-situacao:focus-visible {
   min-width: 0;
 }
 
+/* Pasta, ambiente e o Preencher numa linha, com o botão na altura dos selects. */
+#grupo-vault {
+  align-items: flex-end;
+}
+
+/* `.campo-duplo` define `display`, que venceria o `hidden` antes do login no Vault. */
+#grupo-vault[hidden] {
+  display: none;
+}
+
 .campo-duplo .campo-estreito {
   flex: none;
   width: 96px;

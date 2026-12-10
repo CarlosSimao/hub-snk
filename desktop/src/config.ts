@@ -63,6 +63,17 @@ export const PARTICAO = 'persist:sankhya-hub-desktop';
  */
 export const PARTICAO_AVULSA = 'persist:hub-navegacao-avulsa';
 
+/** Vault da Sankhya, de onde o formulário do banco da base busca a credencial. */
+export const VAULT_URL = (
+  process.env['SANKHYA_VAULT_URL'] ?? 'https://vault-external.sankhyacloud.com.br'
+).replace(/\/$/, '');
+
+/**
+ * Partição da janela de login do Vault. Sem `persist:` de propósito: a interface do Vault
+ * guarda o token no `localStorage`, e numa partição persistente ele iria para o disco.
+ */
+export const PARTICAO_VAULT = 'hub-vault';
+
 /** Página com que toda guia avulsa abre. */
 export const URL_INICIAL_AVULSA = 'https://www.google.com/';
 

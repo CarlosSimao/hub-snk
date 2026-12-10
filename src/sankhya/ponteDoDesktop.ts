@@ -17,6 +17,12 @@ import { readFileSync } from 'node:fs';
 /** O shell não está no ar, ou o token não chegou a ser lido. */
 export class PonteDoDesktopIndisponivelError extends Error {}
 
+/**
+ * O shell aceitou o pedido mas não respondeu no prazo. Continua sendo "indisponível" para
+ * quem só quer saber se dá para contar com ele, mas a tela não deve dizer "fora do ar".
+ */
+export class PonteDoDesktopSemRespostaError extends PonteDoDesktopIndisponivelError {}
+
 /** O shell respondeu, mas com erro de negócio (sistema desconhecido, corpo inválido). */
 export class PonteDoDesktopError extends Error {
   readonly status: number;
@@ -116,6 +122,11 @@ export class PonteDoDesktop {
         signal,
       });
     } catch (erro) {
+      if (signal.aborted) {
+        throw new PonteDoDesktopSemRespostaError(
+          `o shell desktop não respondeu a tempo (${caminho}) — tente de novo`,
+        );
+      }
       throw new PonteDoDesktopIndisponivelError(
         `não consegui falar com o shell desktop em ${this.#baseUrl}: ${(erro as Error).message}`,
       );

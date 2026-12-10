@@ -9,6 +9,7 @@ import {
   PonteDoDesktop,
   PonteDoDesktopError,
   PonteDoDesktopIndisponivelError,
+  PonteDoDesktopSemRespostaError,
 } from './ponteDoDesktop.ts';
 
 /* Porta 1 é reservada e nunca escuta: conexão recusada na hora. */
@@ -99,6 +100,23 @@ describe('PonteDoDesktop', () => {
     const ponte = new PonteDoDesktop(URL_SEM_NINGUEM_ESCUTANDO, arquivoDeToken);
 
     await assert.rejects(() => ponte.requisitar('/health'), PonteDoDesktopIndisponivelError);
+  });
+
+  it('distingue o prazo esgotado do shell fora do ar', async () => {
+    const PRAZO_MS = 50;
+    // Aceita a conexão e nunca responde: o shell no ar, ocupado.
+    const { url, servidor } = await subirShellFalso(() => undefined);
+
+    try {
+      const ponte = new PonteDoDesktop(url, arquivoDeToken);
+      await assert.rejects(
+        () => ponte.requisitar('/vault/pastas', {}, { timeoutMs: PRAZO_MS }),
+        PonteDoDesktopSemRespostaError,
+      );
+    } finally {
+      servidor.closeAllConnections();
+      servidor.close();
+    }
   });
 });
 

@@ -427,27 +427,31 @@ Estas rotas dependem do shell desktop (Electron): quem tem a sessão do Sankhya 
 cofre das credenciais é ele, e o backend fala com ele pela ponte local
 `127.0.0.1:4103` (`src/sankhya/ponteDoDesktop.ts`). Com o backend rodando sozinho
 (`npm run dev`, sem o aplicativo aberto), elas respondem
-`503 { "mensagem": "...", "shellIndisponivel": true }`.
+`503 { "mensagem": "...", "shellIndisponivel": true }`. Com o aplicativo aberto mas sem
+resposta dentro do prazo da rota, a resposta é `504 { "mensagem": "..." }`, sem
+`shellIndisponivel`: o aplicativo está no ar, só não terminou a tempo.
 
-| Método   | Rota                                        | Resposta                                                                                                                                   |
-| -------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET`    | `/api/sankhya/shell`                        | `200` — `{ "disponivel": true }` quando o aplicativo desktop responde                                                                      |
-| `GET`    | `/api/sankhya/credenciais`                  | `200` — estado das credenciais do ERP e do Experience, sem senha                                                                           |
-| `GET`    | `/api/sankhya/id/senha`                     | `200` — `{ senha }` do Experience em claro, para a aba Sankhya mostrar                                                                     |
-| `POST`   | `/api/sankhya/id`                           | `200` — Sankhya ID gravado no cofre do aplicativo (`{ usuario, senha }`; só o e-mail é obrigatório)                                        |
-| `DELETE` | `/api/sankhya/id`                           | `200` — Sankhya ID e sessões removidos, depois do logoff do SankhyaOm e do Experience                                                      |
-| `POST`   | `/api/sankhya/navegador/google/sankhya-erp` | `200` — abre a janela "Entrar com Google" e espera o login do SankhyaOm terminar; `409` quando não termina                                 |
-| `POST`   | `/api/sankhya/navegador/autologin/:sistema` | `200` — loga na guia com a credencial do cofre e captura a sessão; `409` quando não consegue                                               |
-| `GET`    | `/api/agenda/estado`                        | `200` — quantos recursos e eventos há no snapshot e quando foi importado                                                                   |
-| `GET`    | `/api/agenda/eventos?de=&ate=`              | `200` — `{ eventos }` do snapshot no período, de todos os parceiros                                                                        |
-| `GET`    | `/api/clientes/:id/agenda-eventos?de=&ate=` | `200` — `{ eventos }` do snapshot no período, só dos parceiros do cliente                                                                  |
-| `POST`   | `/api/agenda/consultar`                     | `200` — consulta a Agenda de Recursos do usuário (`{ de, ate }`), mês a mês, e importa; `400` sem CODUSU configurado                       |
-| `GET`    | `/api/agenda/situacao-do-dia?codparc=&dia=` | `200` — sem tarefa, tarefa aberta ou OS lançada no Experience naquele dia                                                                  |
-| `GET`    | `/api/agenda/cobranca`                      | `200` — `{ decisoes }`, a decisão de cobrança de cada evento, por identificação                                                            |
-| `PUT`    | `/api/agenda/cobranca`                      | `204` — grava a decisão (`{ identificacao, modo, gestorConfirmadoId? }`); `cobrar` a apaga; `400` em `com-gestor` sem `gestorConfirmadoId` |
-| `GET`    | `/api/agenda/solicitacoes/:codigo/gestor`   | `200` — `{ codigoDaDs, solicitante, gestor, motivo }`, para confirmar a cópia ao gestor; `404` DS inexistente                              |
-| `POST`   | `/api/os/consultar`                         | `200` — `{ itens, buscadoEm }`, as OS do usuário no período (`{ de, ate }`), em todos os projetos                                          |
-| `POST`   | `/api/clientes/:id/os-consultar`            | `200` — as mesmas OS, só as das empresas do cliente                                                                                        |
+| Método   | Rota                                        | Resposta                                                                                                                                                                                                           |
+| -------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET`    | `/api/sankhya/shell`                        | `200` — `{ "disponivel": true }` quando o aplicativo desktop responde                                                                                                                                              |
+| `GET`    | `/api/sankhya/credenciais`                  | `200` — estado das credenciais do ERP e do Experience, sem senha                                                                                                                                                   |
+| `GET`    | `/api/sankhya/id/senha`                     | `200` — `{ senha }` do Experience em claro, para a aba Sankhya mostrar                                                                                                                                             |
+| `POST`   | `/api/sankhya/id`                           | `200` — Sankhya ID gravado no cofre do aplicativo (`{ usuario, senha }`; só o e-mail é obrigatório)                                                                                                                |
+| `DELETE` | `/api/sankhya/id`                           | `200` — Sankhya ID e sessões removidos, depois do logoff do SankhyaOm e do Experience                                                                                                                              |
+| `POST`   | `/api/sankhya/navegador/google/sankhya-erp` | `200` — abre a janela "Entrar com Google" e espera o login do SankhyaOm terminar; `409` quando não termina                                                                                                         |
+| `POST`   | `/api/sankhya/navegador/autologin/:sistema` | `200` — loga na guia com a credencial do cofre e captura a sessão; `409` quando não consegue                                                                                                                       |
+| `POST`   | `/api/vault/pastas`                         | `200` — `{ pastas, sugerida }`, as pastas de cliente do Vault (`{ mount, pasta }`) e a mais parecida com `{ cliente }`; sem sessão do Vault, abre o login no aplicativo e espera; `409` quando o login não termina |
+| `POST`   | `/api/vault/banco`                          | `200` — o banco lido do Vault (`{ mount, pasta, ambiente: prd \| tst }`), sem gravar; `404` segredo inexistente; `409` sessão do Vault expirada; `422` segredo sem algum campo                                     |
+| `GET`    | `/api/agenda/estado`                        | `200` — quantos recursos e eventos há no snapshot e quando foi importado                                                                                                                                           |
+| `GET`    | `/api/agenda/eventos?de=&ate=`              | `200` — `{ eventos }` do snapshot no período, de todos os parceiros                                                                                                                                                |
+| `GET`    | `/api/clientes/:id/agenda-eventos?de=&ate=` | `200` — `{ eventos }` do snapshot no período, só dos parceiros do cliente                                                                                                                                          |
+| `POST`   | `/api/agenda/consultar`                     | `200` — consulta a Agenda de Recursos do usuário (`{ de, ate }`), mês a mês, e importa; `400` sem CODUSU configurado                                                                                               |
+| `GET`    | `/api/agenda/situacao-do-dia?codparc=&dia=` | `200` — sem tarefa, tarefa aberta ou OS lançada no Experience naquele dia                                                                                                                                          |
+| `GET`    | `/api/agenda/cobranca`                      | `200` — `{ decisoes }`, a decisão de cobrança de cada evento, por identificação                                                                                                                                    |
+| `PUT`    | `/api/agenda/cobranca`                      | `204` — grava a decisão (`{ identificacao, modo, gestorConfirmadoId? }`); `cobrar` a apaga; `400` em `com-gestor` sem `gestorConfirmadoId`                                                                         |
+| `GET`    | `/api/agenda/solicitacoes/:codigo/gestor`   | `200` — `{ codigoDaDs, solicitante, gestor, motivo }`, para confirmar a cópia ao gestor; `404` DS inexistente                                                                                                      |
+| `POST`   | `/api/os/consultar`                         | `200` — `{ itens, buscadoEm }`, as OS do usuário no período (`{ de, ate }`), em todos os projetos                                                                                                                  |
+| `POST`   | `/api/clientes/:id/os-consultar`            | `200` — as mesmas OS, só as das empresas do cliente                                                                                                                                                                |
 
 `:sistema` é `sankhya-erp` ou `sankhya-experience`; outro valor responde `404`.
 Datas vão sempre no formato `YYYY-MM-DD`, e fora dele a resposta é `400`.
