@@ -44,7 +44,9 @@ import {
   limparSessaoExperience,
 } from './backend/backendClient';
 import { iniciarBackend, pararBackend } from './backend/backendProcess';
-import { autoLoginSankhya } from './sankhya/autoLoginSankhya';
+import { autoLoginSankhya, entrarComOUsuario } from './sankhya/autoLoginSankhya';
+import { capturarTokenDeWebContents } from './sankhya/sessions';
+import { SEM_SESSAO } from './sankhya/janelaExperienceOculta';
 import * as cofre from './sankhya/cofreCredenciais';
 import { menuDaGuia, montarMenu } from './interface/menu';
 import { AvisosDoHub } from './interface/avisosDoHub';
@@ -233,8 +235,8 @@ function criarJanela(): void {
   });
 
   // Captura/recaptura periódica do token do Experience, agora pela JANELA OCULTA — que
-  // loga sozinha e renova, sem depender da aba visível estar logada (era o que quebrava a
-  // aba OS).
+  // loga sozinha, sem depender da aba visível estar logada (era o que quebrava a aba OS).
+  // Com o login pedindo o código por e-mail, cada volta só lê o que já está na partição.
   //
   // Empurra em TODO tick em que a sessão está presente, não só quando muda: o backend
   // guarda em memória (`SessaoDoDesktop`), então um restart dele (deploy, crash) perde
@@ -564,7 +566,7 @@ app.whenReady().then(async () => {
   // A Agenda de Recursos é consultada por uma janela invisível dedicada, que loga sozinha
   // pela web (único jeito de ter o ACL do serviço) e não depende da aba ERP visível do
   // usuário. Ela é criada preguiçosamente na primeira consulta — ver `janelaAgendaOculta.ts`.
-  agendaOculta = new JanelaAgendaOculta();
+  agendaOculta = new JanelaAgendaOculta(() => entrarComOUsuario(tabs, 'sankhya-erp'));
   criarBridgeServer(agendaOculta, () => tabs, mostrarJanela);
 
   // Antes das guias: a sessão do Sankhya Pass precisa ser regravada desde o primeiro login.
@@ -572,7 +574,10 @@ app.whenReady().then(async () => {
 
   // A sessão do Experience (JWT que alimenta a aba OS) também vem de uma janela oculta que
   // loga sozinha, em vez da aba visível — o laço de 15s abaixo lê o token daqui.
-  experienceOculta = new JanelaExperienceOculta();
+  experienceOculta = new JanelaExperienceOculta(async () => {
+    const guia = tabs?.aba('experience');
+    return guia ? capturarTokenDeWebContents(guia.webContents) : SEM_SESSAO;
+  });
 
   // Antes da janela: o painel é a primeira aba a carregar e apontaria para uma porta
   // fechada. Esperar aqui custa o tempo de boot do Fastify uma vez, e evita que a

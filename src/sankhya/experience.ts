@@ -103,6 +103,13 @@ function extrairObservacoes(informacaoAdicional: string): string {
 
 export class SessaoExpiradaError extends Error {}
 
+/** Token presente e não vencido; sem `expira`, vale o token (quem o deu não informou). */
+function tokenQueServe({ token, expira }: { token: string; expira: string }): boolean {
+  if (!token) return false;
+  const vencimento = Date.parse(expira);
+  return Number.isNaN(vencimento) || vencimento > Date.now();
+}
+
 export interface OsLancada {
   implantationId: number;
   personId: number;
@@ -156,14 +163,28 @@ export class Experience {
     this.#credenciais = credenciais;
   }
 
+  /**
+   * Sem token que sirva, a ação do usuário abre no shell a janela de login do Experience e
+   * segue quando ele digita o código do e-mail; em segundo plano, a consulta só falha.
+   */
   async #token(): Promise<string> {
-    const { token } = await this.#credenciais.revelar('sankhya-experience');
-    if (!token) {
+    const atual = await this.#credenciais.revelar('sankhya-experience');
+    if (tokenQueServe(atual)) return atual.token;
+    if (this.#credenciais.emSegundoPlano) {
       throw new SessaoExpiradaError(
-        'sem sessão do Sankhya Experience — capture a sessão em Sankhya ID',
+        'sem sessão do Sankhya Experience — entre pelo aviso do HUB SNK ou em Sankhya ID',
       );
     }
-    return token;
+
+    const login = await this.#credenciais.entrarComOUsuario('sankhya-experience');
+    if (!login.ok) {
+      throw new SessaoExpiradaError(login.erro ?? 'o login no Sankhya Experience não terminou');
+    }
+    const nova = await this.#credenciais.revelar('sankhya-experience');
+    if (!tokenQueServe(nova)) {
+      throw new SessaoExpiradaError('o login no Sankhya Experience terminou sem sessão');
+    }
+    return nova.token;
   }
 
   /**

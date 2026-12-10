@@ -6,7 +6,11 @@ import { after, describe, it } from 'node:test';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { DadosDeNotificacao } from '../notificacoes/centralDeNotificacoes.ts';
 import { PonteDoDesktopIndisponivelError } from '../sankhya/ponteDoDesktop.ts';
-import { PREFIXO_DO_PEDIDO_DO_GOOGLE, registrarRotasDeSistema } from './rotasSistema.ts';
+import {
+  PREFIXO_DO_PEDIDO_DE_LOGIN,
+  PREFIXO_DO_SANKHYA_ID_AUSENTE,
+  registrarRotasDeSistema,
+} from './rotasSistema.ts';
 
 const TOKEN_DO_SHELL = 'token-do-shell';
 
@@ -199,8 +203,8 @@ describe('GET /api/sistema/branch-padrao', () => {
   });
 });
 
-describe('POST /api/sistema/sankhya-pede-google', () => {
-  it('notifica no sino, sem e-mail, com o pedido na chave, e só aceita o shell', async () => {
+describe('POST /api/sistema/sankhya-precisa-do-usuario', () => {
+  it('notifica no sino, sem e-mail, com o sistema e o pedido na chave, e só aceita o shell', async () => {
     const emitidas: DadosDeNotificacao[] = [];
     const servidor = Fastify();
     registrarRotasDeSistema(servidor, {
@@ -211,29 +215,110 @@ describe('POST /api/sistema/sankhya-pede-google', () => {
       },
     });
 
-    const semToken = await servidor.inject({
-      method: 'POST',
-      url: '/api/sistema/sankhya-pede-google',
-      payload: { desde: '2026-12-03T18:00:00.000Z' },
-    });
+    const url = '/api/sistema/sankhya-precisa-do-usuario';
+    const pedido = {
+      sistema: 'sankhya-experience',
+      motivo: 'codigo',
+      desde: '2026-12-03T18:00:00.000Z',
+    };
+    const semToken = await servidor.inject({ method: 'POST', url, payload: pedido });
     const semDesde = await servidor.inject({
       method: 'POST',
-      url: '/api/sistema/sankhya-pede-google',
+      url,
       headers: { 'x-hub-token': TOKEN_DO_SHELL },
-      payload: {},
+      payload: { ...pedido, desde: '' },
+    });
+    const motivoDesconhecido = await servidor.inject({
+      method: 'POST',
+      url,
+      headers: { 'x-hub-token': TOKEN_DO_SHELL },
+      payload: { ...pedido, motivo: 'senha' },
     });
     const resposta = await servidor.inject({
       method: 'POST',
-      url: '/api/sistema/sankhya-pede-google',
+      url,
       headers: { 'x-hub-token': TOKEN_DO_SHELL },
-      payload: { desde: '2026-12-03T18:00:00.000Z' },
+      payload: pedido,
     });
 
     assert.equal(semToken.statusCode, 401);
     assert.equal(semDesde.statusCode, 400);
+    assert.equal(motivoDesconhecido.statusCode, 400);
     assert.equal(resposta.statusCode, 204);
     assert.equal(emitidas.length, 1);
-    assert.equal(emitidas[0]?.chave, `${PREFIXO_DO_PEDIDO_DO_GOOGLE}2026-12-03T18:00:00.000Z`);
+    assert.equal(
+      emitidas[0]?.chave,
+      `${PREFIXO_DO_PEDIDO_DE_LOGIN}sankhya-experience:2026-12-03T18:00:00.000Z`,
+    );
+    assert.equal(emitidas[0]?.titulo, 'Experience pede o código enviado por e-mail');
     assert.equal(emitidas[0]?.enviarEmail, false);
+  });
+
+  it('dá a cada sistema o texto do motivo', async () => {
+    const emitidas: DadosDeNotificacao[] = [];
+    const servidor = Fastify();
+    registrarRotasDeSistema(servidor, {
+      arquivoTokenDoDesktop: arquivoDeToken,
+      encerrar: () => {},
+      emitirNotificacao: async (dados) => {
+        emitidas.push(dados);
+      },
+    });
+
+    await servidor.inject({
+      method: 'POST',
+      url: '/api/sistema/sankhya-precisa-do-usuario',
+      headers: { 'x-hub-token': TOKEN_DO_SHELL },
+      payload: { sistema: 'sankhya-erp', motivo: 'codigo', desde: '2026-12-03T18:00:00.000Z' },
+    });
+
+    assert.equal(emitidas[0]?.titulo, 'SankhyaOm pede o código do app autenticador');
+  });
+});
+
+describe('POST /api/sistema/sankhya-id-ausente', () => {
+  it('pede o Sankhya ID uma vez por sistema (chave sem data) e só aceita o shell', async () => {
+    const emitidas: DadosDeNotificacao[] = [];
+    const servidor = Fastify();
+    registrarRotasDeSistema(servidor, {
+      arquivoTokenDoDesktop: arquivoDeToken,
+      encerrar: () => {},
+      emitirNotificacao: async (dados) => {
+        emitidas.push(dados);
+      },
+    });
+    const url = '/api/sistema/sankhya-id-ausente';
+
+    const semToken = await servidor.inject({
+      method: 'POST',
+      url,
+      payload: { sistema: 'sankhya-experience' },
+    });
+    const sistemaInvalido = await servidor.inject({
+      method: 'POST',
+      url,
+      headers: { 'x-hub-token': TOKEN_DO_SHELL },
+      payload: { sistema: 'outro' },
+    });
+    for (let vez = 0; vez < 2; vez++) {
+      await servidor.inject({
+        method: 'POST',
+        url,
+        headers: { 'x-hub-token': TOKEN_DO_SHELL },
+        payload: { sistema: 'sankhya-experience' },
+      });
+    }
+
+    assert.equal(semToken.statusCode, 401);
+    assert.equal(sistemaInvalido.statusCode, 400);
+    assert.deepEqual(
+      emitidas.map((dados) => dados.chave),
+      [
+        `${PREFIXO_DO_SANKHYA_ID_AUSENTE}sankhya-experience`,
+        `${PREFIXO_DO_SANKHYA_ID_AUSENTE}sankhya-experience`,
+      ],
+      'a mesma chave: a central descarta a repetida',
+    );
+    assert.equal(emitidas[0]?.titulo, 'Configure o Sankhya ID');
   });
 });

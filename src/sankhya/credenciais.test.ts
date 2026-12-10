@@ -130,11 +130,47 @@ describe('Credenciais', () => {
     });
 
     const segredo = await credenciais.revelar('sankhya-experience');
-    const status = await credenciais.status('sankhya-experience');
 
     assert.equal(segredo.token, 'jwt-da-guia');
     assert.equal(segredo.senha, '');
-    assert.equal(status.sessaoCapturada, true);
+  });
+
+  it('no status, soma a sessão empurrada ao pedido que o shell guarda', async () => {
+    const sessaoDoDesktop = new SessaoDoDesktop();
+    const venceEm = new Date(Date.now() + 60 * 60_000).toISOString();
+    sessaoDoDesktop.definir({ usuario: 'usuario', token: 'jwt-da-guia', expira: venceEm });
+    const shell = await subirServidorFalso(200, {
+      usuario: 'do-cofre',
+      definido: true,
+      pedido: '',
+    });
+
+    try {
+      const credenciais = criarCredenciais({ urlDaPonte: shell.url, sessaoDoDesktop });
+      const status = await credenciais.status('sankhya-experience');
+
+      assert.equal(status.sessaoCapturada, true);
+      assert.equal(status.estado, 'conectado');
+      assert.equal(status.venceEm, venceEm);
+      assert.deepEqual(shell.chamadas, ['/credentials/sankhya-experience']);
+    } finally {
+      shell.servidor.close();
+    }
+  });
+
+  it('o pedido de código do shell deixa o selo em pede-código, mesmo com o token empurrado', async () => {
+    const sessaoDoDesktop = new SessaoDoDesktop();
+    const venceEm = new Date(Date.now() + 60 * 60_000).toISOString();
+    sessaoDoDesktop.definir({ usuario: 'usuario', token: 'jwt-da-guia', expira: venceEm });
+    const shell = await subirServidorFalso(200, { definido: true, pedido: 'codigo' });
+
+    try {
+      const credenciais = criarCredenciais({ urlDaPonte: shell.url, sessaoDoDesktop });
+
+      assert.equal((await credenciais.status('sankhya-experience')).estado, 'pede-codigo');
+    } finally {
+      shell.servidor.close();
+    }
   });
 
   it('não usa a sessão empurrada do Experience para o ERP', async () => {

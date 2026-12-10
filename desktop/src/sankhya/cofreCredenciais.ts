@@ -10,7 +10,12 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, join } from 'node:path';
 import { app, safeStorage } from 'electron';
 import { logEvento } from '../log';
-import { identificacaoDoCofreAntigo, type IdentificacaoGravada } from './migracaoDoCofre';
+import {
+  identificacaoDoCofreAntigo,
+  revisarContadorGravando,
+  REVISAO_DO_CONTADOR_DE_LOGIN,
+  type IdentificacaoGravada,
+} from './migracaoDoCofre';
 
 export const SISTEMAS = ['sankhya-erp', 'sankhya-experience'] as const;
 export type Sistema = (typeof SISTEMAS)[number];
@@ -56,6 +61,7 @@ interface SessaoGravada {
 type CofreGravado = {
   id?: IdentificacaoGravada;
   tentativasDeLogin?: TentativasDeLogin;
+  revisaoDoContador?: number;
 } & Partial<Record<Sistema, SessaoGravada & { usuario?: string; senha?: string }>>;
 
 /** Senhas que o login automático enviou desde o último login confirmado. */
@@ -197,8 +203,27 @@ function migrarCofreAntigo(cofre: CofreGravado): CofreGravado {
   return migrado;
 }
 
+/** Grava só quando a revisão muda o cofre: `ler()` roda a cada consulta de credencial. */
+function revisarContador(cofre: CofreGravado): CofreGravado {
+  return revisarContadorGravando(
+    cofre,
+    (revisto) => {
+      gravarArquivo(revisto);
+      logEvento('cofre-contador-revisto', {
+        tentativas: cofre.tentativasDeLogin?.quantidade ?? 0,
+      });
+    },
+    (erro) => logEvento('cofre-contador-nao-gravado', { erro: String(erro) }),
+  );
+}
+
+/** A revisão do contador fica fora do `try`: falhar ao gravá-la não é cofre ilegível. */
 function ler(): CofreGravado {
   if (!existsSync(ARQUIVO)) return {};
+  return revisarContador(lerSemRevisar());
+}
+
+function lerSemRevisar(): CofreGravado {
   try {
     return migrarCofreAntigo(JSON.parse(readFileSync(ARQUIVO, 'utf8')) as CofreGravado);
   } catch {
@@ -219,11 +244,15 @@ function ler(): CofreGravado {
 /**
  * Grava ao lado e renomeia por cima: uma queda no meio da escrita deixa o cofre
  * anterior intacto, em vez de um arquivo pela metade que apagaria as duas credenciais.
+ *
+ * Toda gravação sai com a revisão do contador: o que esta versão conta não é zerado de novo
+ * pela revisão na leitura seguinte.
  */
 function gravarArquivo(cofre: CofreGravado): void {
   mkdirSync(dirname(ARQUIVO), { recursive: true });
   const temporario = `${ARQUIVO}.tmp`;
-  writeFileSync(temporario, JSON.stringify(cofre, null, 2), 'utf8');
+  const revisto = { ...cofre, revisaoDoContador: REVISAO_DO_CONTADOR_DE_LOGIN };
+  writeFileSync(temporario, JSON.stringify(revisto, null, 2), 'utf8');
   renameSync(temporario, ARQUIVO);
 }
 

@@ -18,8 +18,12 @@ import { logEvento } from '../log';
 import {
   criarJanelaOculta,
   entrarPeloSankhyaPass,
+  estadoDoLogin,
   MENSAGEM_DO_SANKHYA_PASS,
+  pedeOUsuario,
+  pedidoDoSankhyaOm,
 } from './loginOcultoSankhya';
+import type { ResultadoCaptura } from './navegador';
 
 /** Resultado bruto de uma consulta na Agenda: o JSON do Sankhya em texto, ou um erro. */
 export interface ResultadoFetch {
@@ -34,17 +38,38 @@ export type ArquivoDoMge = { ok: true; resposta: Response } | { ok: false; erro:
 /**
  * Contrato do que consulta a Agenda de Recursos, para o `bridgeServer` não depender da
  * implementação concreta.
+ *
+ * `interativo` é o pedido de uma ação do usuário: com a sessão caída, ele abre a janela de
+ * login e espera o usuário entrar. Sem ele (tarefa em segundo plano), nada abre: com o
+ * login pedindo o usuário, a chamada falha na hora.
  */
 export interface ConsultorDeAgenda {
-  buscar(de: string, ate: string): Promise<ResultadoFetch>;
-  buscarNegociacoes(codParceiro: string): Promise<ResultadoFetch>;
+  buscar(de: string, ate: string, interativo: boolean): Promise<ResultadoFetch>;
+  buscarNegociacoes(codParceiro: string, interativo: boolean): Promise<ResultadoFetch>;
   chamarNoMge(
     serviceName: string,
     requestBody: unknown,
     consulta?: Record<string, string>,
+    interativo?: boolean,
   ): Promise<ResultadoFetch>;
-  baixarNoMge(caminho: string): Promise<ArquivoDoMge>;
+  baixarNoMge(caminho: string, interativo: boolean): Promise<ArquivoDoMge>;
 }
+
+/** Abre a janela de login do SankhyaOm e espera o usuário entrar nela. */
+export type EntrarComOUsuario = () => Promise<ResultadoCaptura>;
+
+/** Falha com motivo, no formato das duas respostas da janela (`ResultadoFetch` e `ArquivoDoMge`). */
+function falhar<T extends ResultadoFetch | ArquivoDoMge>(erro: string): T {
+  const falha: { ok: false; erro: string } = { ok: false, erro };
+  return falha as T;
+}
+
+const MENSAGEM_DO_USUARIO_ENTRANDO = 'o SankhyaOm está esperando o seu login na janela aberta';
+const MENSAGEM_DO_LOGIN_NAO_TERMINADO =
+  'o login do SankhyaOm não terminou — clique em Entrar no aviso do HUB SNK e tente de novo';
+
+/** Pronta, ou a falha; `pedeOUsuario` quando só o usuário destrava o login. */
+type Prontidao = ResultadoFetch & { pedeOUsuario?: boolean };
 
 const MENSAGEM_DE_HTML_NO_ARQUIVO = 'o Sankhya respondeu HTML em vez do arquivo — a sessão caiu';
 
@@ -200,8 +225,15 @@ export class JanelaAgendaOculta implements ConsultorDeAgenda {
   #janela: BrowserWindow | null = null;
   /** Serializa tudo: uma requisição por vez, e nenhum setup concorrente. */
   #fila: Promise<unknown> = Promise.resolve();
+  readonly #entrarComOUsuario: EntrarComOUsuario;
+  /** Quando a janela de login aberta por uma ação terminou sem o usuário entrar. */
+  #loginNaoTerminouEm = 0;
 
-  buscar(de: string, ate: string): Promise<ResultadoFetch> {
+  constructor(entrarComOUsuario: EntrarComOUsuario) {
+    this.#entrarComOUsuario = entrarComOUsuario;
+  }
+
+  buscar(de: string, ate: string, interativo: boolean): Promise<ResultadoFetch> {
     const requestBody = {
       params: {
         filter: {},
@@ -214,15 +246,19 @@ export class JanelaAgendaOculta implements ConsultorDeAgenda {
       },
       ...CLIENT_EVENT,
     };
-    return this.#enfileirar(() =>
-      this.#comRelogin(() => this.#chamar('mgeos@AgendaRecursosSP.carregarAgendas', requestBody)),
+    return this.#naFila(interativo, () =>
+      this.#comRelogin(interativo, () =>
+        this.#chamar('mgeos@AgendaRecursosSP.carregarAgendas', requestBody),
+      ),
     );
   }
 
-  buscarNegociacoes(codParceiro: string): Promise<ResultadoFetch> {
+  buscarNegociacoes(codParceiro: string, interativo: boolean): Promise<ResultadoFetch> {
     const requestBody = { params: { codParceiro: { $: codParceiro } }, ...CLIENT_EVENT };
-    return this.#enfileirar(() =>
-      this.#comRelogin(() => this.#chamar('mgeos@AgendaRecursosSP.getNegociacoes', requestBody)),
+    return this.#naFila(interativo, () =>
+      this.#comRelogin(interativo, () =>
+        this.#chamar('mgeos@AgendaRecursosSP.getNegociacoes', requestBody),
+      ),
     );
   }
 
@@ -234,9 +270,10 @@ export class JanelaAgendaOculta implements ConsultorDeAgenda {
     serviceName: string,
     requestBody: unknown,
     consulta: Record<string, string> = {},
+    interativo = false,
   ): Promise<ResultadoFetch> {
-    return this.#enfileirar(() =>
-      this.#comRelogin(() => this.#fetchNoMge(serviceName, requestBody, consulta)),
+    return this.#naFila(interativo, () =>
+      this.#comRelogin(interativo, () => this.#fetchNoMge(serviceName, requestBody, consulta)),
     );
   }
 
@@ -245,9 +282,9 @@ export class JanelaAgendaOculta implements ConsultorDeAgenda {
    * tenta de novo: relogar por qualquer falha escondia o motivo real (o arquivo grande
    * demais virava "a sessão caiu", porque a chave do anexo morre com a sessão antiga).
    */
-  baixarNoMge(caminho: string): Promise<ArquivoDoMge> {
-    return this.#enfileirar(async () => {
-      const prontidao = await this.#garantirPronta();
+  baixarNoMge(caminho: string, interativo: boolean): Promise<ArquivoDoMge> {
+    return this.#naFila(interativo, async () => {
+      const prontidao = await this.#garantirPronta(interativo);
       if (!prontidao.ok) return { ok: false, erro: prontidao.erro ?? 'a janela da Agenda falhou' };
 
       const primeira = await baixarPelaSessao(caminho);
@@ -255,7 +292,7 @@ export class JanelaAgendaOculta implements ConsultorDeAgenda {
 
       logEvento('agenda-oculta-relogin', { motivo: primeira.erro });
       this.destruir();
-      const novaProntidao = await this.#garantirPronta();
+      const novaProntidao = await this.#garantirPronta(interativo);
       if (!novaProntidao.ok) {
         return { ok: false, erro: novaProntidao.erro ?? 'a janela da Agenda falhou' };
       }
@@ -269,18 +306,45 @@ export class JanelaAgendaOculta implements ConsultorDeAgenda {
     this.#janela = null;
   }
 
-  #enfileirar<T>(tarefa: () => Promise<T>): Promise<T> {
-    const execucao = this.#fila.then(tarefa);
+  /**
+   * Põe na fila, menos a tarefa em segundo plano com o login pedindo o usuário: ela falha
+   * na hora, em vez de esperar na fila o login de outra chamada (até 5 minutos, com a
+   * janela do usuário aberta) para dar no mesmo pedido. Com o pedido em aberto a janela não
+   * está pronta: ela só volta a ficar depois de alguém entrar, o que encerra o pedido.
+   */
+  async #naFila<T extends ResultadoFetch | ArquivoDoMge>(
+    interativo: boolean,
+    tarefa: () => Promise<T>,
+  ): Promise<T> {
+    const recusa = interativo ? '' : await this.#recusaDoSegundoPlano();
+    if (recusa) return falhar<T>(recusa);
+    const pedidaEm = Date.now();
+    // Ações que entraram na fila antes de o usuário desistir da janela não a reabrem uma a
+    // uma: ele acabou de dizer que não vai entrar agora.
+    const execucao = this.#fila.then(() =>
+      this.#loginNaoTerminouEm > pedidaEm ? falhar<T>(MENSAGEM_DO_LOGIN_NAO_TERMINADO) : tarefa(),
+    );
     this.#fila = execucao.catch(() => undefined);
     return execucao;
+  }
+
+  /** O motivo de a tarefa em segundo plano não entrar na fila; vazio quando ela pode. */
+  async #recusaDoSegundoPlano(): Promise<string> {
+    if (estadoDoLogin.usuarioEntrando('sankhya-erp')) return MENSAGEM_DO_USUARIO_ENTRANDO;
+    if (!estadoDoLogin.pedido('sankhya-erp')) return '';
+    const pedido = await pedidoDoSankhyaOm();
+    return pedido ? MENSAGEM_DO_SANKHYA_PASS[pedido.motivo] : '';
   }
 
   /**
    * Chama o serviço; se a resposta indicar sessão caída (HTML, "Não autorizado" ou
    * "Acesso negado"), reloga do zero e tenta uma única vez mais.
    */
-  async #comRelogin(chamar: () => Promise<ResultadoFetch>): Promise<ResultadoFetch> {
-    const prontidao = await this.#garantirPronta();
+  async #comRelogin(
+    interativo: boolean,
+    chamar: () => Promise<ResultadoFetch>,
+  ): Promise<ResultadoFetch> {
+    const prontidao = await this.#garantirPronta(interativo);
     if (!prontidao.ok) return prontidao;
 
     const primeira = await chamar();
@@ -288,7 +352,7 @@ export class JanelaAgendaOculta implements ConsultorDeAgenda {
 
     logEvento('agenda-oculta-relogin', { motivo: primeira.erro ?? 'sessao-caiu' });
     this.destruir();
-    const novaProntidao = await this.#garantirPronta();
+    const novaProntidao = await this.#garantirPronta(interativo);
     if (!novaProntidao.ok) return novaProntidao;
     return chamar();
   }
@@ -331,7 +395,7 @@ export class JanelaAgendaOculta implements ConsultorDeAgenda {
    * Garante janela criada, logada e com a tela da Agenda montada. Idempotente: se já está
    * pronta, sai na hora.
    */
-  async #garantirPronta(): Promise<ResultadoFetch> {
+  async #garantirPronta(interativo: boolean): Promise<ResultadoFetch> {
     if (this.#janela && !this.#janela.isDestroyed()) {
       const wc = this.#janela.webContents;
       const pronto = (await wc
@@ -348,6 +412,31 @@ export class JanelaAgendaOculta implements ConsultorDeAgenda {
       };
     }
 
+    const primeira = await this.#logar(segredo.usuario, interativo);
+    if (!primeira.pedeOUsuario || !interativo) return primeira;
+
+    // Ação do usuário: a janela de login abre na hora, e a chamada segue quando ele entra.
+    logEvento('agenda-oculta-pede-o-usuario');
+    const login = await this.#entrarComOUsuario();
+    if (!login.ok) {
+      this.#loginNaoTerminouEm = Date.now();
+      return { ok: false, erro: login.erro ?? MENSAGEM_DO_LOGIN_NAO_TERMINADO };
+    }
+    return this.#logar(segredo.usuario, interativo);
+  }
+
+  /**
+   * Loga a janela pelo Sankhya Pass e abre a tela da Agenda. Em segundo plano, com o login
+   * pedindo o usuário (pedido em aberto ou sessão do Sankhya Pass vencida), nem abre a
+   * janela. Na ação do usuário, tenta sempre (o pedido pode ser velho) e, se parar no login,
+   * não avisa: a janela do usuário abre logo em seguida.
+   */
+  async #logar(email: string, interativo: boolean): Promise<Prontidao> {
+    const pedido = interativo ? undefined : await pedidoDoSankhyaOm();
+    if (pedido) {
+      return { ok: false, erro: MENSAGEM_DO_SANKHYA_PASS[pedido.motivo], pedeOUsuario: true };
+    }
+
     this.#criarJanela();
     await this.#copiarSessaoDoSankhyaPass();
     const wc = this.#janela!.webContents;
@@ -358,12 +447,15 @@ export class JanelaAgendaOculta implements ConsultorDeAgenda {
       return { ok: false, erro: `não consegui abrir o SankhyaOm: ${String(erro)}` };
     }
 
-    const entrada = await entrarPeloSankhyaPass(wc, segredo.usuario);
+    const entrada = await entrarPeloSankhyaPass(wc, email, false, !interativo);
     if (entrada !== 'workspace') {
       logEvento('agenda-oculta-sem-workspace', { entrada });
+      // Parada no Google ou no código, a janela só seguraria um login que ninguém termina.
+      if (pedeOUsuario(entrada)) this.destruir();
       return {
         ok: false,
         erro: `login automático da Agenda: ${MENSAGEM_DO_SANKHYA_PASS[entrada]}`,
+        pedeOUsuario: pedeOUsuario(entrada),
       };
     }
 

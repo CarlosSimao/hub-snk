@@ -48,12 +48,29 @@ export function avisarLoginAutomaticoSuspenso(desde: string): Promise<boolean> {
   });
 }
 
-/** `desde` identifica o pedido: o backend não repete a notificação do mesmo. */
-export function avisarSankhyaPedeGoogle(desde: string): Promise<boolean> {
-  return chamar('/api/sistema/sankhya-pede-google', {
+/** Login pedido sem o Sankhya ID salvo: o backend avisa uma vez por sistema. */
+export function avisarSankhyaIdAusente(sistema: string): Promise<boolean> {
+  return chamar('/api/sistema/sankhya-id-ausente', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ desde }),
+    body: JSON.stringify({ sistema }),
+  });
+}
+
+/**
+ * Entrar no sistema só anda com o usuário (código, Google, sessão vencida). `desde`
+ * identifica o pedido: o backend não repete a notificação do mesmo.
+ */
+export function avisarSankhyaPrecisaDoUsuario(pedido: {
+  sistema: string;
+  motivo: string;
+  desde: string;
+}): Promise<boolean> {
+  const { sistema, motivo, desde } = pedido;
+  return chamar('/api/sistema/sankhya-precisa-do-usuario', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ sistema, motivo, desde }),
   });
 }
 

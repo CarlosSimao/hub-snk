@@ -104,22 +104,12 @@ export async function capturar(
  * laço da sessão avisa o backend. A conta Google fica: é do usuário, não do HUB SNK.
  */
 export async function sairDoSankhya(tabs: TabManager | null): Promise<void> {
-  const doSankhya = (dominio: string) =>
-    [...DOMINIOS_ERP, HOST_SANKHYA_PASS].some(
-      (raiz) => dominio === raiz || dominio.endsWith(`.${raiz}`),
-    );
+  const raizes = [...DOMINIOS_ERP, HOST_SANKHYA_PASS];
   const origens = [new URL(ERP_URL).origin, new URL(EXPERIENCE_URL).origin];
   let apagados = 0;
   for (const particao of [PARTICAO, PARTICAO_AGENDA]) {
     const sessao = session.fromPartition(particao);
-    const cookies = (await sessao.cookies.get({})).filter((c) =>
-      doSankhya((c.domain ?? '').replace(/^\./, '')),
-    );
-    for (const cookie of cookies) {
-      const host = (cookie.domain ?? '').replace(/^\./, '');
-      await sessao.cookies.remove(`https://${host}${cookie.path ?? '/'}`, cookie.name);
-    }
-    apagados += cookies.length;
+    apagados += await apagarCookies(particao, raizes);
     for (const origin of origens) {
       await sessao.clearStorageData({ origin, storages: ['localstorage', 'indexdb'] });
     }
@@ -129,4 +119,39 @@ export async function sairDoSankhya(tabs: TabManager | null): Promise<void> {
     void view?.webContents.loadURL(urlDeLogin(sistema)).catch(() => undefined);
   }
   logEvento('sankhya-logoff', { apagados });
+}
+
+/** Apaga da partição os cookies dos domínios `raizes` e dos subdomínios deles; devolve quantos. */
+async function apagarCookies(particao: string, raizes: string[]): Promise<number> {
+  const cookies = session.fromPartition(particao).cookies;
+  const doDominio = (dominio: string) =>
+    raizes.some((raiz) => dominio === raiz || dominio.endsWith(`.${raiz}`));
+  const alvos = (await cookies.get({})).filter((c) =>
+    doDominio((c.domain ?? '').replace(/^\./, '')),
+  );
+  for (const cookie of alvos) {
+    const host = (cookie.domain ?? '').replace(/^\./, '');
+    await cookies.remove(`https://${host}${cookie.path ?? '/'}`, cookie.name);
+  }
+  return alvos.length;
+}
+
+/**
+ * Para o "Renovar" do SankhyaOm: sem a sessão do Sankhya Pass (nas guias e na Agenda) e sem
+ * a do SankhyaOm na partição das guias, o próximo login cria uma sessão nova no Keycloak,
+ * com prazo novo. A janela da Agenda segue com a dela até cair e então pega a nova.
+ */
+export async function descartarSessaoDoSankhyaOm(): Promise<void> {
+  const apagados =
+    (await apagarCookies(PARTICAO, [HOST_SANKHYA_PASS, new URL(ERP_URL).hostname])) +
+    (await apagarCookies(PARTICAO_AGENDA, [HOST_SANKHYA_PASS]));
+  logEvento('sankhya-om-sessao-descartada', { apagados });
+}
+
+/** Para o "Renovar" do Experience: sem o token no `localStorage`, o Experience pede o login. */
+export async function descartarTokenDoExperience(): Promise<void> {
+  await session
+    .fromPartition(PARTICAO)
+    .clearStorageData({ origin: new URL(EXPERIENCE_URL).origin, storages: ['localstorage'] });
+  logEvento('experience-token-descartado');
 }

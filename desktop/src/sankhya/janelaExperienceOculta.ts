@@ -5,7 +5,11 @@
  * Por que existe: a aba OS chama a API do Experience (AWS) com `Authorization: Bearer
  * <JWT>`. Antes esse JWT era lido da aba Experience VISÍVEL e empurrado ao backend; se o
  * usuário não estivesse logado nela (sessão expirada, logout, primeiro boot), a aba OS
- * quebrava. Aqui a janela oculta cuida do login e da renovação sem depender da aba visível.
+ * quebrava. Aqui a janela oculta cuida do login sem depender da aba visível.
+ *
+ * Todo login novo no Sankhya ID pede o código enviado por e-mail, que só o usuário digita.
+ * Por isso a janela usa o token até ele vencer e não o renova sozinha: vencido, ou parado
+ * na tela do código, o login pede o usuário (`estadoDoLogin`) e a janela para de tentar.
  *
  * A janela não chama a API: só produz o token. O backend (`src/sankhya/experience.ts`)
  * continua fazendo as chamadas server-side, com paginação e limite de concorrência.
@@ -14,8 +18,10 @@ import { type BrowserWindow, type WebContents } from 'electron';
 import * as cofre from './cofreCredenciais';
 import { EXPERIENCE_URL, PARTICAO } from '../config';
 import { logEvento } from '../log';
-import { criarJanelaOculta, preencherESubmeterLogin } from './loginOcultoSankhya';
+import { criarJanelaOculta, estadoDoLogin, preencherESubmeterLogin } from './loginOcultoSankhya';
 import { capturarTokenDeWebContents, type SessaoExperience } from './sessions';
+import { sessaoVencida } from './estadoDoLogin';
+import { scriptEhTelaDeCodigo } from './telaDeCodigo';
 
 /**
  * A mesma partição da guia Experience, e não uma própria como a da Agenda: o Experience
@@ -25,26 +31,71 @@ import { capturarTokenDeWebContents, type SessaoExperience } from './sessions';
 const PARTICAO_EXPERIENCE = PARTICAO;
 const INTERVALO_MS = 1_000;
 /** Tempo para o login web assentar e o token aparecer no `localStorage`. */
-const LOGIN_TIMEOUT_MS = 120_000;
-/** Renova o token com folga antes de expirar, para uma consulta nunca pegar token vencido. */
-const MARGEM_RENOVACAO_MS = 10 * 60_000;
+export const ESPERA_DO_TOKEN_MS = 120_000;
 
-const SEM_SESSAO: SessaoExperience = { presente: false, usuario: '', token: '', expIso: '' };
+export const SEM_SESSAO: SessaoExperience = {
+  presente: false,
+  usuario: '',
+  token: '',
+  expIso: '',
+};
 
 function pausa(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function tokenValido(sessao: SessaoExperience): boolean {
-  if (!sessao.presente || !sessao.token) return false;
-  if (!sessao.expIso) return true;
-  return Date.parse(sessao.expIso) - Date.now() > MARGEM_RENOVACAO_MS;
+/** Token que ainda serve: presente e longe do vencimento. */
+export function sessaoUtil(sessao: SessaoExperience): boolean {
+  return sessao.presente && Boolean(sessao.token) && !sessaoVencida(sessao.expIso, new Date());
+}
+
+/** Como terminou a espera depois do login: o token, ou nada; `viuCodigo` se a tela do código apareceu. */
+export interface FimDoLoginDoExperience {
+  sessao: SessaoExperience | null;
+  viuCodigo: boolean;
+}
+
+/**
+ * Espera o token aparecer no `localStorage` depois do login. Na janela oculta, a tela do
+ * código encerra a espera (`pararNoCodigo`); na janela do usuário, é ele quem digita. Com
+ * `venceDepoisDe` (o "Renovar"), só vale um token que vença depois do antigo: a guia aberta
+ * pode regravar o antigo, que ainda tem na memória.
+ */
+export async function esperarSessaoDoExperience(
+  wc: WebContents,
+  prazoMs: number,
+  pararNoCodigo: boolean,
+  venceDepoisDe = '',
+): Promise<FimDoLoginDoExperience> {
+  const inicio = Date.now();
+  let viuCodigo = false;
+  const novo = (sessao: SessaoExperience) =>
+    !venceDepoisDe || Date.parse(sessao.expIso) > Date.parse(venceDepoisDe);
+  while (!wc.isDestroyed() && Date.now() - inicio < prazoMs) {
+    const sessao = await capturarTokenDeWebContents(wc).catch(() => SEM_SESSAO);
+    if (sessaoUtil(sessao) && novo(sessao)) return { sessao, viuCodigo };
+    if (!viuCodigo) {
+      viuCodigo = (await wc
+        .executeJavaScript(scriptEhTelaDeCodigo(), true)
+        .catch(() => false)) as boolean;
+      if (viuCodigo) logEvento('experience-tela-de-codigo', { pararNoCodigo });
+      if (viuCodigo && pararNoCodigo) return { sessao: null, viuCodigo };
+    }
+    await pausa(INTERVALO_MS);
+  }
+  return { sessao: null, viuCodigo };
 }
 
 export class JanelaExperienceOculta {
   #janela: BrowserWindow | null = null;
   /** Serializa: um login por vez, nunca dois setups concorrentes. */
   #fila: Promise<unknown> = Promise.resolve();
+  /** A sessão da guia Experience: quem entra por ela encerra o pedido sem passar por aqui. */
+  readonly #sessaoDaGuia: () => Promise<SessaoExperience>;
+
+  constructor(sessaoDaGuia: () => Promise<SessaoExperience>) {
+    this.#sessaoDaGuia = sessaoDaGuia;
+  }
 
   /** Garante login e devolve a sessão (token/usuário/expiração). `presente:false` se falhar. */
   obterSessao(): Promise<SessaoExperience> {
@@ -59,17 +110,29 @@ export class JanelaExperienceOculta {
   }
 
   async #garantirLogado(): Promise<SessaoExperience> {
-    if (this.#janela && !this.#janela.isDestroyed()) {
-      const atual = await capturarTokenDeWebContents(this.#janela.webContents).catch(
-        () => SEM_SESSAO,
-      );
-      if (tokenValido(atual)) return atual;
+    const local = await this.#sessaoLocal();
+    if (sessaoUtil(local)) {
+      estadoDoLogin.concluirLogin('sankhya-experience');
+      return local;
     }
+    // A guia ou o usuário já está entrando, na mesma partição: outro login mandaria outro
+    // código por e-mail, e o novo invalidaria o que o usuário vai digitar.
+    if (estadoDoLogin.loginEmCurso('sankhya-experience')) return SEM_SESSAO;
+    // Com o login pedindo o usuário, o laço só lê o que já está na partição.
+    if (this.#naoTentar(local)) return SEM_SESSAO;
 
     const segredo = cofre.revelar('sankhya-experience');
     if (!segredo.usuario || !segredo.senha) return SEM_SESSAO;
     if (cofre.loginAutomaticoSuspenso()) return SEM_SESSAO;
 
+    const sessao = await estadoDoLogin.tentarSozinho('sankhya-experience', () =>
+      this.#logar(segredo.usuario, segredo.senha),
+    );
+    return sessao ?? SEM_SESSAO;
+  }
+
+  /** Loga a janela com e-mail e senha; para na tela do código, que é do usuário. */
+  async #logar(usuario: string, senha: string): Promise<SessaoExperience> {
     this.#criarJanela();
     const wc = this.#janela!.webContents;
     try {
@@ -84,18 +147,69 @@ export class JanelaExperienceOculta {
       }
     }
 
-    const submeteu = await preencherESubmeterLogin(wc, segredo.usuario, segredo.senha);
-    if (!submeteu) {
-      // A partição é persistente: com a sessão ainda viva, o Experience abre logado e não
-      // há tela de login — o token já está lá.
-      const jaLogado = await capturarTokenDeWebContents(wc).catch(() => SEM_SESSAO);
-      if (jaLogado.presente) return jaLogado;
+    // A partição é persistente: com a sessão viva, o Experience abre logado. Com um token
+    // vencido nela, o vencimento já diz que o login vai pedir o código.
+    const aoAbrir = await capturarTokenDeWebContents(wc).catch(() => SEM_SESSAO);
+    if (sessaoUtil(aoAbrir)) return this.#concluir(aoAbrir);
+    if (this.#naoTentar(aoAbrir)) {
+      this.destruir();
+      return SEM_SESSAO;
+    }
+
+    const envio = await preencherESubmeterLogin(wc, usuario, senha);
+    if (envio === 'falhou') {
       logEvento('experience-oculta-sem-tela-de-login');
       return SEM_SESSAO;
     }
-    const sessao = await this.#esperarToken(wc);
-    // Token vencido que ficou no `localStorage` não prova o login que acabou de ser tentado.
-    cofre.registrarLoginAutomatico('sankhya-experience', tokenValido(sessao));
+    const fim =
+      envio === 'codigo'
+        ? { sessao: null, viuCodigo: true }
+        : await esperarSessaoDoExperience(wc, ESPERA_DO_TOKEN_MS, true);
+    if (fim.viuCodigo) return this.#pararNoCodigo(aoAbrir.expIso);
+    if (!fim.sessao) {
+      logEvento('experience-oculta-token-timeout');
+      cofre.registrarLoginAutomatico('sankhya-experience', false);
+      return SEM_SESSAO;
+    }
+    cofre.registrarLoginAutomatico('sankhya-experience', true);
+    return this.#concluir(fim.sessao);
+  }
+
+  /** A da janela, se ela estiver no Experience; senão, a da guia. */
+  async #sessaoLocal(): Promise<SessaoExperience> {
+    const janela =
+      this.#janela && !this.#janela.isDestroyed()
+        ? await capturarTokenDeWebContents(this.#janela.webContents).catch(() => SEM_SESSAO)
+        : SEM_SESSAO;
+    if (sessaoUtil(janela)) return janela;
+    const guia = await this.#sessaoDaGuia().catch(() => SEM_SESSAO);
+    return sessaoUtil(guia) || !janela.presente ? guia : janela;
+  }
+
+  /**
+   * Não tenta com o pedido em aberto (ou o token já vencido, que vira pedido) nem com o
+   * token a menos da folga do fim: ele ainda vale, e logar agora só pediria o código antes
+   * da hora. Vencido de fato, vira pedido na volta seguinte.
+   */
+  #naoTentar(sessao: SessaoExperience): boolean {
+    if (estadoDoLogin.pedidoAntesDeTentar('sankhya-experience', sessao.expIso)) return true;
+    return sessao.presente && !sessaoVencida(sessao.expIso, new Date(), 0);
+  }
+
+  /**
+   * A tela do código só aparece depois de a senha ser aceita: o login automático não conta
+   * a tentativa, e o pedido fica até o usuário entrar.
+   */
+  #pararNoCodigo(venceEm: string): SessaoExperience {
+    cofre.registrarLoginAutomatico('sankhya-experience', true);
+    estadoDoLogin.pedirAoUsuario('sankhya-experience', 'codigo', venceEm);
+    this.destruir();
+    return SEM_SESSAO;
+  }
+
+  #concluir(sessao: SessaoExperience): SessaoExperience {
+    logEvento('experience-oculta-token-pronto', { expIso: sessao.expIso });
+    estadoDoLogin.concluirLogin('sankhya-experience');
     return sessao;
   }
 
@@ -103,21 +217,5 @@ export class JanelaExperienceOculta {
     this.destruir();
     this.#janela = criarJanelaOculta(PARTICAO_EXPERIENCE);
     logEvento('experience-oculta-janela-criada');
-  }
-
-  /** Espera o token aparecer no `localStorage` depois do login. */
-  async #esperarToken(wc: WebContents): Promise<SessaoExperience> {
-    const inicio = Date.now();
-    while (Date.now() - inicio < LOGIN_TIMEOUT_MS) {
-      if (wc.isDestroyed()) return SEM_SESSAO;
-      const sessao = await capturarTokenDeWebContents(wc).catch(() => SEM_SESSAO);
-      if (sessao.presente) {
-        logEvento('experience-oculta-token-pronto', { expIso: sessao.expIso });
-        return sessao;
-      }
-      await pausa(INTERVALO_MS);
-    }
-    logEvento('experience-oculta-token-timeout');
-    return SEM_SESSAO;
   }
 }

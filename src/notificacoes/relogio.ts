@@ -67,6 +67,13 @@ export function ehHorarioComercial(momento: Date): boolean {
   );
 }
 
+/** Quando acaba o horário comercial do dia de `momento`: 18:00 local. */
+export function fimDoHorarioComercial(momento: Date): Date {
+  const fim = new Date(momento);
+  fim.setHours(HORA_QUE_TERMINA_A_COBRANCA, 0, 0, 0);
+  return fim;
+}
+
 /**
  * Feriados nacionais de data fixa (Leis 662/1949, 6.802/1980 e 14.759/2023), em `MM-DD`.
  * Carnaval e Corpus Christi não entram: são ponto facultativo.

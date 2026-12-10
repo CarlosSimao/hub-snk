@@ -471,7 +471,15 @@ export interface StatusCredencial {
   /** ISO-8601 do `exp` do JWT capturado, quando há um. Vazio sem sessão. */
   sessaoExpiraEm: string;
   sessaoCapturada: boolean;
+  /** O estado real, o mesmo do sino: ver `src/sankhya/estadoDaConexao.ts`. */
+  estado: EstadoDaConexao;
+  /** Até quando vale a sessão atual (ISO-8601); vazio sem sessão conhecida. */
+  venceEm: string;
+  /** Vence ainda no expediente de hoje: o selo oferece Renovar. */
+  renovarHoje: boolean;
 }
+
+export type EstadoDaConexao = 'conectado' | 'pede-codigo' | 'vencida' | 'desconectado';
 
 /* ------------------- Agenda de Recursos (Sankhya ERP) -------------------- */
 
