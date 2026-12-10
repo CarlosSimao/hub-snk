@@ -75,6 +75,9 @@ jobs:
       - name: Compilar o shell
         run: npm --prefix desktop run build
 
+      - name: Testar o shell
+        run: node --test "desktop/dist/**/*.teste.js"
+
       - name: Montar o backend do pacote
         run: node desktop/scripts/preparar-hub.mjs
 

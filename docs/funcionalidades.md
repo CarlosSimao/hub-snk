@@ -405,7 +405,7 @@ direito ao aplicativo. **Iniciar HUB SNK automaticamente** grava o arquivo
 login; apagar o arquivo desliga.
 
 **Iniciar HUB SNK automaticamente** abre o HUB SNK junto com o Windows, a cada
-login, já escondido na bandeja: o backend, o login automático no Sankhya e o
+login, já escondido na bandeja: o backend, as sessões do Sankhya e o
 atalho global ficam prontos sem janela na frente. Vem desligado. A escolha é
 gravada no próprio Windows, na lista de programas que iniciam com ele — sem pedir
 administrador —, e por isso também aparece em _Gerenciador de Tarefas_ ›
@@ -456,6 +456,60 @@ soma das **Horas** de cada uma, no formato `HHH:MM` (`20 OS neste mês · 134:00
 horas lançadas.`). OS sem horas, ou com um valor fora do formato `HH:MM`, fica
 fora da soma. As quantidades dos agrupadores contam sempre o mês inteiro.
 
+## Login no SankhyaOm e no Experience
+
+O SankhyaOm pede o código do app autenticador (Keycloak do Sankhya Pass, depois do Google), e o
+Experience pede o código enviado por e-mail (Sankhya ID: e-mail, senha e "Confirme sua
+identidade"). Todo login novo pede o código, e o HUB SNK nunca faz o segundo fator: preenche
+o e-mail e a senha e deixa o código com você.
+
+- **Sessões reaproveitadas.** A do SankhyaOm vale cerca de 24 horas depois do login no Sankhya
+  Pass (reabrir o HUB SNK não pede o código); o token do Experience vale 72 horas e não é
+  renovado sozinho.
+- **Segundo plano nunca abre janela.** O alerta da agenda do dia, o laço do Experience e o
+  login das guias ao abrir o aplicativo, quando o login precisa de você, guardam o pedido,
+  avisam **uma vez** no sino (com aviso do Windows) e param, sem nenhuma tentativa até
+  alguém entrar. Com a sessão já vencida, nem chamam o servidor de login. Os títulos:
+  _SankhyaOm pede o código do app autenticador_, _SankhyaOm pede o login do Google_, _A
+  sessão do SankhyaOm venceu_, _Experience pede o código enviado por e-mail_ e _A sessão do
+  Experience venceu_, todos com o botão **Entrar**.
+- **Ação sua abre a janela na hora.** Os cliques (abrir a aba Agenda, trocar o mês ou
+  Atualizar, lançar OS ou ocorrência, abrir uma DS ou o anexo dela, escolher o gestor na
+  cobrança) com a sessão caída abrem a janela de login; quando você termina, a ação continua
+  sozinha (espera até 5 minutos). O que o painel consulta sozinho (os selos de OS da agenda,
+  a agenda e as OS do cadastro do cliente, a aba OS e o Resumo) nunca abre janela: só mostra o
+  erro, e o aviso do sino leva ao login.
+- **Sem Sankhya ID salvo, nenhuma janela.** O pedido de login só gera, uma vez por sistema, o
+  aviso _Configure o Sankhya ID_ no sino.
+- **Selo da conexão.** Em Configurações › Sankhya, cada sistema mostra o estado real, o mesmo
+  do sino, por escrito e em cor: _Conectado até DD/MM HH:MM_ (verde; o vencimento é o do
+  token, no Experience, e o do Sankhya Pass, no SankhyaOm), _Pede código_ (amarelo, com o
+  pedido de código ou do Google em aberto), _Vencida_ (vermelho) e _Desconectado_ (sem Sankhya
+  ID ou sem sessão). Um cookie velho do SankhyaOm não conta mais como conectado. Ao lado, o
+  botão **Entrar** (pedido, vencida ou desconectado com Sankhya ID salvo) ou **Renovar**
+  (conectado e vencendo no expediente de hoje, a mesma regra do aviso do sino). O selo é
+  refeito depois do login e quando chega um aviso de login no sino.
+- **Janelas de login.** **Entrar — SankhyaOm** (a antiga "Entrar com Google"): o HUB SNK digita o
+  e-mail no Sankhya Pass e escolhe a conta do Google; você faz o que o Google pedir e digita o
+  código; ela fecha sozinha ao abrir o SankhyaOm. **Entrar — Experience**: o HUB SNK preenche
+  e-mail e senha e para na tela do código; ela fecha sozinha quando o login conclui. Há uma
+  janela por sistema: clicar de novo traz a já aberta para a frente. O botão **Conectar** do
+  Experience (Configurações › Sankhya) salva o Sankhya ID e abre essa janela (o rótulo vira
+  "Aguardando o código…"); **Entrar com Google** abre a do SankhyaOm.
+- **Aviso antes de vencer.** No expediente (dia útil, 08:00 às 17:59, fora dos feriados
+  nacionais), uma vez por dia por sistema, se a sessão vence antes das 18:00, o sino avisa
+  _SankhyaOm vence às HH:MM — renovar agora?_ ou _Experience vence às HH:MM — renovar
+  agora?_, com o botão **Renovar**, que abre a mesma janela. Para a sessão nova vir com prazo novo, o
+  Renovar descarta antes a atual (os cookies do Sankhya Pass, no SankhyaOm; o token, no
+  Experience): as guias caem no login até você terminar, e o aviso só sai do sino quando o
+  vencimento novo é posterior ao antigo. Não vale para o **Terceiro**.
+- **Proteção contra bloqueio.** A tela do código não conta como senha recusada: ela só
+  aparece com a senha aceita. Duas tentativas seguidas com a senha recusada de verdade ainda
+  suspendem o login automático do Experience (aviso _Login automático do Sankhya suspenso_ no
+  sino); com a suspensão, a janela **Entrar — Experience** abre sem preencher a senha, e você
+  a digita. A suspensão e o contador gravados por versões anteriores são limpos uma vez, na
+  atualização.
+
 ## Notificações
 
 O sino no topo do painel abre o **painel de notificações**, à direita, com a
@@ -479,7 +533,7 @@ faz o sino voltar a piscar.
 ### Aviso do Windows
 
 No aplicativo desktop, toda notificação nova — lembrete, agenda sem tarefa no
-Experience e falha ao conferir a agenda — aparece como aviso do Windows, no canto
+Experience, falha ao conferir a agenda e pedidos de login do Sankhya — aparece como aviso do Windows, no canto
 inferior direito da tela, como as mensagens do WhatsApp, em qualquer guia e com a
 janela em foco ou não. Com a janela minimizada, atrás de outra ou sem foco, o ícone
 do HUB SNK também pisca na barra de tarefas até a janela ganhar foco. O aviso é
@@ -556,9 +610,10 @@ dos dias úteis anteriores, qualquer que seja a decisão, e a cobrança manual p
 **Cobrar por e-mail** não é afetada.
 
 Precisa do código de usuário do SankhyaOm (em **Configurações › Sankhya**) e das sessões do Sankhya
-Om e do Experience ativas no aplicativo. Sessão caída vira uma notificação do
-próprio HUB SNK, uma vez por dia; com o backend rodando sem o aplicativo
-(`npm run dev`), a verificação só registra no log.
+Om e do Experience ativas no aplicativo. O alerta roda em segundo plano e nunca abre janela de login: com a sessão caída, ele
+para e o sino mostra o aviso de login, uma vez só
+(veja [Login no SankhyaOm e no Experience](#login-no-sankhyaom-e-no-experience)); com o
+backend rodando sem o aplicativo (`npm run dev`), a verificação só registra no log.
 
 ### Branch principal fora de sincronia
 

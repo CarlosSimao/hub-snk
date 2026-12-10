@@ -20,6 +20,7 @@ import { HUB_URL } from '../config';
 import { logEvento } from '../log';
 import type { InfoBaseCliente } from '../interface/tabs';
 import { garantirToken } from '../backend/tokenStore';
+import { trechoEhTelaDeCodigo } from './telaDeCodigo';
 
 /**
  * A senha vem de uma rota própria, protegida pelo token do shell, e só na hora de
@@ -115,11 +116,6 @@ export function scriptAutofillTick(
         return { ok: true, etapa: 'senha' };
       }
 
-      // Etapa 1 (só usuário) só é tentada UMA vez por aba: depois de preenchida, a
-      // mesma checagem numa tela qualquer do sistema já autenticado (um campo de busca
-      // sozinho, por exemplo) não deve ser confundida com um novo formulário de login.
-      if (${jaPreencheuUsuario ? 'true' : 'false'}) return { ok: false, motivo: 'usuario-ja-tentado' };
-
       // Guarda extra: uma tela de login de verdade tem poucos campos de texto. Uma
       // tela do sistema já logado (grid, toolbar, filtros) tem muitos — mesmo que só um
       // esteja vazio no momento, o total alto descarta a hipótese de ser login. Conta só
@@ -127,6 +123,18 @@ export function scriptAutofillTick(
       // anti-bot etc. são normais até numa tela de login real e não devem contar).
       const camposDeTexto = textos();
       if (camposDeTexto.length > 3) return { ok: false, motivo: 'muitos-campos-de-texto-nao-e-login' };
+
+      // A tela do código tem um campo de texto vazio, como a etapa do usuário: sem esta
+      // guarda, o e-mail iria parar no campo do código e seria enviado. Vem depois dos
+      // testes baratos: ler o texto da página inteira a cada segundo pesaria numa base
+      // aberta e já logada.
+      ${trechoEhTelaDeCodigo()}
+      if (ehTelaDeCodigo()) return { ok: false, motivo: 'tela-de-codigo' };
+
+      // Etapa 1 (só usuário) só é tentada UMA vez por aba: depois de preenchida, a
+      // mesma checagem numa tela qualquer do sistema já autenticado (um campo de busca
+      // sozinho, por exemplo) não deve ser confundida com um novo formulário de login.
+      if (${jaPreencheuUsuario ? 'true' : 'false'}) return { ok: false, motivo: 'usuario-ja-tentado' };
 
       const vazios = camposDeTexto.filter((el) => !el.value);
       if (vazios.length === 1) {

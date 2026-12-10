@@ -425,7 +425,8 @@ importadoEm, mudancasImportadas, gitignore, erro }`.
 
 Estas rotas dependem do shell desktop (Electron): quem tem a sessão do Sankhya e o
 cofre das credenciais é ele, e o backend fala com ele pela ponte local
-`127.0.0.1:4103` (`src/sankhya/ponteDoDesktop.ts`). Com o backend rodando sozinho
+`127.0.0.1:4103` (`src/sankhya/ponteDoDesktop.ts`; o login passa por `POST /browser/entrar/<sistema>`, e o vencimento
+da sessão do SankhyaOm por `GET /browser/vencimento/sankhya-erp`, que responde `{ venceEm }`). Com o backend rodando sozinho
 (`npm run dev`, sem o aplicativo aberto), elas respondem
 `503 { "mensagem": "...", "shellIndisponivel": true }`. Com o aplicativo aberto mas sem
 resposta dentro do prazo da rota, a resposta é `504 { "mensagem": "..." }`, sem
@@ -438,8 +439,7 @@ resposta dentro do prazo da rota, a resposta é `504 { "mensagem": "..." }`, sem
 | `GET`    | `/api/sankhya/id/senha`                     | `200` — `{ senha }` do Experience em claro, para a aba Sankhya mostrar                                                                                                                                             |
 | `POST`   | `/api/sankhya/id`                           | `200` — Sankhya ID gravado no cofre do aplicativo (`{ usuario, senha }`; só o e-mail é obrigatório)                                                                                                                |
 | `DELETE` | `/api/sankhya/id`                           | `200` — Sankhya ID e sessões removidos, depois do logoff do SankhyaOm e do Experience                                                                                                                              |
-| `POST`   | `/api/sankhya/navegador/google/sankhya-erp` | `200` — abre a janela "Entrar com Google" e espera o login do SankhyaOm terminar; `409` quando não termina                                                                                                         |
-| `POST`   | `/api/sankhya/navegador/autologin/:sistema` | `200` — loga na guia com a credencial do cofre e captura a sessão; `409` quando não consegue                                                                                                                       |
+| `POST`   | `/api/sankhya/navegador/entrar/:sistema`    | `200` — abre a janela "Entrar — SankhyaOm" ou "Entrar — Experience" e espera o usuário terminar o login (código do app autenticador ou código por e-mail, até 5 minutos); `409` quando não termina                 |
 | `POST`   | `/api/vault/pastas`                         | `200` — `{ pastas, sugerida }`, as pastas de cliente do Vault (`{ mount, pasta }`) e a mais parecida com `{ cliente }`; sem sessão do Vault, abre o login no aplicativo e espera; `409` quando o login não termina |
 | `POST`   | `/api/vault/banco`                          | `200` — o banco lido do Vault (`{ mount, pasta, ambiente: prd \| tst }`), sem gravar; `404` segredo inexistente; `409` sessão do Vault expirada; `422` segredo sem algum campo                                     |
 | `GET`    | `/api/agenda/estado`                        | `200` — quantos recursos e eventos há no snapshot e quando foi importado                                                                                                                                           |
@@ -454,6 +454,12 @@ resposta dentro do prazo da rota, a resposta é `504 { "mensagem": "..." }`, sem
 | `POST`   | `/api/clientes/:id/os-consultar`            | `200` — as mesmas OS, só as das empresas do cliente                                                                                                                                                                |
 
 `:sistema` é `sankhya-erp` ou `sankhya-experience`; outro valor responde `404`.
+A janela de `navegador/entrar` abre sozinha só quando uma ação do usuário esbarra na sessão
+caída. Ação do usuário é a requisição que o painel marca com o cabeçalho
+`x-hub-acao-do-usuario: 1` (ou `?acaoDoUsuario=1`, no anexo da DS); sem a marca, o backend
+trata a chamada como segundo plano, avisa o shell com `x-hub-segundo-plano: 1`, e nenhuma
+janela abre. Sem o Sankhya ID salvo, o shell não abre janela e pede, uma vez, que ele seja
+configurado (`POST /api/sistema/sankhya-id-ausente`, só o shell, `{ sistema }`, 204).
 Datas vão sempre no formato `YYYY-MM-DD`, e fora dele a resposta é `400`.
 
 As rotas de eventos leem só o snapshot gravado pelo `consultar` e respondem mesmo
@@ -476,13 +482,14 @@ Estas exigem o token no cabeçalho `x-hub-token` — o cookie do painel não bas
 A tela não tem acesso ao valor, então nem o próprio painel consegue chamá-las.
 Sem o arquivo, a resposta é `503`; com o token errado, `401`.
 
-| Método   | Rota                                             | Resposta                                                                           |
-| -------- | ------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| `GET`    | `/api/healthz`                                   | `200` — `{ "ok": true }`. Não exige token: é a sonda de vida do shell              |
-| `POST`   | `/api/sistema/encerrar`                          | `202` — fecha as conexões e o SQLite e encerra o processo                          |
-| `POST`   | `/api/sankhya/desktop/sessao/sankhya-experience` | `200` — guarda em memória o JWT da guia Experience (`{ usuario, token, expira? }`) |
-| `DELETE` | `/api/sankhya/desktop/sessao/sankhya-experience` | `200` — esquece a sessão (logout na guia)                                          |
-| `POST`   | `/api/clientes/:id/bases/:idBase/senha`          | `200` — `{ "senha": "..." }`, para o login automático da guia daquela base         |
+| Método   | Rota                                             | Resposta                                                                                                                                                                               |
+| -------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/api/healthz`                                   | `200` — `{ "ok": true }`. Não exige token: é a sonda de vida do shell                                                                                                                  |
+| `POST`   | `/api/sistema/encerrar`                          | `202` — fecha as conexões e o SQLite e encerra o processo                                                                                                                              |
+| `POST`   | `/api/sankhya/desktop/sessao/sankhya-experience` | `200` — guarda em memória o JWT da guia Experience (`{ usuario, token, expira? }`)                                                                                                     |
+| `DELETE` | `/api/sankhya/desktop/sessao/sankhya-experience` | `200` — esquece a sessão (logout na guia)                                                                                                                                              |
+| `POST`   | `/api/sistema/sankhya-precisa-do-usuario`        | `204` — o login parou no usuário (`{ sistema, motivo: codigo \| google \| vencida, desde }`) e vira uma notificação com o botão Entrar, uma por sistema e pedido; `400` corpo inválido |
+| `POST`   | `/api/clientes/:id/bases/:idBase/senha`          | `200` — `{ "senha": "..." }`, para o login automático da guia daquela base                                                                                                             |
 
 ## Aviso de versão nova
 

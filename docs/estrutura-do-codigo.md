@@ -216,7 +216,9 @@ desktop/                                    shell Electron: o aplicativo que o u
 ```
 
 Os testes ficam ao lado do arquivo que testam (`x.ts` e `x.test.ts`), e o `npm test`
-acha todos pelo nome.
+acha todos pelo nome. Os do shell são `x.teste.ts`: o desktop é CommonJS e só roda
+compilado, então o `npm --prefix desktop test` compila e roda o `dist/`, e o nome
+diferente impede o `npm test` da raiz de pegá-los ainda em TypeScript.
 
 As rotas dependem só das interfaces de repositório — `RepositorioClientes`,
 `RepositorioConfiguracao`, `RepositorioLocal`, `RepositorioLembretes` e

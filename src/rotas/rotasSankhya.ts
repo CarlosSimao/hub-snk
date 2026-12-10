@@ -163,24 +163,14 @@ export function registrarRotasDeSankhya(
   });
 
   /*
-   * Abre a janela "Entrar com Google" no shell e espera a pessoa terminar o login nela.
-   * Só o SankhyaOm entra pelo Google.
+   * Abre no shell a janela de login do sistema e espera a pessoa terminar nela: todo login
+   * novo pede um código que só ela tem (o app autenticador no SankhyaOm, o e-mail no
+   * Experience). É o "Entrar" do sino, o "Renovar" do aviso de vencimento (`{ renovar:
+   * true }`: a sessão atual é descartada e só vale uma com prazo novo) e os botões da tela do
+   * Sankhya ID.
    */
-  servidor.post('/api/sankhya/navegador/google/sankhya-erp', async (_requisicao, resposta) => {
-    try {
-      const resultado = await credenciais.entrarComGoogle();
-      if (!resultado.ok) {
-        return resposta.status(409).send({ mensagem: resultado.erro ?? 'O login não terminou.' });
-      }
-      return resultado;
-    } catch (erro) {
-      return responderErroDoShell(resposta, erro);
-    }
-  });
-
-  /* Loga sozinho na guia do sistema com a credencial do cofre e captura a sessão em seguida. */
-  servidor.post<{ Params: { sistema: string } }>(
-    '/api/sankhya/navegador/autologin/:sistema',
+  servidor.post<{ Params: { sistema: string }; Body: { renovar?: unknown } | undefined }>(
+    '/api/sankhya/navegador/entrar/:sistema',
     async (requisicao, resposta) => {
       const { sistema } = requisicao.params;
       if (!ehSistemaValido(sistema)) {
@@ -188,7 +178,8 @@ export function registrarRotasDeSankhya(
       }
 
       try {
-        const resultado = await credenciais.autoLoginSankhya(sistema);
+        const renovar = requisicao.body?.renovar === true;
+        const resultado = await credenciais.entrarComOUsuario(sistema, renovar);
         if (!resultado.ok) {
           return resposta.status(409).send({ mensagem: resultado.erro ?? 'O login não terminou.' });
         }

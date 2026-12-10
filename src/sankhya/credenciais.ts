@@ -9,6 +9,8 @@
  * a janela de credenciais a mostra, decisão consciente de quem usa o hub.
  */
 import type { NovaOcorrencia } from './ocorrencias.ts';
+import { ehAcaoDoUsuario } from './acaoDoUsuario.ts';
+import { estadoDaConexao, type MotivoDoPedido } from './estadoDaConexao.ts';
 import type { ArquivoDaPonte, OpcoesDaPonte, PonteDoDesktop } from './ponteDoDesktop.ts';
 import type { SessaoDoDesktop, SessaoEmpurrada } from './sessaoDoDesktop.ts';
 import type { PedidoDeAnexo, SolicitacaoBruta } from './solicitacaoServicos.ts';
@@ -29,10 +31,38 @@ export interface SegredoSankhya {
 /** A consulta atravessa o shell, a guia do ERP e o Sankhya — bem além do padrão. */
 const TIMEOUT_DAS_CONSULTAS_NA_GUIA_MS = 120_000;
 /** A janela do shell espera a pessoa até 5 minutos; o minuto a mais cobre a captura. */
-const TIMEOUT_DO_LOGIN_COM_GOOGLE_MS = 6 * 60_000;
+const TIMEOUT_DO_LOGIN_COM_O_USUARIO_MS = 6 * 60_000;
+/**
+ * A ação do usuário com a sessão caída espera ele entrar na janela de login, e só então a
+ * consulta acontece.
+ */
+const TIMEOUT_DAS_CONSULTAS_DO_USUARIO_MS =
+  TIMEOUT_DO_LOGIN_COM_O_USUARIO_MS + TIMEOUT_DAS_CONSULTAS_NA_GUIA_MS;
+
+/**
+ * Marca o pedido feito em segundo plano: o shell não abre janela de login para ele (ver
+ * `bridgeServer.ts`, no desktop).
+ */
+const CABECALHO_DE_SEGUNDO_PLANO = { 'x-hub-segundo-plano': '1' };
+
+export interface OpcoesDasCredenciais {
+  /**
+   * Quem usa é uma tarefa em segundo plano (o alerta da agenda): com a sessão caída, a
+   * consulta falha em vez de abrir a janela de login para o usuário.
+   */
+  segundoPlano?: boolean;
+}
 
 /** O que o shell devolve nas rotas de credencial, sem o `sistema`. */
-type RespostaCredencial = Omit<StatusCredencial, 'sistema'>;
+type RespostaCredencial = Pick<
+  StatusCredencial,
+  'usuario' | 'definido' | 'aviso' | 'sessaoCapturada' | 'sessaoExpiraEm'
+> & {
+  /** Motivo do pedido ao usuário em aberto no shell; vazio sem pedido. */
+  pedido?: MotivoDoPedido;
+  /** Vencimento da sessão que o shell conhece (o do Sankhya Pass, no SankhyaOm). */
+  venceEm?: string;
+};
 
 /** O Sankhya ID sozinho: o que o shell devolve ao gravar e ao remover. */
 export type StatusDoSankhyaId = Pick<StatusCredencial, 'usuario' | 'definido' | 'aviso'>;
@@ -52,27 +82,59 @@ export function ehSistemaValido(valor: string): valor is SistemaSankhya {
  * credencial e que acabaria vazando para a API do hub.
  */
 function montar(sistema: SistemaSankhya, corpo: RespostaCredencial): StatusCredencial {
+  const definido = Boolean(corpo.definido);
+  const venceEm = corpo.venceEm ?? '';
   return {
     sistema,
     usuario: corpo.usuario ?? '',
-    definido: Boolean(corpo.definido),
+    definido,
     aviso: corpo.aviso ?? '',
     sessaoCapturada: Boolean(corpo.sessaoCapturada),
     sessaoExpiraEm: corpo.sessaoExpiraEm ?? '',
+    ...estadoDaConexao({ definido, pedido: corpo.pedido ?? '', venceEm }, new Date()),
+    venceEm,
   };
 }
 
 export class Credenciais {
   readonly #ponte: PonteDoDesktop;
   readonly #sessaoDoDesktop: SessaoDoDesktop;
+  readonly #segundoPlano: boolean;
 
-  constructor(ponte: PonteDoDesktop, sessaoDoDesktop: SessaoDoDesktop) {
+  constructor(
+    ponte: PonteDoDesktop,
+    sessaoDoDesktop: SessaoDoDesktop,
+    opcoes: OpcoesDasCredenciais = {},
+  ) {
     this.#ponte = ponte;
     this.#sessaoDoDesktop = sessaoDoDesktop;
+    this.#segundoPlano = opcoes.segundoPlano ?? false;
+  }
+
+  /**
+   * Em segundo plano, a sessão caída não chama o usuário: a consulta só falha. É segundo
+   * plano tudo o que não veio de um clique marcado pelo painel (`ehAcaoDoUsuario`).
+   */
+  get emSegundoPlano(): boolean {
+    return this.#segundoPlano || !ehAcaoDoUsuario();
   }
 
   #requisitar<T>(caminho: string, init: RequestInit = {}, opcoes: OpcoesDaPonte = {}): Promise<T> {
-    return this.#ponte.requisitar<T>(caminho, init, opcoes);
+    return this.#ponte.requisitar<T>(caminho, this.#marcado(init), opcoes);
+  }
+
+  #marcado(init: RequestInit): RequestInit {
+    if (!this.emSegundoPlano) return init;
+    return { ...init, headers: { ...init.headers, ...CABECALHO_DE_SEGUNDO_PLANO } };
+  }
+
+  /** A da consulta na guia: a do usuário espera também o login dele. */
+  #opcoesDaConsulta(): OpcoesDaPonte {
+    return {
+      timeoutMs: this.emSegundoPlano
+        ? TIMEOUT_DAS_CONSULTAS_NA_GUIA_MS
+        : TIMEOUT_DAS_CONSULTAS_DO_USUARIO_MS,
+    };
   }
 
   /** Shell no ar. Best-effort: alimenta o aviso na tela, nunca lança. */
@@ -85,21 +147,29 @@ export class Credenciais {
     }
   }
 
+  /**
+   * O status sempre passa pelo shell, que guarda o pedido ao usuário: é o mesmo estado do
+   * sino. A sessão do Experience que o shell empurra vale mais que a do cofre: é a que está
+   * em uso, renovada a cada ciclo, e o vencimento dela é o do selo.
+   */
   async status(sistema: SistemaSankhya): Promise<StatusCredencial> {
-    const sessaoEmpurrada = this.#sessaoDaExperience(sistema);
-    if (sessaoEmpurrada) {
-      return {
-        sistema,
-        usuario: sessaoEmpurrada.usuario,
-        definido: true,
-        aviso: '',
-        sessaoCapturada: true,
-        sessaoExpiraEm: sessaoEmpurrada.expira,
-      };
-    }
-
     const corpo = await this.#requisitar<RespostaCredencial>(`/credentials/${sistema}`);
-    return montar(sistema, corpo);
+    const sessaoEmpurrada = this.#sessaoDaExperience(sistema);
+    const status = montar(sistema, corpo);
+    if (sistema === 'sankhya-erp') return status;
+
+    const venceEm = sessaoEmpurrada?.expira ?? '';
+    return {
+      ...status,
+      ...(sessaoEmpurrada
+        ? { usuario: sessaoEmpurrada.usuario, sessaoCapturada: true, sessaoExpiraEm: venceEm }
+        : {}),
+      ...estadoDaConexao(
+        { definido: status.definido, pedido: corpo.pedido ?? '', venceEm },
+        new Date(),
+      ),
+      venceEm,
+    };
   }
 
   /**
@@ -180,7 +250,7 @@ export class Credenciais {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ de, ate }),
       },
-      { timeoutMs: TIMEOUT_DAS_CONSULTAS_NA_GUIA_MS },
+      this.#opcoesDaConsulta(),
     );
   }
 
@@ -193,7 +263,7 @@ export class Credenciais {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ codParceiro: String(codParceiro) }),
       },
-      { timeoutMs: TIMEOUT_DAS_CONSULTAS_NA_GUIA_MS },
+      this.#opcoesDaConsulta(),
     );
   }
 
@@ -202,7 +272,7 @@ export class Credenciais {
     return this.#requisitar<{ codusu: number; nomeusu: string }>(
       '/ocorrencias/usuario',
       { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
-      { timeoutMs: TIMEOUT_DAS_CONSULTAS_NA_GUIA_MS },
+      this.#opcoesDaConsulta(),
     );
   }
 
@@ -221,7 +291,7 @@ export class Credenciais {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ ...nova, codusuEsperado }),
       },
-      { timeoutMs: TIMEOUT_DAS_CONSULTAS_NA_GUIA_MS },
+      this.#opcoesDaConsulta(),
     );
   }
 
@@ -234,7 +304,7 @@ export class Credenciais {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ codigo }),
       },
-      { timeoutMs: TIMEOUT_DAS_CONSULTAS_NA_GUIA_MS },
+      this.#opcoesDaConsulta(),
     );
   }
 
@@ -242,35 +312,40 @@ export class Credenciais {
   baixarAnexoDaSolicitacao(pedido: PedidoDeAnexo): Promise<ArquivoDaPonte> {
     return this.#ponte.requisitarArquivo(
       '/solicitacoes/anexo',
-      {
+      this.#marcado({
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(pedido),
-      },
-      { timeoutMs: TIMEOUT_DAS_CONSULTAS_NA_GUIA_MS },
+      }),
+      this.#opcoesDaConsulta(),
     );
   }
 
   /**
-   * Loga sozinho na guia do sistema com a credencial salva no cofre e já captura a
-   * sessão depois.
+   * Abre no shell a janela de login do sistema e espera o usuário terminar nela: o Google e
+   * o código do app autenticador no SankhyaOm, o código por e-mail no Experience. Com
+   * `renovar`, o shell descarta a sessão atual antes, para a nova vir com prazo novo.
    */
-  autoLoginSankhya(
+  entrarComOUsuario(
     sistema: SistemaSankhya,
+    renovar = false,
   ): Promise<{ ok: boolean; cookies: number; erro?: string }> {
     return this.#requisitar<{ ok: boolean; cookies: number; erro?: string }>(
-      `/browser/autologin/${sistema}`,
-      { method: 'POST' },
-      { timeoutMs: TIMEOUT_DAS_CONSULTAS_NA_GUIA_MS },
+      `/browser/entrar/${sistema}`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ renovar }),
+      },
+      { timeoutMs: TIMEOUT_DO_LOGIN_COM_O_USUARIO_MS },
     );
   }
 
-  /** Abre a janela "Entrar com Google" no shell e espera o login terminar nela. */
-  entrarComGoogle(): Promise<{ ok: boolean; cookies: number; erro?: string }> {
-    return this.#requisitar<{ ok: boolean; cookies: number; erro?: string }>(
-      '/browser/google/sankhya-erp',
-      { method: 'POST' },
-      { timeoutMs: TIMEOUT_DO_LOGIN_COM_GOOGLE_MS },
+  /** Até quando vale a sessão do Sankhya Pass do SankhyaOm (ISO-8601); vazio se não se sabe. */
+  async vencimentoDoSankhyaOm(): Promise<string> {
+    const { venceEm } = await this.#requisitar<{ venceEm?: string }>(
+      '/browser/vencimento/sankhya-erp',
     );
+    return venceEm ?? '';
   }
 }

@@ -19,6 +19,7 @@ import { iniciarBackup } from './backup.js';
 import { iniciarEscritaDeEmail } from './escritaDeEmail.js';
 import { criarCampoDeContatos } from './campoDeContatos.js';
 import { iniciarKanban } from './kanban.js';
+import { seloDaConexao } from './seloDaConexao.js';
 import { iniciarConfiguracaoDoKanban } from './configuracaoDoKanban.js';
 import { iniciarContaDoTrello } from './contaDoTrello.js';
 import { lerArvoreDeFavoritos } from './leitorDeFavoritos.js';
@@ -1000,9 +1001,24 @@ const elementos = {
 
 /* ------------------------------ acesso à API ----------------------------- */
 
+/*
+ * Marca o que o usuário pediu com um clique: só isso abre a janela de login do Sankhya
+ * quando a sessão caiu. O que o painel consulta sozinho (selos da agenda, atualização em
+ * segundo plano) vai sem a marca e só falha. Ver `src/sankhya/acaoDoUsuario.ts`.
+ */
+const CABECALHO_DA_ACAO_DO_USUARIO = 'x-hub-acao-do-usuario';
+const PARAMETRO_DA_ACAO_DO_USUARIO = 'acaoDoUsuario';
+
+function cabecalhosDaRequisicao(opcoes) {
+  const cabecalhos = {};
+  if (opcoes.corpo) cabecalhos['content-type'] = 'application/json';
+  if (opcoes.acaoDoUsuario) cabecalhos[CABECALHO_DA_ACAO_DO_USUARIO] = '1';
+  return cabecalhos;
+}
+
 async function requisitar(caminho, opcoes = {}) {
   const resposta = await fetch(caminho, {
-    headers: opcoes.corpo ? { 'content-type': 'application/json' } : undefined,
+    headers: cabecalhosDaRequisicao(opcoes),
     method: opcoes.metodo ?? 'GET',
     body: opcoes.corpo ? JSON.stringify(opcoes.corpo) : undefined,
     signal: opcoes.sinal,
@@ -1042,10 +1058,11 @@ const api = {
     requisitar('/api/sankhya/id', { metodo: 'POST', corpo: { usuario, senha } }),
   senhaSankhyaId: () => requisitar('/api/sankhya/id/senha'),
   removerSankhyaId: () => requisitar('/api/sankhya/id', { metodo: 'DELETE' }),
-  entrarComGoogle: () =>
-    requisitar('/api/sankhya/navegador/google/sankhya-erp', { metodo: 'POST' }),
-  autoLoginSankhya: (sistema) =>
-    requisitar(`/api/sankhya/navegador/autologin/${sistema}`, { metodo: 'POST' }),
+  entrarNoSankhya: (sistema, renovar = false) =>
+    requisitar(`/api/sankhya/navegador/entrar/${sistema}`, {
+      metodo: 'POST',
+      corpo: { renovar },
+    }),
   listarPastasDoVault: (cliente) =>
     requisitar('/api/vault/pastas', { metodo: 'POST', corpo: { cliente } }),
   lerBancoDoVault: (escolha) => requisitar('/api/vault/banco', { metodo: 'POST', corpo: escolha }),
@@ -1055,12 +1072,12 @@ const api = {
       metodo: 'PUT',
       corpo: { nomesCompletos },
     }),
-  consultarAgenda: (de, ate) =>
-    requisitar('/api/agenda/consultar', { metodo: 'POST', corpo: { de, ate } }),
+  consultarAgenda: (de, ate, acaoDoUsuario = false) =>
+    requisitar('/api/agenda/consultar', { metodo: 'POST', corpo: { de, ate }, acaoDoUsuario }),
   motivosDeOcorrencia: () => requisitar('/api/agenda/ocorrencias/motivos'),
-  usuarioDaOcorrencia: () => requisitar('/api/agenda/ocorrencias/usuario'),
+  usuarioDaOcorrencia: () => requisitar('/api/agenda/ocorrencias/usuario', { acaoDoUsuario: true }),
   lancarOcorrencia: (dados) =>
-    requisitar('/api/agenda/ocorrencias', { metodo: 'POST', corpo: dados }),
+    requisitar('/api/agenda/ocorrencias', { metodo: 'POST', corpo: dados, acaoDoUsuario: true }),
   eventosDaAgenda: (de, ate) =>
     requisitar(`/api/agenda/eventos?de=${encodeURIComponent(de)}&ate=${encodeURIComponent(ate)}`),
   decisoesDeCobranca: () => requisitar('/api/agenda/cobranca'),
@@ -1069,16 +1086,23 @@ const api = {
       metodo: 'PUT',
       corpo: { identificacao, modo, gestorConfirmadoId },
     }),
-  gestorDoSolicitanteDaDs: (codigo) => requisitar(`/api/agenda/solicitacoes/${codigo}/gestor`),
+  gestorDoSolicitanteDaDs: (codigo) =>
+    requisitar(`/api/agenda/solicitacoes/${codigo}/gestor`, { acaoDoUsuario: true }),
   eventosDoClienteNaAgenda: (id, de, ate) =>
     requisitar(
       `${CAMINHO_DA_API}/${id}/agenda-eventos?de=${encodeURIComponent(de)}&ate=${encodeURIComponent(ate)}`,
     ),
-  lancarOs: (dados) => requisitar('/api/agenda/lancar-os', { metodo: 'POST', corpo: dados }),
+  lancarOs: (dados) =>
+    requisitar('/api/agenda/lancar-os', { metodo: 'POST', corpo: dados, acaoDoUsuario: true }),
   solicitacaoDeServico: (codigo, atualizar) =>
-    requisitar(`/api/agenda/solicitacoes/${codigo}${atualizar ? '?atualizar=1' : ''}`),
+    requisitar(`/api/agenda/solicitacoes/${codigo}${atualizar ? '?atualizar=1' : ''}`, {
+      acaoDoUsuario: true,
+    }),
   contatoDoSolicitanteDaDs: (codigo) =>
-    requisitar(`/api/agenda/solicitacoes/${codigo}/contato-do-solicitante`, { metodo: 'POST' }),
+    requisitar(`/api/agenda/solicitacoes/${codigo}/contato-do-solicitante`, {
+      metodo: 'POST',
+      acaoDoUsuario: true,
+    }),
   situacaoDoDiaNoExperience: (codparc, dia, sinal) =>
     requisitar(
       `/api/agenda/situacao-do-dia?codparc=${encodeURIComponent(codparc)}&dia=${encodeURIComponent(dia)}`,
@@ -3921,7 +3945,12 @@ const ESPERA_PARA_LIBERAR_DOWNLOAD_MS = 60_000;
 const DIMENSOES_DA_JANELA_DE_PREVIA = 'width=1100,height=850';
 
 function enderecoDoAnexoDaDs(codigo, anexo) {
-  const parametros = new URLSearchParams({ origem: anexo.origem, nome: anexo.nome });
+  // Aberto por clique, num link ou janela de prévia: a marca da ação vai na query.
+  const parametros = new URLSearchParams({
+    origem: anexo.origem,
+    nome: anexo.nome,
+    [PARAMETRO_DA_ACAO_DO_USUARIO]: '1',
+  });
   if (anexo.origem === 'sistema') {
     parametros.set('nuAttach', anexo.nuAttach);
     parametros.set('chave', anexo.chave);
@@ -4404,7 +4433,9 @@ async function atualizarAgendaGeral() {
   const { de, ate } = limitesDoMesCliente(widgetAgendaGeral.mes);
   try {
     await comCarregamentoNaArea(widgetAgendaGeral.elemento, async () => {
-      await api.consultarAgenda(de, ate);
+      // Abrir a aba, trocar o mês, Atualizar e criar ocorrência são cliques: com a sessão
+      // caída, a janela de login abre. A agenda do cadastro do cliente não abre janela.
+      await api.consultarAgenda(de, ate, true);
       await widgetAgendaGeral.carregar();
     });
   } catch (erro) {
@@ -7012,6 +7043,8 @@ function elementosDoSankhyaId() {
     botaoVerSenha: cartao.querySelector('[data-papel="ver-senha"]'),
     seloDoSankhyaOm: cartao.querySelector('[data-papel="status-sankhya-erp"]'),
     seloDaExperience: cartao.querySelector('[data-papel="status-sankhya-experience"]'),
+    acaoDoSankhyaOm: cartao.querySelector('[data-papel="acao-sankhya-erp"]'),
+    acaoDaExperience: cartao.querySelector('[data-papel="acao-sankhya-experience"]'),
     botaoEntrarComGoogle: cartao.querySelector('[data-papel="entrar-com-google"]'),
     botaoConectarExperience: cartao.querySelector('[data-papel="conectar-experience"]'),
     botaoRemover: cartao.querySelector('[data-papel="remover"]'),
@@ -7028,9 +7061,44 @@ function renderizarSankhyaId(sankhyaId, status) {
 }
 
 /** Conectado é ter a sessão capturada pelo app desktop; o resto é desconectado. */
-function renderizarConexao(selo, status) {
-  selo.className = status.sessaoCapturada ? 'selo-situacao ok' : 'selo-situacao';
-  selo.textContent = status.sessaoCapturada ? 'Conectado' : 'Desconectado';
+const ROTULOS_DA_ACAO_DA_CONEXAO = { entrar: 'Entrar', renovar: 'Renovar' };
+
+/*
+ * O selo diz o estado real (o mesmo do sino), e o botão ao lado, quando há o que fazer,
+ * abre a janela de login: Entrar, ou Renovar quando a sessão vence ainda no expediente.
+ */
+function renderizarConexao(selo, botao, status, nomeDoSistema) {
+  const { texto, classe, acao } = seloDaConexao(status);
+  selo.className = classe ? `selo-situacao ${classe}` : 'selo-situacao';
+  selo.textContent = texto;
+  botao.hidden = !acao;
+  botao.dataset.acao = acao ?? '';
+  botao.textContent = acao ? ROTULOS_DA_ACAO_DA_CONEXAO[acao] : '';
+  botao.setAttribute(
+    'aria-label',
+    acao ? `${ROTULOS_DA_ACAO_DA_CONEXAO[acao]} no ${nomeDoSistema}` : '',
+  );
+}
+
+/* O botão do selo: a janela de login do sistema, e o selo é refeito com o resultado. */
+async function executarAcaoDaConexao(sankhyaId, botao, sistema) {
+  limparErro(sankhyaId.erro);
+  const renovar = botao.dataset.acao === 'renovar';
+  botao.disabled = true;
+  let falha = '';
+  try {
+    await api.entrarNoSankhya(sistema, renovar);
+  } catch (erro) {
+    falha = erro.message;
+  } finally {
+    botao.disabled = false;
+  }
+  await atualizarConexoesEMostrarFalha(sankhyaId, falha);
+}
+
+/* O selo acompanha o sino: refeito quando chega um aviso de login, se a aba estiver aberta. */
+function atualizarConexoesSeVisiveis() {
+  if (!elementos.painelConfiguracaoSankhyaId.hidden) void atualizarCredenciaisSankhya();
 }
 
 /** Recarrega o Sankhya ID e as duas conexões; app desktop fora do ar avisa uma vez só. */
@@ -7051,8 +7119,18 @@ async function atualizarCredenciaisSankhya() {
     const statusDe = (sistema) => credenciais.find((status) => status.sistema === sistema);
     // E-mail e aviso são os mesmos nos dois itens: vêm do Sankhya ID.
     if (credenciais.length) renderizarSankhyaId(sankhyaId, credenciais[0]);
-    renderizarConexao(sankhyaId.seloDoSankhyaOm, statusDe('sankhya-erp') ?? {});
-    renderizarConexao(sankhyaId.seloDaExperience, statusDe('sankhya-experience') ?? {});
+    renderizarConexao(
+      sankhyaId.seloDoSankhyaOm,
+      sankhyaId.acaoDoSankhyaOm,
+      statusDe('sankhya-erp') ?? {},
+      'SankhyaOm',
+    );
+    renderizarConexao(
+      sankhyaId.seloDaExperience,
+      sankhyaId.acaoDaExperience,
+      statusDe('sankhya-experience') ?? {},
+      'Experience',
+    );
     sankhyaId.campoSenha.value = statusDe('sankhya-experience')?.definido
       ? (await api.senhaSankhyaId()).senha
       : '';
@@ -7105,7 +7183,10 @@ async function gravarSankhyaId(sankhyaId) {
   return status;
 }
 
-/* O mesmo botão do sino: abre a janela do login com o Google e espera a pessoa terminar. */
+/*
+ * O mesmo botão do sino: abre a janela do login (Google e código do app autenticador) e
+ * espera a pessoa terminar.
+ */
 async function entrarComGoogle(sankhyaId) {
   limparErro(sankhyaId.erro);
   const botao = sankhyaId.botaoEntrarComGoogle;
@@ -7114,7 +7195,7 @@ async function entrarComGoogle(sankhyaId) {
   let falha = '';
   try {
     if (!(await gravarSankhyaId(sankhyaId))) return;
-    await api.entrarComGoogle();
+    await api.entrarNoSankhya('sankhya-erp');
     exibirAviso('SankhyaOm conectado.');
   } catch (erro) {
     falha = erro.message;
@@ -7134,11 +7215,12 @@ async function conectarExperience(sankhyaId) {
   }
   const botao = sankhyaId.botaoConectarExperience;
   botao.disabled = true;
-  botao.textContent = 'Conectando…';
+  botao.textContent = 'Aguardando o código…';
   let falha = '';
   try {
     if (!(await gravarSankhyaId(sankhyaId))) return;
-    await api.autoLoginSankhya('sankhya-experience');
+    // A janela abre com o e-mail e a senha preenchidos; a pessoa digita o código do e-mail.
+    await api.entrarNoSankhya('sankhya-experience');
     exibirAviso('Experience conectado.');
   } catch (erro) {
     falha = erro.message;
@@ -7182,6 +7264,12 @@ function registrarEventosDoSankhyaId(sankhyaId) {
   });
   sankhyaId.botaoEntrarComGoogle.addEventListener('click', () => entrarComGoogle(sankhyaId));
   sankhyaId.botaoConectarExperience.addEventListener('click', () => conectarExperience(sankhyaId));
+  sankhyaId.acaoDoSankhyaOm.addEventListener('click', () =>
+    executarAcaoDaConexao(sankhyaId, sankhyaId.acaoDoSankhyaOm, 'sankhya-erp'),
+  );
+  sankhyaId.acaoDaExperience.addEventListener('click', () =>
+    executarAcaoDaConexao(sankhyaId, sankhyaId.acaoDaExperience, 'sankhya-experience'),
+  );
   sankhyaId.botaoRemover.addEventListener('click', () => removerSankhyaId(sankhyaId));
 }
 
@@ -10594,8 +10682,9 @@ function criarAcaoDaNotificacao(notificacao) {
   if (notificacao.chave === `atualizacao:${estado.versaoDisponivel}`) {
     return criarBotaoDeAtualizarAgora(notificacao);
   }
-  if (notificacao.chave.startsWith(PREFIXO_DO_PEDIDO_DO_GOOGLE)) {
-    return criarBotaoDeEntrarComGoogle(notificacao);
+  const loginPedido = loginPedidoNaNotificacao(notificacao.chave);
+  if (loginPedido) {
+    return criarBotaoDeEntrarNoSankhya(notificacao, loginPedido);
   }
   if (!ehAlertaDeAgendaSemTarefa(notificacao)) {
     return null;
@@ -10614,15 +10703,56 @@ function criarAcaoDaNotificacao(notificacao) {
   return acoes;
 }
 
-/* Mesmo prefixo de `src/rotas/rotasSistema.ts`: o shell parou no Google e pede o login. */
+/*
+ * Avisos que pedem o login, com o sistema logo depois do prefixo (`<prefixo><sistema>:...`):
+ * o de `src/rotas/rotasSistema.ts` (o login parou no código, no Google ou na sessão
+ * vencida) e o de `src/notificacoes/avisoDeVencimentoDaSessao.ts` (a sessão vence no
+ * expediente). O `sankhya-pede-google:` é o de antes do código, que ainda está no sino de
+ * quem atualizou e só existia para o SankhyaOm.
+ */
+const PREFIXO_DO_PEDIDO_DE_LOGIN = 'sankhya-precisa-do-usuario:';
+const PREFIXO_DO_AVISO_DE_VENCIMENTO = 'sessao-vence:';
 const PREFIXO_DO_PEDIDO_DO_GOOGLE = 'sankhya-pede-google:';
+/* Mesmo prefixo de `src/rotas/rotasSistema.ts`: o login foi pedido sem o Sankhya ID salvo. */
+const PREFIXO_DO_SANKHYA_ID_AUSENTE = 'sankhya-id-ausente:';
+const NOMES_DOS_SISTEMAS_SANKHYA = {
+  'sankhya-erp': 'SankhyaOm',
+  'sankhya-experience': 'Experience',
+};
 
-function criarBotaoDeEntrarComGoogle(notificacao) {
-  const botao = criarBotao('btn tiny', 'Entrar', async () => {
+/* Aviso que muda o estado do login: o selo de Configurações › Sankhya acompanha. */
+function ehAvisoDeLogin(chave) {
+  return (
+    Boolean(loginPedidoNaNotificacao(chave)) || chave.startsWith(PREFIXO_DO_SANKHYA_ID_AUSENTE)
+  );
+}
+
+/* O sistema e o rótulo do botão de um aviso que pede o login; `null` nos outros avisos. */
+function loginPedidoNaNotificacao(chave) {
+  if (chave.startsWith(PREFIXO_DO_PEDIDO_DO_GOOGLE)) {
+    return { sistema: 'sankhya-erp', rotulo: 'Entrar', renovar: false };
+  }
+  const prefixos = [
+    [PREFIXO_DO_PEDIDO_DE_LOGIN, 'Entrar', false],
+    [PREFIXO_DO_AVISO_DE_VENCIMENTO, 'Renovar', true],
+  ];
+  const [prefixo, rotulo, renovar] = prefixos.find(([inicio]) => chave.startsWith(inicio)) ?? [];
+  if (!prefixo) {
+    return null;
+  }
+  const sistema = chave.slice(prefixo.length).split(':')[0];
+  return sistema in NOMES_DOS_SISTEMAS_SANKHYA ? { sistema, rotulo, renovar } : null;
+}
+
+/* Renovar descarta a sessão que ainda vale: o shell só responde bem com uma de prazo novo. */
+function criarBotaoDeEntrarNoSankhya(notificacao, { sistema, rotulo, renovar }) {
+  const botao = criarBotao('btn tiny', rotulo, async () => {
     botao.disabled = true;
     try {
-      await api.entrarComGoogle();
-      exibirAviso('SankhyaOm conectado.');
+      await api.entrarNoSankhya(sistema, renovar);
+      const situacao = renovar ? 'sessão renovada' : 'conectado';
+      exibirAviso(`${NOMES_DOS_SISTEMAS_SANKHYA[sistema]}: ${situacao}.`);
+      atualizarConexoesSeVisiveis();
       await marcarNotificacaoComoLida(notificacao);
     } catch (erro) {
       exibirAviso(erro.message, 'erro');
@@ -10867,7 +10997,9 @@ function conectarFluxoDeNotificacoes() {
   const fluxo = new EventSource(`${CAMINHO_DAS_NOTIFICACOES}/fluxo`);
   fluxo.addEventListener('open', () => void carregarNotificacoes());
   fluxo.addEventListener('notificacao', (evento) => {
-    receberNotificacao(JSON.parse(evento.data));
+    const notificacao = JSON.parse(evento.data);
+    receberNotificacao(notificacao);
+    if (ehAvisoDeLogin(notificacao.chave)) atualizarConexoesSeVisiveis();
   });
 }
 

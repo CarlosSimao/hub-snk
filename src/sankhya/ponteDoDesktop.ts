@@ -13,6 +13,47 @@
  * memória responderia 401 para sempre depois disso.
  */
 import { readFileSync } from 'node:fs';
+import { request } from 'node:http';
+import { Readable } from 'node:stream';
+
+/** Status sem corpo: o `Response` recusa corpo neles. */
+const STATUS_SEM_CORPO = new Set([204, 205, 304]);
+
+interface PedidoHttp {
+  method: string;
+  headers: Record<string, string>;
+  corpo?: string;
+}
+
+/**
+ * Requisição pelo `node:http`, devolvida como `Response`. O `fetch` do Node desiste quando a
+ * resposta não começa em 300 s (o `headersTimeout` do undici, que não se muda sem a
+ * dependência), e a ponte espera o usuário entrar na janela de login por mais que isso: o
+ * backend desistia, e a ação seguia no shell (a ocorrência saía, e a nova tentativa a
+ * duplicava). Aqui o único prazo é o `signal` de quem chama.
+ */
+function enviarPorHttp(url: string, pedido: PedidoHttp, signal: AbortSignal): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const requisicao = request(
+      url,
+      { method: pedido.method, headers: pedido.headers, signal },
+      (resposta) => {
+        const status = resposta.statusCode ?? 502;
+        const cabecalhos = new Headers();
+        for (const [nome, valor] of Object.entries(resposta.headers)) {
+          if (valor !== undefined)
+            cabecalhos.set(nome, Array.isArray(valor) ? valor.join(', ') : valor);
+        }
+        const corpo = STATUS_SEM_CORPO.has(status)
+          ? null
+          : (Readable.toWeb(resposta) as ReadableStream<Uint8Array>);
+        resolve(new Response(corpo, { status, headers: cabecalhos }));
+      },
+    );
+    requisicao.on('error', reject);
+    requisicao.end(pedido.corpo);
+  });
+}
 
 /** O shell não está no ar, ou o token não chegou a ser lido. */
 export class PonteDoDesktopIndisponivelError extends Error {}
@@ -116,11 +157,15 @@ export class PonteDoDesktop {
   async #enviar(caminho: string, init: RequestInit, signal: AbortSignal): Promise<Response> {
     const token = lerTokenDoDesktop(this.#arquivoToken);
     try {
-      return await fetch(`${this.#baseUrl}${caminho}`, {
-        ...init,
-        headers: { ...init.headers, 'x-hub-token': token },
+      return await enviarPorHttp(
+        `${this.#baseUrl}${caminho}`,
+        {
+          method: init.method ?? 'GET',
+          headers: { ...(init.headers as Record<string, string>), 'x-hub-token': token },
+          corpo: typeof init.body === 'string' ? init.body : undefined,
+        },
         signal,
-      });
+      );
     } catch (erro) {
       if (signal.aborted) {
         throw new PonteDoDesktopSemRespostaError(

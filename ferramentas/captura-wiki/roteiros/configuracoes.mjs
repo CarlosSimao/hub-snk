@@ -18,6 +18,10 @@ const situacaoDoSankhyaId = (sistema) => ({
   aviso: '',
   sessaoCapturada: true,
   sessaoExpiraEm: new Date(AGORA + 8 * HORA_MS).toISOString(),
+  // O selo mostra o estado real: conectado até o vencimento.
+  estado: 'conectado',
+  venceEm: new Date(AGORA + 8 * HORA_MS).toISOString(),
+  renovarHoje: false,
 });
 
 const assistentesDeIa = {
