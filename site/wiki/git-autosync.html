@@ -56,7 +56,7 @@
             <li><a href="#politica">Política do repositório</a></li>
             <li><a href="#como-resolver">Como resolver uma falha</a></li>
             <li><a href="#log">Log do AutoSync</a></li>
-            <li><a href="#aba-git-do-cliente">AutoSync na aba Git do cliente</a></li>
+            <li><a href="#aba-git-do-cliente">AutoSync na aba Diretórios do cliente</a></li>
           </ol>
         </nav>
 
@@ -525,17 +525,17 @@
           <h3>Depende de</h3>
           <ul>
             <li>
-              <a href="repositorios-git.html#cadastrar-repositorio">Repositórios dos clientes</a>
-              com caminho local.
+              <a href="repositorios-git.html#cadastrar-repositorio">Diretórios dos clientes</a>
+              que são repositórios Git.
             </li>
-            <li><a href="#aba-git-do-cliente">AutoSync na aba Git do cliente</a></li>
+            <li><a href="#aba-git-do-cliente">AutoSync na aba Diretórios do cliente</a></li>
           </ul>
         </section>
 
         <section class="funcionalidade" id="commit-push-e-sincronizar">
           <h2>Commit, push e sincronizar</h2>
           <p>
-            Quatro botões em cada repositório, na aba Git AutoSync e na aba Git do cliente.
+            Quatro botões em cada repositório, na aba Git AutoSync e na aba Diretórios do cliente.
             <strong>Commit</strong> grava as alterações fora do <code>.gitignore</code>, sem enviar.
             <strong>Push</strong> envia o que já foi commitado. <strong>Sincronizar</strong> faz os
             dois. O Git AutoSync recusa o commit inteiro com arquivo sensível, arquivo acima do
@@ -880,24 +880,25 @@
         </section>
 
         <section class="funcionalidade" id="aba-git-do-cliente">
-          <h2>AutoSync na aba Git do cliente</h2>
+          <h2>AutoSync na aba Diretórios do cliente</h2>
           <p>
-            No fim da aba Git do cliente, a seção <strong>AutoSync</strong> lista os repositórios
-            dele com pasta local e onde cada um está: <strong>Fora do Git AutoSync</strong>,
-            <strong>No Git AutoSync</strong> (ou pela pasta-raiz),
-            <strong>Excluído da pasta</strong>, <strong>Desligado no Git AutoSync</strong>,
-            <strong>A pasta não existe</strong> ou
-            <strong>A pasta não é um repositório Git</strong>. Cadastrar ou excluir o repositório no
-            cliente não mexe no Git AutoSync: entrar e sair é sempre por aqui ou pela aba Git
-            AutoSync.
+            No fim da aba Diretórios do cliente, a seção <strong>AutoSync</strong> lista os
+            diretórios dele que são repositório Git e onde cada um está:
+            <strong>Fora do Git AutoSync</strong>, <strong>No Git AutoSync</strong> (ou pela
+            pasta-raiz), <strong>Excluído da pasta</strong>,
+            <strong>Desligado no Git AutoSync</strong> ou <strong>A pasta não existe</strong>. Pasta
+            sem Git fica de fora, a não ser que o Git AutoSync ainda a tenha cadastrada: aí ela
+            aparece como <strong>A pasta não é um repositório Git</strong>, para poder ser tirada de
+            lá. Cadastrar ou excluir o diretório no cliente não mexe no Git AutoSync: entrar e sair
+            é sempre por aqui ou pela aba Git AutoSync.
           </p>
 
           <h3>Passo a passo</h3>
           <ol class="passos">
             <li>
-              Na aba <strong>Git</strong> do cliente, desça até <strong>AutoSync</strong> e clique
-              em <strong>Adicionar ao Git AutoSync</strong>. Repositório excluído ou desligado
-              mostra <strong>Reativar no Git AutoSync</strong>.
+              Na aba <strong>Diretórios</strong> do cliente, desça até <strong>AutoSync</strong> e
+              clique em <strong>Adicionar ao Git AutoSync</strong>. Repositório excluído ou
+              desligado mostra <strong>Reativar no Git AutoSync</strong>.
               <figure>
                 <img
                   src="img/git-autosync/aba-git-do-cliente-01-secao.webp"
@@ -932,21 +933,21 @@
           <ul>
             <li>
               <a href="configuracoes.html#acessos-cliente-autosync"
-                >Configurações › Acessos › Cadastro do cliente › AutoSync (na aba Git)</a
+                >Configurações › Acessos › Cadastro do cliente › AutoSync (na aba Diretórios)</a
               >: desmarcado, a seção some.
             </li>
             <li>
-              <a href="configuracoes.html#acessos-cliente-git"
-                >Configurações › Acessos › Cadastro do cliente › Git</a
-              >: sem a aba Git, a seção some junto.
+              <a href="configuracoes.html#acessos-cliente-diretorios"
+                >Configurações › Acessos › Cadastro do cliente › Diretórios</a
+              >: sem a aba Diretórios, a seção some junto.
             </li>
           </ul>
 
           <h3>Depende de</h3>
           <ul>
             <li>
-              <a href="repositorios-git.html#cadastrar-repositorio">Cadastrar repositório</a> com
-              caminho local
+              <a href="repositorios-git.html#cadastrar-repositorio">Cadastrar diretório</a> numa
+              pasta com repositório Git
             </li>
             <li><a href="#instalar">Instalar o Git AutoSync</a></li>
           </ul>

@@ -3,7 +3,7 @@
 [![Versão](https://img.shields.io/github/v/release/CarlosSimao/hub-snk?label=vers%C3%A3o)](https://github.com/CarlosSimao/hub-snk/releases)
 [![Licença](https://img.shields.io/github/license/CarlosSimao/hub-snk)](LICENSE)
 
-Hub local de cadastro de clientes, das bases e dos repositórios Git de cada
+Hub local de cadastro de clientes, das bases e dos diretórios (com ou sem Git) de cada
 um, com o SankhyaOm e o Experience abertos em guias do próprio aplicativo. Roda
 na sua máquina, sem Docker, sem banco de dados e sem conta para criar.
 
@@ -205,7 +205,7 @@ Os logs do aplicativo ficam em `%APPDATA%\HUB SNK\log` (`desktop.log` e
 
 | O quê                          | Resumo                                                                                                                                                                                                |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Cadastro de clientes**       | Bases do ERP com usuário, senha e banco vinculado, repositórios Git, links avulsos, projetos e anotações livres                                                                                       |
+| **Cadastro de clientes**       | Bases do ERP com usuário, senha e banco vinculado, diretórios (com ou sem Git), links avulsos, projetos e anotações livres                                                                            |
 | **Guias do Sankhya**           | SankhyaOm e Experience dentro do aplicativo; cada base de cliente numa guia isolada, com usuário e senha preenchidos                                                                                  |
 | **Agenda de Recursos**         | Lida por uma janela oculta que loga no SankhyaOm sozinha; lança a OS do dia no Experience e ocorrências (férias, folga) no ERP; mostra a Solicitação de Serviços (DS) citada no evento, com os anexos |
 | **Resumo do dia**              | A tela inicial do Painel: agenda de hoje, lembretes do dia, repositórios com pendência e OS não concluídas, cada item com seu atalho                                                                  |
@@ -213,7 +213,7 @@ Os logs do aplicativo ficam em `%APPDATA%\HUB SNK\log` (`desktop.log` e
 | **Lembretes**                  | Aba própria no menu: numa data ou recorrentes (cron), ligados a um cliente ou projeto, com aviso e e-mail opcional                                                                                    |
 | **Kanban**                     | Quadro por projeto e por cliente, mais um Kanban geral; colunas e tipos cadastráveis; a IA gera as tarefas do escopo. JSON, MCP e publicação no Trello                                                |
 | **Importação de favoritos**    | Transforma favoritos do Chrome, Edge, Opera, Firefox ou Safari em bases, deduzindo Produção ou Teste do nome                                                                                          |
-| **Botões do repositório**      | Abrem a pasta, o terminal, a IDE configurada e o assistente de IA (num terminal novo); e editam o `.sankhya-mcp.env` do MCP Claude                                                                    |
+| **Botões do diretório**        | Abrem a pasta, o terminal, a IDE configurada e o assistente de IA (num terminal novo); e editam o `.sankhya-mcp.env` do MCP Claude                                                                    |
 | **Busca rápida**               | `Ctrl+K` no aplicativo ou `Ctrl+Shift+Espaço` em qualquer programa: acha cliente, base, repositório, link, contato ou atalho e abre                                                                   |
 | **Buscar na página**           | `Ctrl+F` em qualquer guia, inclusive no Experience e no SankhyaOm: destaca as ocorrências e anda entre elas, como no Chrome                                                                           |
 | **Comunicação**                | WhatsApp Web, Gmail, Google Chat, Google Agenda e Meet na barra lateral; o contato abre a conversa ou um e-mail do HUB SNK                                                                            |
@@ -221,8 +221,8 @@ Os logs do aplicativo ficam em `%APPDATA%\HUB SNK\log` (`desktop.log` e
 | **Bases locais (Local)**       | Ligam, param e reiniciam o WildFly da sua máquina, com a situação do serviço, o log ao vivo e o `.sankhya-mcp.env` da instalação                                                                      |
 | **Bancos locais (Local)**      | Ligam, param e reiniciam o container Docker do banco (Oracle ou SQL Server), conferindo se ele responde login com as credenciais cadastradas                                                          |
 | **Criar em container (Local)** | Sobe no Docker o WildFly, o banco ou os dois com a base modelo do Sankhya, escolhendo a porta livre e cadastrando sozinho                                                                             |
-| **Diagnóstico Git**            | Selo por repositório com a branch e a pendência mais grave — commit faltando, conflito, segredo rastreado —, atualizado sozinho                                                                       |
-| **Git AutoSync**               | Opcional, instalado pela aba Git AutoSync: commit e push automáticos, também na seção AutoSync da aba Git do cliente                                                                                  |
+| **Diagnóstico Git**            | Selo por diretório com Git, com a branch e a pendência mais grave — commit faltando, conflito, segredo rastreado —, atualizado sozinho                                                                |
+| **Git AutoSync**               | Opcional, instalado pela aba Git AutoSync: commit e push automáticos, também na seção AutoSync da aba Diretórios do cliente                                                                           |
 | **Telas Flash**                | _Hub_ › _Compatibilidade com Flash (Ruffle)_ abre as telas Flex legadas do SankhyaOm, que pedem o Flash Player                                                                                        |
 | **Inspetor de campos**         | _Hub_ › _Inspetor de campos do Sankhya_: clique direito num campo mostra tabela, coluna, opções e objetos do banco; o Raio-x etiqueta todos os campos da tela                                         |
 | **Backup**                     | Cópia sempre atual no seu Google Drive e backup periódico numa pasta à sua escolha, com restauração pela tela                                                                                         |

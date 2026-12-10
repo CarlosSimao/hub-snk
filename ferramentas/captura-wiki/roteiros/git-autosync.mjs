@@ -4,8 +4,8 @@
  * O Git AutoSync não existe no runner, e aqui nada pode commitar nem dar push de verdade:
  * todas as rotas `/api/autosync` são respondidas por `simularAutosync`, com um Git AutoSync
  * instalado de mentira, no formato de `src/autosync/tiposDoAutosync.ts`. A simulação e
- * `mostrarRepositoriosEmCWorkspace` também servem ao roteiro de Repositórios Git, que
- * mostra a seção AutoSync na aba Git do cliente.
+ * `mostrarRepositoriosEmCWorkspace` também servem ao roteiro de Diretórios, que
+ * mostra a seção AutoSync na aba Diretórios do cliente.
  */
 import { createHash } from 'node:crypto';
 
@@ -657,10 +657,10 @@ export async function roteiro({ painel, print }) {
   await log.scrollIntoViewIfNeeded();
   await print('log-01-linhas', { destacando: [log] });
 
-  // AutoSync na aba Git do cliente; dali saem também o commit, o push e o sincronizar.
+  // AutoSync na aba Diretórios do cliente; dali saem também o commit, o push e o sincronizar.
   await painel.click('#btn-visualizacao-clientes');
   await painel.locator('.item-cliente', { hasText: 'Indústria Alfa' }).click();
-  await painel.locator('.detalhe-abas button', { hasText: 'Git' }).click();
+  await painel.locator('.detalhe-abas button', { hasText: 'Diretórios' }).click();
   const doCliente = painel.locator('.detalhe .secao-recursos', {
     has: painel.locator('h3', { hasText: 'AutoSync' }),
   });

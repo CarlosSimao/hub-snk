@@ -26,6 +26,7 @@ import {
   type DestinoDeLink,
   type FrequenciaDoBackup,
   type Funcionalidade,
+  type PerfilProfissional,
 } from '../../tipos.ts';
 import {
   gravarArquivoDeDados,
@@ -185,6 +186,30 @@ function normalizarFuncionalidadesOcultas(valores: readonly unknown[]): Funciona
 }
 
 /**
+ * Migração única: até a aba Git virar Diretórios, `cliente.repositorios` escondia o Git
+ * inteiro. Agora o Git tem chave própria e a aba serve a qualquer pasta. Lista gravada
+ * sem `cliente.git`: ele herda o estado da aba antiga (oculto se e só se ela estava),
+ * e quem não é desenvolvedor passa a ver Diretórios. Como a gravação regrava as
+ * conhecidas com tudo, roda uma vez só e não desfaz quem ocultar a aba de novo.
+ */
+function herdarGitDaAbaAntiga(
+  perfil: PerfilProfissional,
+  conhecidas: readonly unknown[],
+  ocultas: readonly unknown[],
+): readonly unknown[] {
+  if (conhecidas.includes('cliente.git')) {
+    return ocultas;
+  }
+
+  const abaAntigaOculta = ocultas.includes('cliente.repositorios');
+  const comGit = abaAntigaOculta ? [...ocultas, 'cliente.git'] : ocultas;
+  if (perfil === 'desenvolvedor') {
+    return comGit;
+  }
+  return comGit.filter((funcionalidade) => funcionalidade !== 'cliente.repositorios');
+}
+
+/**
  * Arquivo de antes dos acessos não tem perfil: vale o padrão, com tudo visível. Com o
  * perfil gravado e sem a lista, vale o preset desse perfil. Com a lista, o que ela não
  * conhecia ao ser gravada (funcionalidade de versão mais nova) segue o preset.
@@ -197,8 +222,12 @@ function lerAcessos(
   const conhecidas: readonly unknown[] = Array.isArray(dados.funcionalidadesConhecidas)
     ? dados.funcionalidadesConhecidas
     : FUNCIONALIDADES_ANTERIORES_AO_REGISTRO;
+  // `cliente.git` de lista gravada nunca vem do preset: herda da aba antiga.
   const ocultas = Array.isArray(dados.funcionalidadesOcultas)
-    ? [...dados.funcionalidadesOcultas, ...preset.filter((f) => !conhecidas.includes(f))]
+    ? [
+        ...herdarGitDaAbaAntiga(perfil, conhecidas, dados.funcionalidadesOcultas),
+        ...preset.filter((f) => !conhecidas.includes(f) && f !== 'cliente.git'),
+      ]
     : preset;
 
   return {

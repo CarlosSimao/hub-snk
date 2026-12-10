@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Repositórios Git · Wiki do HUB SNK</title>
+    <title>Diretórios · Wiki do HUB SNK</title>
     <meta
       name="description"
-      content="Como cadastrar os repositórios Git de cada cliente no HUB SNK, ler o diagnóstico e resolver as pendências, passo a passo."
+      content="Como cadastrar os diretórios de cada cliente no HUB SNK, com ou sem Git, ler o diagnóstico dos repositórios e resolver as pendências, passo a passo."
     />
     <link rel="icon" href="../img/icone.png" />
     <script src="../tema.js"></script>
@@ -32,19 +32,20 @@
       <nav class="menu-da-wiki" aria-label="Páginas da wiki"></nav>
 
       <main>
-        <h1>Repositórios Git</h1>
+        <h1>Diretórios</h1>
         <p class="introducao">
-          A aba Git do cliente guarda os repositórios dele, cada um com a pasta do clone na sua
-          máquina e o endereço do remoto. O HUB SNK confere sozinho se cada um está em dia e diz o
-          que fazer quando não está.
+          A aba Diretórios do cliente guarda as pastas dele na sua máquina: o clone de um
+          repositório Git, a pasta de entregas, a de documentos, qualquer uma. Quando a pasta é um
+          repositório Git, o HUB SNK confere sozinho se ele está em dia e diz o que fazer quando não
+          está.
         </p>
 
         <nav class="nesta-pagina" aria-labelledby="titulo-nesta-pagina">
           <h2 id="titulo-nesta-pagina">Nesta página</h2>
           <ol>
-            <li><a href="#aba-git">Ver os repositórios do cliente</a></li>
-            <li><a href="#cadastrar-repositorio">Cadastrar repositório</a></li>
-            <li><a href="#editar-e-excluir">Editar e excluir repositório</a></li>
+            <li><a href="#aba-git">Ver os diretórios do cliente</a></li>
+            <li><a href="#cadastrar-repositorio">Cadastrar diretório</a></li>
+            <li><a href="#editar-e-excluir">Editar e excluir diretório</a></li>
             <li><a href="#diagnostico">Diagnóstico do Git</a></li>
             <li><a href="#pendencias">Pendências e comandos sugeridos</a></li>
             <li>
@@ -53,30 +54,32 @@
               >
             </li>
             <li>
-              <a href="#mcp-do-repositorio"><code>.sankhya-mcp.env</code> do repositório</a>
+              <a href="#mcp-do-repositorio"><code>.sankhya-mcp.env</code> do diretório</a>
             </li>
           </ol>
         </nav>
 
         <section class="funcionalidade" id="aba-git">
-          <h2>Ver os repositórios do cliente</h2>
+          <h2>Ver os diretórios do cliente</h2>
           <p>
-            A seção <strong>Repositórios</strong>, na aba <strong>Git</strong> do cliente, lista
-            cada repositório com o nome da pasta do clone, o endereço do remoto, o caminho local e a
-            situação do Git. Logo abaixo fica a seção do
-            <a href="git-autosync.html#aba-git-do-cliente">Git AutoSync</a>. Sem repositório, a
-            seção diz <strong>Nenhum repositório cadastrado para este cliente.</strong>
+            A seção <strong>Diretórios</strong>, na aba <strong>Diretórios</strong> do cliente,
+            lista cada pasta com o nome dela, o caminho e, quando há, o endereço do remoto. Pasta
+            que é repositório Git ganha também o selo da situação do Git, com a branch e as
+            pendências; pasta sem Git fica sem selo, o que não é erro. Logo abaixo fica a seção do
+            <a href="git-autosync.html#aba-git-do-cliente">Git AutoSync</a>. Sem pasta cadastrada, a
+            seção diz
+            <strong>Nenhum diretório cadastrado para este cliente.</strong>
           </p>
 
           <h3>Passo a passo</h3>
           <ol class="passos">
             <li>
               Na tela <strong>Clientes</strong>, escolha o cliente e clique na aba
-              <strong>Git</strong>.
+              <strong>Diretórios</strong>.
               <figure>
                 <img
                   src="img/repositorios-git/aba-git-01-aba.webp"
-                  alt="Aba Git do cliente destacada"
+                  alt="Aba Diretórios do cliente destacada"
                   width="1264"
                   height="821"
                   loading="lazy"
@@ -84,12 +87,12 @@
               </figure>
             </li>
             <li>
-              Cada linha mostra o repositório; a seta ao lado do endereço abre o remoto, e os botões
-              à direita editam, excluem e abrem a pasta, o terminal, a IDE e o MCP.
+              Cada linha mostra uma pasta; a seta ao lado do endereço abre o remoto, e os botões à
+              direita editam, excluem e abrem a pasta, o terminal, a IDE, o assistente e o MCP.
               <figure>
                 <img
                   src="img/repositorios-git/aba-git-02-lista.webp"
-                  alt="Seção Repositórios da aba Git destacada"
+                  alt="Seção Diretórios da aba Diretórios destacada"
                   width="1264"
                   height="821"
                   loading="lazy"
@@ -97,18 +100,32 @@
               </figure>
             </li>
           </ol>
+          <p class="nota">
+            Nos perfis Consultor, Analista e Gerente de Projetos, a aba Diretórios aparece, mas os
+            recursos de Git vêm ocultos: cada linha mostra só o nome, o caminho, o endereço e os
+            botões de abrir a pasta, editar e excluir. Sem selo, sem terminal, IDE, assistente ou
+            MCP. O perfil Desenvolvedor vê tudo. Para ligar o Git num desses perfis, marque a caixa
+            <a href="configuracoes.html#acessos-cliente-git">Git</a> em Configurações › Acessos.
+          </p>
 
           <h3>Configurações que dependem ou alteram</h3>
           <ul>
             <li>
-              <a href="configuracoes.html#acessos-cliente-git"
-                >Configurações › Acessos › Cadastro do cliente › Git</a
-              >: desmarcado, a aba Git some, e com ela o diagnóstico, as bolinhas da lista de
-              clientes e a seção do Git AutoSync.
+              <a href="configuracoes.html#acessos-cliente-diretorios"
+                >Configurações › Acessos › Cadastro do cliente › Diretórios</a
+              >: desmarcado, a aba Diretórios some, e com ela a seção do Git AutoSync do cliente.
             </li>
             <li>
-              <a href="configuracoes.html#acessos-perfil">Configurações › Acessos › Perfil</a>: os
-              perfis Consultor, Analista e Gerente de Projetos já vêm com a aba Git oculta.
+              <a href="configuracoes.html#acessos-cliente-git"
+                >Configurações › Acessos › Cadastro do cliente › Git</a
+              >: desmarcado, a aba continua, mas somem o selo e o diagnóstico, os botões de
+              terminal, IDE, assistente e MCP, as bolinhas da lista de clientes e os repositórios
+              com pendência do Resumo.
+            </li>
+            <li>
+              <a href="configuracoes.html#acessos-perfil">Configurações › Acessos › Perfil</a>:
+              Consultor, Analista e Gerente de Projetos já vêm com o Git oculto; Desenvolvedor vê
+              tudo.
             </li>
           </ul>
 
@@ -117,33 +134,35 @@
             <li><a href="clientes.html#lista-e-detalhe">Lista e detalhe do cliente</a></li>
             <li>
               Para trazer de uma vez os clones que já estão na máquina, use
-              <a href="importar-e-exportar.html#importar-repositorios"
-                >Importar repositórios locais</a
+              <a href="importar-e-exportar.html#importar-repositorios">Importar repositórios Git</a
               >.
             </li>
           </ul>
         </section>
 
         <section class="funcionalidade" id="cadastrar-repositorio">
-          <h2>Cadastrar repositório</h2>
+          <h2>Cadastrar diretório</h2>
           <p>
-            Vincula um repositório ao cliente com três campos obrigatórios: o
-            <strong>Caminho local</strong>, a pasta absoluta do clone (até 400 caracteres), a
-            <strong>Branch principal</strong>, pelo nome exato, e a
-            <strong>URL do repositório</strong>, http ou https (até 300 caracteres). A pasta pode
-            ainda não existir. O mesmo cliente não aceita a mesma URL duas vezes.
+            Vincula uma pasta ao cliente. Só o <strong>Diretório</strong> é obrigatório: o caminho
+            absoluto da pasta (até 400 caracteres), que pode ser um repositório Git ou não, e pode
+            ainda não existir. A <strong>Branch principal (opcional)</strong> vai pelo nome exato;
+            em branco, o HUB SNK tenta ler a branch padrão do remoto (a do <code>origin/HEAD</code>)
+            e, se não achar, deixa o diretório sem branch principal. A
+            <strong>URL do repositório (opcional)</strong>, quando preenchida, precisa ser http ou
+            https (até 300 caracteres). O mesmo cliente não aceita o mesmo diretório duas vezes, nem
+            a mesma URL, quando ela é informada.
           </p>
 
           <h3>Passo a passo</h3>
           <ol class="passos">
             <li>
-              Na aba <strong>Git</strong>, clique no <strong>+</strong> (<strong
-                >Adicionar repositório</strong
+              Na aba <strong>Diretórios</strong>, clique no <strong>+</strong> (<strong
+                >Adicionar diretório</strong
               >).
               <figure>
                 <img
                   src="img/repositorios-git/cadastrar-repositorio-01-botao.webp"
-                  alt="Botão Adicionar repositório destacado"
+                  alt="Botão Adicionar diretório destacado"
                   width="1264"
                   height="821"
                   loading="lazy"
@@ -151,17 +170,18 @@
               </figure>
             </li>
             <li>
-              Na janela <strong>Cadastrar repositório</strong>, preencha o
-              <strong>Caminho local</strong>, a <strong>Branch principal</strong> e a
-              <strong>URL do repositório</strong>. O botão de pasta ao lado do caminho abre o
-              seletor de pastas do sistema; o campo continua editável. Com a pasta já clonada, a
-              <strong>Branch principal</strong> vem preenchida com a branch padrão do remoto (a do
-              <code>origin/HEAD</code>); corrija se a principal for outra.
+              Na janela <strong>Cadastrar diretório</strong> (<strong
+                >Informe a pasta. Branch e URL são opcionais.</strong
+              >), preencha o <strong>Diretório</strong> e, se quiser, a
+              <strong>Branch principal</strong> e a <strong>URL do repositório</strong>. O botão de
+              pasta ao lado do diretório abre o seletor de pastas do sistema; o campo continua
+              editável. Com a pasta já clonada, a <strong>Branch principal</strong> vem preenchida
+              com a branch padrão do remoto; corrija se a principal for outra.
               <!-- print-pendente: sistema: seletor de pasta do Windows -->
               <figure>
                 <img
                   src="img/repositorios-git/cadastrar-repositorio-02-formulario.webp"
-                  alt="Janela Cadastrar repositório preenchida"
+                  alt="Janela Cadastrar diretório preenchida"
                   width="1264"
                   height="821"
                   loading="lazy"
@@ -169,12 +189,12 @@
               </figure>
             </li>
             <li>
-              Clique em <strong>Salvar</strong>. O repositório entra na lista, já com o diagnóstico,
-              e o aviso <strong>Repositório cadastrado.</strong> confirma.
+              Clique em <strong>Salvar</strong>. O diretório entra na lista, já com o diagnóstico
+              quando é repositório Git, e o aviso <strong>Diretório cadastrado.</strong> confirma.
               <figure>
                 <img
                   src="img/repositorios-git/cadastrar-repositorio-03-salvo.webp"
-                  alt="Repositório novo na lista do cliente"
+                  alt="Diretório novo na lista do cliente"
                   width="1264"
                   height="821"
                   loading="lazy"
@@ -193,25 +213,25 @@
 
           <h3>Depende de</h3>
           <ul>
-            <li><a href="#aba-git">Ver os repositórios do cliente</a></li>
+            <li><a href="#aba-git">Ver os diretórios do cliente</a></li>
           </ul>
         </section>
 
         <section class="funcionalidade" id="editar-e-excluir">
-          <h2>Editar e excluir repositório</h2>
+          <h2>Editar e excluir diretório</h2>
           <p>
-            Troca o caminho local ou a URL, com as mesmas regras do cadastro, ou tira o repositório
-            do cliente. Excluir não apaga a pasta do clone nem o tira do Git AutoSync.
+            Troca o diretório, a branch ou a URL, com as mesmas regras do cadastro, ou tira o
+            diretório do cliente. Excluir não apaga a pasta nem a tira do Git AutoSync.
           </p>
 
           <h3>Passo a passo</h3>
           <ol class="passos">
             <li>
-              Na linha do repositório, clique no lápis (<strong>Editar repositório</strong>).
+              Na linha do diretório, clique no lápis (<strong>Editar diretório</strong>).
               <figure>
                 <img
                   src="img/repositorios-git/editar-e-excluir-01-editar.webp"
-                  alt="Botão Editar repositório destacado"
+                  alt="Botão Editar diretório destacado"
                   width="1264"
                   height="821"
                   loading="lazy"
@@ -219,12 +239,12 @@
               </figure>
             </li>
             <li>
-              Na janela <strong>Editar repositório</strong>, ajuste e clique em
-              <strong>Salvar</strong>. O aviso <strong>Repositório atualizado.</strong> confirma.
+              Na janela <strong>Editar diretório</strong>, ajuste e clique em
+              <strong>Salvar</strong>. O aviso <strong>Diretório atualizado.</strong> confirma.
               <figure>
                 <img
                   src="img/repositorios-git/editar-e-excluir-02-formulario.webp"
-                  alt="Janela Editar repositório"
+                  alt="Janela Editar diretório"
                   width="1264"
                   height="821"
                   loading="lazy"
@@ -232,13 +252,12 @@
               </figure>
             </li>
             <li>
-              Para excluir, clique na lixeira (<strong>Excluir repositório</strong>) e confirme em
-              <strong>Excluir</strong>. Não há como desfazer; o aviso
-              <strong>Repositório excluído.</strong> confirma.
+              Para excluir, clique na lixeira (<strong>Excluir diretório</strong>) e confirme em
+              <strong>Excluir</strong>. Não há como desfazer.
               <figure>
                 <img
                   src="img/repositorios-git/editar-e-excluir-03-confirmar.webp"
-                  alt="Janela de confirmação Excluir repositório"
+                  alt="Janela de confirmação Excluir diretório"
                   width="1264"
                   height="821"
                   loading="lazy"
@@ -252,7 +271,7 @@
 
           <h3>Depende de</h3>
           <ul>
-            <li><a href="#cadastrar-repositorio">Cadastrar repositório</a></li>
+            <li><a href="#cadastrar-repositorio">Cadastrar diretório</a></li>
             <li>
               Para tirar também do Git AutoSync, use a
               <a href="git-autosync.html#aba-git-do-cliente">seção AutoSync</a> antes de excluir.
@@ -263,21 +282,25 @@
         <section class="funcionalidade" id="diagnostico">
           <h2>Diagnóstico do Git</h2>
           <p>
-            Todo repositório com pasta local ganha um selo com a bolinha da situação, a branch atual
-            e a pendência mais grave, com <strong>+N</strong> quando há outras. Verde está
-            sincronizado com o remoto, amarelo tem pendência, vermelho precisa de ação e cinza não
-            pôde ser verificado. O diagnóstico lê o disco e compara com a última posição do remoto
-            que o clone conhece (a do último <code>fetch</code>). A única ida à rede é a consulta ao
-            remoto (<code>git fetch</code>, sem pedir senha), feita só nos repositórios que estão na
-            branch principal: ao recarregar o cliente e a cada 30 minutos. Falhou, o selo mostra
-            remoto não consultado.
+            Todo diretório que é repositório Git ganha um selo com a bolinha da situação, a branch
+            atual e a pendência mais grave, com <strong>+N</strong> quando há outras. Pasta que
+            existe mas não tem Git fica sem selo e sem pendência, e o cliente que só tem pastas
+            assim entra no filtro <strong>Sem Git</strong>; pasta que não existe é erro (<strong
+              >A pasta … não existe.</strong
+            >). Verde está sincronizado com o remoto, amarelo tem pendência, vermelho precisa de
+            ação e cinza não pôde ser verificado. O diagnóstico lê o disco e compara com a última
+            posição do remoto que o clone conhece (a do último <code>fetch</code>). A única ida à
+            rede é a consulta ao remoto (<code>git fetch</code>, sem pedir senha), feita só nos
+            repositórios que estão na branch principal: ao recarregar o cliente e a cada 30 minutos.
+            Falhou, o selo mostra remoto não consultado.
           </p>
 
           <h3>Passo a passo</h3>
           <ol class="passos">
             <li>
-              Abra a aba <strong>Git</strong> do cliente: o selo aparece sozinho. Passe o mouse
-              sobre ele para ver a situação, o provedor (GitHub ou GitLab) e a hora da verificação.
+              Abra a aba <strong>Diretórios</strong> do cliente: o selo aparece sozinho. Passe o
+              mouse sobre ele para ver a situação, o provedor (GitHub ou GitLab) e a hora da
+              verificação.
               <figure>
                 <img
                   src="img/repositorios-git/diagnostico-01-verde.webp"
@@ -302,7 +325,7 @@
               </figure>
             </li>
             <li>
-              Em vermelho, o repositório precisa de ação: pasta que não existe, repositório sem
+              Em vermelho, o diretório precisa de ação: pasta que não existe, repositório sem
               remoto, conflito, operação pela metade ou <code>.sankhya-mcp.env</code> rastreado pelo
               Git.
               <figure>
@@ -333,13 +356,16 @@
             <li>
               <a href="configuracoes.html#acessos-cliente-git"
                 >Configurações › Acessos › Cadastro do cliente › Git</a
-              >
+              >: desmarcado, o selo some.
             </li>
           </ul>
 
           <h3>Depende de</h3>
           <ul>
-            <li><a href="#cadastrar-repositorio">Cadastrar repositório</a> com caminho local</li>
+            <li>
+              <a href="#cadastrar-repositorio">Cadastrar diretório</a> numa pasta com repositório
+              Git
+            </li>
             <li>
               Alimenta: <a href="clientes.html#situacao-do-git">bolinhas da situação do Git</a>,
               <a href="clientes.html#filtrar-pela-situacao-do-git">filtro pela situação do Git</a> e
@@ -387,19 +413,19 @@
             </li>
           </ol>
           <p class="nota">
-            Vermelho: pasta inexistente ou que não é repositório, sem remoto, merge, rebase,
-            cherry-pick ou revert pela metade, conflito e <code>.sankhya-mcp.env</code> rastreado.
-            Amarelo: remoto diferente da URL cadastrada, arquivos alterados ou novos fora do
-            <code>.gitignore</code>, commits não enviados, branch sem upstream, stash e repositório
-            sem commits.
+            Vermelho: pasta inexistente (o <code>git clone</code> só é sugerido quando o diretório
+            tem URL), sem remoto, merge, rebase, cherry-pick ou revert pela metade, conflito e
+            <code>.sankhya-mcp.env</code> rastreado. Amarelo: remoto diferente da URL cadastrada
+            (quando há URL), arquivos alterados ou novos fora do <code>.gitignore</code>, commits
+            não enviados, branch sem upstream, stash e repositório sem commits. Pasta sem Git não
+            tem pendência.
           </p>
-          <p>As pendências da <strong>branch principal</strong>, e o que fazer em cada uma:</p>
+          <p>
+            As pendências da <strong>branch principal</strong>, e o que fazer em cada uma. Diretório
+            sem branch principal (nem informada, nem achada no <code>origin/HEAD</code>) não tem
+            nenhuma delas:
+          </p>
           <ul>
-            <li>
-              <strong>Branch principal não informada</strong> (amarelo): edite o cadastro e informe
-              a branch. Repositórios antigos são preenchidos sozinhos quando o clone tem o
-              <code>origin/HEAD</code>.
-            </li>
             <li>
               <strong>Fora da branch principal</strong> (amarelo): o repositório está em outra
               branch ou com o HEAD desanexado. Rode <code>git switch &lt;principal&gt;</code>.
@@ -463,10 +489,11 @@
         <section class="funcionalidade" id="abrir-pasta-terminal-ou-ide">
           <h2>Abrir a pasta, o terminal, a IDE ou o assistente</h2>
           <p>
-            Quatro botões na linha do repositório agem sobre a pasta do clone: a pasta abre no
-            gerenciador de arquivos; o terminal abre já na pasta; a IDE abre a pasta como projeto; e
-            a estrela abre um terminal novo na pasta já rodando o assistente de IA, que continua
-            aberto quando você sai dele. Só aparecem em repositório com caminho local.
+            Quatro botões na linha do diretório agem sobre a pasta: a pasta abre no gerenciador de
+            arquivos; o terminal abre já na pasta; a IDE abre a pasta como projeto; e a estrela abre
+            um terminal novo na pasta já rodando o assistente de IA, que continua aberto quando você
+            sai dele. O de abrir a pasta aparece sempre; o terminal, a IDE e o assistente somem com
+            o Git oculto em Configurações › Acessos.
           </p>
 
           <h3>Passo a passo</h3>
@@ -526,11 +553,16 @@
                 >Configurações › Geral › Executável da IDE</a
               >: obrigatório para o botão da IDE.
             </li>
+            <li>
+              <a href="configuracoes.html#acessos-cliente-git"
+                >Configurações › Acessos › Cadastro do cliente › Git</a
+              >: desmarcado, somem o terminal, a IDE e o assistente; a pasta continua.
+            </li>
           </ul>
 
           <h3>Depende de</h3>
           <ul>
-            <li><a href="#cadastrar-repositorio">Cadastrar repositório</a> com caminho local</li>
+            <li><a href="#cadastrar-repositorio">Cadastrar diretório</a></li>
             <li>
               Os mesmos botões aparecem na
               <a href="buscas-e-atalhos.html#acoes-do-repositorio">busca rápida</a>.
@@ -544,9 +576,9 @@
         </section>
 
         <section class="funcionalidade" id="mcp-do-repositorio">
-          <h2><code>.sankhya-mcp.env</code> do repositório</h2>
+          <h2><code>.sankhya-mcp.env</code> do diretório</h2>
           <p>
-            Grava, na raiz do clone, o arquivo <code>.sankhya-mcp.env</code> com o banco que o
+            Grava, na raiz do diretório, o arquivo <code>.sankhya-mcp.env</code> com o banco que o
             sankhya-schema-mcp deve usar: host, porta, service name, usuário e senha. Os dados podem
             ser importados do banco vinculado a uma base do mesmo cliente e não vão para o cadastro.
             A tomada fica verde quando o arquivo tem as cinco variáveis preenchidas.
@@ -555,8 +587,7 @@
           <h3>Passo a passo</h3>
           <ol class="passos">
             <li>
-              Na linha do repositório, clique na tomada (<strong
-                >Banco de dados do MCP Claude</strong
+              Na linha do diretório, clique na tomada (<strong>Banco de dados do MCP Claude</strong
               >).
               <figure>
                 <img
@@ -569,8 +600,9 @@
               </figure>
             </li>
             <li>
-              Na janela <strong>Banco de dados do MCP Claude</strong>, o subtítulo diz se o arquivo
-              foi lido ou será criado. Escolha a base na lista e clique em <strong>Importar</strong>
+              Na janela <strong>Configurações MCP Sankhya Schema</strong>, o subtítulo diz se o
+              arquivo foi lido ou será criado. Escolha a base na lista e clique em
+              <strong>Importar</strong>
               para preencher os campos. Sem base com banco vinculado, a lista diz
               <strong>Nenhuma base com banco configurado</strong>.
               <figure>
@@ -604,7 +636,13 @@
           </p>
 
           <h3>Configurações que dependem ou alteram</h3>
-          <p>Nenhuma.</p>
+          <ul>
+            <li>
+              <a href="configuracoes.html#acessos-cliente-git"
+                >Configurações › Acessos › Cadastro do cliente › Git</a
+              >: desmarcado, a tomada some.
+            </li>
+          </ul>
 
           <h3>Depende de</h3>
           <ul>

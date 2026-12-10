@@ -7,18 +7,22 @@ dispara cada cor. O [README](../README.md) traz o resumo; aqui está o detalhe.
 ## Cadastro de clientes
 
 Cada cliente reúne **bases** (a URL do ERP, com usuário, senha e o banco de dados
-vinculado), **repositórios** Git, **links** avulsos, **projetos** (com anotações e
+vinculado), **diretórios** (pastas na máquina, com ou sem Git), **links** avulsos, **projetos** (com anotações e
 links próprios), **contatos**, as **anotações** e os **nomes completos** — as
 razões sociais dele no Sankhya, que casam o cliente com a agenda e as OS.
 
 Nomes de cliente não se repetem. Nas bases, a mesma URL pode aparecer várias
 vezes desde que o usuário mude — assim dá para cadastrar um acesso de
-administração e outro de consulta na mesma base. Repositório com URL repetida no
-mesmo cliente é recusado. Todas as comparações ignoram maiúsculas e espaços nas
+administração e outro de consulta na mesma base. Diretório repetido no mesmo
+cliente é recusado; a URL do repositório também, mas só quando está preenchida. Todas as comparações ignoram maiúsculas e espaços nas
 pontas.
 
 Cada base tem no máximo um banco de dados. A senha não é aparada: espaço nas
 pontas pode fazer parte dela.
+
+No cadastro de uma base nova, digitar uma URL com `teste` (em qualquer caixa)
+já troca o tipo para Teste. Apagar a palavra não volta o tipo, e na edição de
+uma base existente o tipo nunca muda sozinho.
 
 ## Onde os links abrem
 
@@ -206,13 +210,14 @@ bloco sem `Cliente:`, base sem URL ou com URL que não é `http`/`https`, banco 
 dados incompleto e URL repetida no mesmo cliente (vale a primeira). O resto do
 arquivo entra normalmente.
 
-## Os botões do repositório
+## Os botões do diretório
 
-Repositório com **caminho local** cadastrado ganha cinco botões na própria
-linha: **Arquivos** abre a pasta no gerenciador de arquivos, **Shell** abre o
+Cada diretório cadastrado ganha cinco botões na própria linha: **Arquivos** abre a pasta no gerenciador de arquivos, **Shell** abre o
 terminal já posicionado nela, **Abrir IDE** (`{ }`) abre a pasta como projeto
 na IDE configurada em _Configurações_, a **estrela** abre o assistente de IA
-num terminal novo na pasta e a **tomada** edita o `.sankhya-mcp.env`.
+num terminal novo na pasta e a **tomada** edita o `.sankhya-mcp.env`. Com a caixa
+**Git** de _Configurações_ › _Acessos_ desmarcada, sobra só **Arquivos**, ao lado de
+editar e excluir.
 
 O botão **Abrir IDE** chama o executável cadastrado no campo **Executável da
 IDE** (_Configurações_ › _Geral_), passando a pasta do repositório como
@@ -661,18 +666,19 @@ um assistente que leia o arquivo.
 O HUB SNK atende perfis diferentes, e cada um vê só o que usa. Em
 **Configurações › Acessos** ficam o **Perfil** e uma caixa por funcionalidade:
 as abas **Local**, **Agenda**, **OS**, **Contatos** e **Git** (o Git AutoSync) do menu
-principal, o botão **Lembretes** do painel de notificações e as abas **Bases**, **Git**,
-**Projetos**, **Agenda**, **OS** e **Contatos** do cadastro do cliente. A seção
-**AutoSync** da aba Git do cliente tem caixa própria e some junto com a aba.
+principal, o botão **Lembretes** do painel de notificações e as abas **Bases**, **Diretórios**,
+**Projetos**, **Agenda**, **OS** e **Contatos** do cadastro do cliente, mais a caixa
+**Git** do cadastro do cliente, que liga os recursos de Git (abaixo). A seção
+**AutoSync** da aba Diretórios tem caixa própria e some junto com a aba.
 **Clientes** e a aba **Geral** do cliente não entram na lista: sem elas a tela
 abriria vazia.
 
-| Perfil             | Oculto no preset                                  |
-| ------------------ | ------------------------------------------------- |
-| Desenvolvedor      | nada                                              |
-| Consultor          | aba Git do cliente e aba Git do menu              |
-| Analista           | aba Git do cliente e aba Git do menu              |
-| Gerente de projeto | aba Git do cliente, aba Git do menu e a aba Local |
+| Perfil             | Oculto no preset                                     |
+| ------------------ | ---------------------------------------------------- |
+| Desenvolvedor      | nada                                                 |
+| Consultor          | Git do cliente e aba Git AutoSync do menu            |
+| Analista           | Git do cliente e aba Git AutoSync do menu            |
+| Gerente de projeto | Git do cliente, aba Git AutoSync do menu e aba Local |
 
 O perfil é perguntado no assistente de boas-vindas (abaixo), e o preset dele vale
 desde a primeira abertura. Trocar o perfil na aba Acessos marca as caixas do preset;
@@ -681,9 +687,18 @@ alterados recarrega o Painel, que volta montado do zero com os acessos novos; as
 do Sankhya e das bases continuam abertas. Reinstalar ou atualizar não desfaz o ajuste:
 os acessos ficam no `configuracao.json`, na pasta de dados.
 
-Ocultar a aba **Git** do cliente leva junto o que só existe por causa dos
-repositórios: o filtro por situação do Git, as bolinhas do Git no topo e na lista
-de clientes, a aba **MCP** das configurações e a seção AutoSync da própria aba.
+Todos os perfis veem a aba **Diretórios**; ocultá-la tira só a aba (e a seção
+AutoSync dentro dela). Ocultar o **Git** do cliente deixa a aba e leva junto o que só
+existe por causa dos repositórios: o selo e a situação Git de cada diretório, o filtro
+por situação do Git, as bolinhas do Git no topo e na lista de clientes, a seção
+**Repositórios com pendência** do Resumo do dia, os repositórios na busca rápida, a aba
+**MCP** e o grupo do assistente de IA do repositório nas configurações, e os botões de
+terminal, IDE, assistente de IA e MCP de cada linha. Sem o Git, a linha do diretório
+mostra só abrir a pasta, editar e excluir.
+
+Na atualização para a versão com a aba Diretórios, a caixa Git herda o estado da antiga
+aba Git: fica oculta só se ela estava oculta, em qualquer perfil. Depois, quem não é
+desenvolvedor passa a ver a aba Diretórios uma vez; dá para ocultar de novo na aba Acessos.
 
 ### Terceiro
 
@@ -745,11 +760,12 @@ só amd64.
 
 ## Diagnóstico dos repositórios Git
 
-Todo repositório com **caminho local** é verificado e ganha um selo na própria
+Todo diretório que é repositório Git é verificado e ganha um selo na própria
 linha, com a branch atual e a pendência mais grave. O clique no selo abre a
 lista completa, cada item com o comando que resolve e um botão de copiar. Na
 lista de clientes, uma bolinha resume a pior situação entre os repositórios
-daquele cliente.
+daquele cliente. Pasta que existe e não é repositório Git fica sem selo, sem pendência
+e sem erro; o cliente que só tem pastas assim entra no chip **Sem Git** do filtro.
 
 As cores nunca aparecem sozinhas — sempre acompanham o texto da pendência:
 
@@ -764,19 +780,18 @@ O que é verificado, e com que gravidade:
 
 | Pendência                                                                                  | Gravidade |
 | ------------------------------------------------------------------------------------------ | --------- |
-| A pasta cadastrada não existe, ou existe e não é um repositório Git                        | Vermelho  |
+| A pasta cadastrada não existe (`git clone` sugerido só quando há URL)                      | Vermelho  |
 | O repositório local não tem remoto vinculado                                               | Vermelho  |
 | Merge, rebase, cherry-pick ou revert pela metade                                           | Vermelho  |
 | Arquivos com conflito não resolvido                                                        | Vermelho  |
 | `.sankhya-mcp.env` rastreado pelo Git — a senha do banco vai para o remoto no próximo push | Vermelho  |
-| O remoto aponta para endereço diferente da URL cadastrada no HUB SNK                       | Amarelo   |
+| O remoto aponta para endereço diferente da URL cadastrada no HUB SNK (quando há URL)       | Amarelo   |
 | Arquivos rastreados alterados e não commitados                                             | Amarelo   |
 | Arquivos novos fora do controle de versão e fora do `.gitignore`                           | Amarelo   |
 | Commits locais ainda não enviados ao remoto                                                | Amarelo   |
 | A branch atual não tem upstream — os commits dela só existem nesta máquina                 | Amarelo   |
 | Alterações guardadas no stash                                                              | Amarelo   |
 | O repositório ainda não tem nenhum commit                                                  | Amarelo   |
-| A branch principal não foi informada no cadastro                                           | Amarelo   |
 | A branch atual não é a principal cadastrada (inclui HEAD desanexado)                       | Amarelo   |
 | Na principal, atrás do remoto (`git pull --ff-only`)                                       | Amarelo   |
 | Na principal, atrás do remoto e com alterações locais — atualizar antes de commitar        | Amarelo   |
@@ -788,12 +803,14 @@ O provedor (GitHub ou GitLab) é deduzido do host do remoto. GitLab instalado no
 domínio da empresa (`gitlab.suaempresa.com.br`) é reconhecido pelo nome no host;
 um domínio sem pista nenhuma fica como desconhecido, sem palpite.
 
-A **branch principal** é um campo obrigatório do repositório (nome exato, sem curinga).
-Ao informar a pasta local no cadastro, o campo é preenchido com a branch padrão do remoto,
-lida do arquivo `.git/refs/remotes/origin/HEAD` sem rodar `git`. Repositórios antigos, sem
-o campo, recebem o mesmo valor na leitura do `clientes.json`; sem o `origin/HEAD`, ficam
-com a pendência de branch não informada (a branch atual nunca é usada como palpite). Na
-importação em lote o campo é opcional e segue a mesma detecção.
+No cadastro do diretório só o **Diretório** é obrigatório. A **branch principal**
+(nome exato, sem curinga) e a **URL do repositório** (http ou https) são opcionais. Ao
+informar a pasta, a branch é preenchida com a branch padrão do remoto, lida do arquivo
+`.git/refs/remotes/origin/HEAD` sem rodar `git`; em branco, o HUB SNK tenta a mesma
+leitura. Sem o `origin/HEAD`, o diretório fica sem branch principal: sem pendência de
+branch e sem aviso de principal atrás do remoto (a branch atual nunca é usada como
+palpite). A importação de repositórios Git segue a mesma detecção e aceita repositório
+sem remoto http ou https, que entra sem URL.
 
 As pendências de atraso só valem na branch principal. Em qualquer outra branch o
 diagnóstico acusa apenas que o repositório está fora da principal.
@@ -827,7 +844,7 @@ do HUB SNK e é instalado pela própria aba **Git AutoSync** (veja
 [Distribuição](distribuicao.md#o-git-autosync)). Ele faz commit e push dos
 repositórios cadastrados nele nos horários de uma tarefa do Agendador do Windows. O
 HUB SNK mostra e controla esse trabalho em três lugares: a aba **Git AutoSync** do
-menu principal, a seção **AutoSync** no fim da aba **Git** do cliente e a engrenagem
+menu principal, a seção **AutoSync** no fim da aba **Diretórios** do cliente e a engrenagem
 no canto superior direito da aba **Git AutoSync**.
 
 **O HUB SNK nunca grava o `config.json` do Git AutoSync.** Os arquivos da pasta dele
@@ -838,7 +855,7 @@ atômica: uma escrita por fora perderia o que a bandeja ou a tarefa agendada
 gravassem ao mesmo tempo, e mudar os horários só no arquivo deixaria o Agendador
 dizendo outra coisa.
 
-### A aba Git do menu
+### A aba Git AutoSync do menu
 
 O cabeçalho tem sempre o ícone de informação, que explica o que é o Git AutoSync e
 abre o repositório dele. Sem o Git AutoSync instalado, as seções abaixo aparecem
@@ -893,14 +910,17 @@ A comparação de caminhos unifica as barras, ignora a barra final e não difere
 maiúsculas: o `config.json` mistura `C:/...` e `C:\...`, e o Windows não distingue
 caixa. O caminho mandado ao CLI é sempre o original.
 
-| Situação                                    | Selo                                                  | Botão                                                |
-| ------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------- |
-| Fora do Git AutoSync                        | Fora do Git AutoSync                                  | **Adicionar**: entra como alvo próprio               |
-| Alvo próprio ativo                          | No Git AutoSync                                       | **Tirar**: sai do `config.json`                      |
-| Dentro de uma pasta-raiz, ativo             | No Git AutoSync pela pasta `<raiz>`                   | **Tirar**: vai para a lista de exclusão da raiz      |
-| Dentro de uma pasta-raiz, excluído          | Excluído da pasta `<raiz>`                            | **Reativar**: sai da lista de exclusão               |
-| Alvo próprio desligado (`enabled: false`)   | Desligado no Git AutoSync                             | **Reativar**: sai e entra de novo, como alvo próprio |
-| A pasta não existe ou não é repositório Git | A pasta não existe / A pasta não é um repositório Git | Nenhum, ou **Tirar** se ele for alvo próprio         |
+Pasta sem Git não entra nesta seção, a não ser que o Git AutoSync ainda a tenha como alvo
+próprio (o `.git` sumiu depois): aí ela aparece, para poder ser tirada de lá.
+
+| Situação                                                      | Selo                                                  | Botão                                                |
+| ------------------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------- |
+| Fora do Git AutoSync                                          | Fora do Git AutoSync                                  | **Adicionar**: entra como alvo próprio               |
+| Alvo próprio ativo                                            | No Git AutoSync                                       | **Tirar**: sai do `config.json`                      |
+| Dentro de uma pasta-raiz, ativo                               | No Git AutoSync pela pasta `<raiz>`                   | **Tirar**: vai para a lista de exclusão da raiz      |
+| Dentro de uma pasta-raiz, excluído                            | Excluído da pasta `<raiz>`                            | **Reativar**: sai da lista de exclusão               |
+| Alvo próprio desligado (`enabled: false`)                     | Desligado no Git AutoSync                             | **Reativar**: sai e entra de novo, como alvo próprio |
+| A pasta não existe, ou não é repositório Git e é alvo próprio | A pasta não existe / A pasta não é um repositório Git | Nenhum, ou **Tirar** se ele for alvo próprio         |
 
 Tirar um repositório de pasta-raiz nunca remove a raiz, que levaria junto todos os
 outros repositórios dela. E repositório dentro de uma raiz já cadastrada não vira alvo

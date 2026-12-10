@@ -33,6 +33,7 @@ import {
   NomeDeClienteDuplicadoError,
   NomeDeProjetoDuplicadoError,
   ProjetoNaoEncontradoError,
+  DiretorioDuplicadoError,
   RepositorioDuplicadoNaImportacaoError,
   RepositorioNaoEncontradoError,
   UrlDeLinkDuplicadaError,
@@ -167,27 +168,26 @@ const esquemaDeImportacaoDeFavoritos = z.object({
 
 const TAMANHO_MAXIMO_DA_BRANCH = 255;
 
-const esquemaDeBranchPrincipal = z
-  .string({ error: 'Informe a branch principal.' })
-  .trim()
-  .min(1, 'Informe a branch principal.')
-  .max(
-    TAMANHO_MAXIMO_DA_BRANCH,
-    `A branch principal deve ter no máximo ${TAMANHO_MAXIMO_DA_BRANCH} caracteres.`,
-  );
-
+/* Branch e URL são opcionais: vazio vale ausente, e a branch o servidor tenta deduzir do `origin/HEAD`. */
 const esquemaDeDadosDeRepositorio = z.object({
-  branchPrincipal: esquemaDeBranchPrincipal,
+  branchPrincipal: z
+    .string()
+    .trim()
+    .max(
+      TAMANHO_MAXIMO_DA_BRANCH,
+      `A branch principal deve ter no máximo ${TAMANHO_MAXIMO_DA_BRANCH} caracteres.`,
+    )
+    .optional(),
   url: z
-    .string({ error: 'Informe a URL do repositório.' })
+    .string()
     .trim()
-    .min(1, 'Informe a URL do repositório.')
     .max(TAMANHO_MAXIMO_DA_URL, `A URL deve ter no máximo ${TAMANHO_MAXIMO_DA_URL} caracteres.`)
-    .refine(ehUrlHttpValida, 'Informe uma URL http ou https válida.'),
+    .refine((url) => url === '' || ehUrlHttpValida(url), 'Informe uma URL http ou https válida.')
+    .optional(),
   caminhoLocal: z
-    .string({ error: 'Informe o caminho local do repositório.' })
+    .string({ error: 'Informe o diretório.' })
     .trim()
-    .min(1, 'Informe o caminho local do repositório.')
+    .min(1, 'Informe o diretório.')
     .max(
       TAMANHO_MAXIMO_DO_CAMINHO,
       `O caminho deve ter no máximo ${TAMANHO_MAXIMO_DO_CAMINHO} caracteres.`,
@@ -203,8 +203,6 @@ const esquemaDeImportacaoDeRepositorios = z.object({
   repositorios: z
     .array(
       esquemaDeDadosDeRepositorio.extend({
-        /* Opcional (vazio vale ausente): a varredura não sabe a branch; o servidor tenta o `origin/HEAD`. */
-        branchPrincipal: z.string().trim().max(TAMANHO_MAXIMO_DA_BRANCH).optional(),
         nomeDoCliente: esquemaDeDadosDeCliente.shape.nome,
       }),
     )
@@ -372,7 +370,7 @@ function responderErroDeDominio(resposta: FastifyReply, erro: unknown): FastifyR
   }
 
   if (erro instanceof RepositorioNaoEncontradoError) {
-    return resposta.status(404).send({ mensagem: 'Repositório não encontrado.' });
+    return resposta.status(404).send({ mensagem: 'Diretório não encontrado.' });
   }
 
   if (erro instanceof LinkNaoEncontradoError) {
@@ -389,6 +387,7 @@ function responderErroDeDominio(resposta: FastifyReply, erro: unknown): FastifyR
     erro instanceof BaseJaCadastradaError ||
     erro instanceof FavoritoDuplicadoNaImportacaoError ||
     erro instanceof UrlDeRepositorioDuplicadaError ||
+    erro instanceof DiretorioDuplicadoError ||
     erro instanceof RepositorioDuplicadoNaImportacaoError ||
     erro instanceof UrlDeLinkDuplicadaError ||
     erro instanceof NomeDeProjetoDuplicadoError
@@ -427,7 +426,7 @@ export function registrarRotasDeClientes(
       (candidato) => candidato.id === idDoRepositorio,
     );
     if (!repositorioGit) {
-      await resposta.status(404).send({ mensagem: 'Repositório não encontrado.' });
+      await resposta.status(404).send({ mensagem: 'Diretório não encontrado.' });
       return null;
     }
 

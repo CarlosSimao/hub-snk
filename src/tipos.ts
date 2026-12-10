@@ -217,6 +217,8 @@ export const FUNCIONALIDADES = [
   'contatos',
   'cliente.bases',
   'cliente.repositorios',
+  /* Situação, filtro e indicadores do Git, MCP e os botões de terminal, IDE e assistente de cada diretório. */
+  'cliente.git',
   'cliente.projetos',
   'cliente.agenda',
   'cliente.os',
@@ -293,20 +295,21 @@ export interface Base {
 }
 
 /**
- * Repositório Git remoto de um cliente.
+ * Diretório de um cliente (aba Diretórios): qualquer pasta, com ou sem Git.
  *
  * O nome carrega o sufixo `Git` para não se confundir com `RepositorioClientes`,
- * que é a camada de persistência e não uma entidade.
+ * que é a camada de persistência e não uma entidade; vem de quando todo item era
+ * repositório Git.
  */
 export interface RepositorioGit {
   id: string;
-  url: string;
-  /** Pasta do clone na máquina. Ausente quando o repositório não foi clonado. */
+  /** Página do repositório remoto (http/https). Ausente em pasta sem Git ou sem remoto. */
+  url?: string;
+  /** Pasta na máquina. Obrigatória no cadastro; ausente só em repositório antigo não clonado. */
   caminhoLocal?: string;
   /**
-   * Branch em que o projeto deve estar e que deve acompanhar o remoto. Obrigatória no
-   * cadastro; ausente só em repositório antigo cujo `origin/HEAD` não deu para ler, que
-   * fica com a pendência `branch-principal-nao-informada` até ser editado.
+   * Branch em que o projeto deve estar e que deve acompanhar o remoto. Opcional: sem ela
+   * (e sem `origin/HEAD` para deduzi-la ao salvar) a comparação com a principal não é feita.
    */
   branchPrincipal?: string;
 }

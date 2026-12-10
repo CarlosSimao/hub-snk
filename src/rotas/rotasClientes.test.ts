@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { after, describe, it } from 'node:test';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { RepositorioClientesArquivo } from '../repositorio/arquivo/repositorioClientesArquivo.ts';
@@ -131,51 +131,79 @@ describe('branchPrincipal do repositório', () => {
     return { servidor, idDoCliente: cliente.id, pastaDoRepositorio };
   }
 
-  it('exige a branch principal ao cadastrar', async () => {
+  it('branch vazia ao cadastrar vem do origin/HEAD; sem ele, fica sem branch', async () => {
     const { servidor, idDoCliente, pastaDoRepositorio } = await criarCenarioDeRepositorios();
-    const corpo = { url: 'https://exemplo.com/alfa.git', caminhoLocal: pastaDoRepositorio };
+    const pastaComum = mkdtempSync(join(pasta, 'comum-'));
 
     const semBranch = await servidor.inject({
       method: 'POST',
       url: `/api/clientes/${idDoCliente}/repositorios`,
-      payload: corpo,
+      payload: { caminhoLocal: pastaDoRepositorio, branchPrincipal: '   ', url: '' },
     });
-    const vazia = await servidor.inject({
+    const semGit = await servidor.inject({
       method: 'POST',
       url: `/api/clientes/${idDoCliente}/repositorios`,
-      payload: { ...corpo, branchPrincipal: '   ' },
-    });
-    const informada = await servidor.inject({
-      method: 'POST',
-      url: `/api/clientes/${idDoCliente}/repositorios`,
-      payload: { ...corpo, branchPrincipal: ' main ' },
+      payload: { caminhoLocal: pastaComum },
     });
 
-    assert.equal(semBranch.statusCode, 400);
-    assert.equal(vazia.statusCode, 400);
-    assert.equal(informada.statusCode, 201);
-    assert.equal(informada.json().branchPrincipal, 'main');
+    assert.equal(semBranch.statusCode, 201);
+    assert.equal(semBranch.json().branchPrincipal, 'develop');
+    assert.equal(semBranch.json().url, undefined);
+    assert.equal(semGit.statusCode, 201);
+    assert.deepEqual(Object.keys(semGit.json()).sort(), ['caminhoLocal', 'id']);
   });
 
-  it('exige a branch principal ao editar', async () => {
+  it('exige o diretório e recusa URL preenchida que não é http/https', async () => {
     const { servidor, idDoCliente, pastaDoRepositorio } = await criarCenarioDeRepositorios();
-    const criado = await servidor.inject({
+
+    const semDiretorio = await servidor.inject({
       method: 'POST',
       url: `/api/clientes/${idDoCliente}/repositorios`,
-      payload: {
-        url: 'https://exemplo.com/alfa.git',
-        caminhoLocal: pastaDoRepositorio,
-        branchPrincipal: 'main',
-      },
+      payload: { caminhoLocal: '  ' },
+    });
+    const urlInvalida = await servidor.inject({
+      method: 'POST',
+      url: `/api/clientes/${idDoCliente}/repositorios`,
+      payload: { caminhoLocal: pastaDoRepositorio, url: 'git@github.com:grupo/projeto.git' },
     });
 
-    const resposta = await servidor.inject({
+    assert.equal(semDiretorio.statusCode, 400);
+    assert.equal(semDiretorio.json().mensagem, 'Informe o diretório.');
+    assert.equal(urlInvalida.statusCode, 400);
+  });
+
+  it('recusa diretório repetido no cliente (maiúsculas e barra final) e URL repetida só se preenchida', async () => {
+    const { servidor, idDoCliente } = await criarCenarioDeRepositorios();
+    const cadastrar = (payload: object) =>
+      servidor.inject({
+        method: 'POST',
+        url: `/api/clientes/${idDoCliente}/repositorios`,
+        payload,
+      });
+
+    const alfa = join(pasta, 'Projetos', 'Alfa');
+
+    const primeiro = await cadastrar({ caminhoLocal: alfa });
+    const mesmaPasta = await cadastrar({ caminhoLocal: `${alfa.toUpperCase()}${sep}` });
+    const outraSemUrl = await cadastrar({ caminhoLocal: join(pasta, 'Beta') });
+    const comUrl = await cadastrar({ caminhoLocal: join(pasta, 'Gama'), url: 'https://x.com/g' });
+    const mesmaUrl = await cadastrar({
+      caminhoLocal: join(pasta, 'Delta'),
+      url: 'https://x.com/G',
+    });
+    const editarParaPastaRepetida = await servidor.inject({
       method: 'PUT',
-      url: `/api/clientes/${idDoCliente}/repositorios/${criado.json().id}`,
-      payload: { url: 'https://exemplo.com/alfa.git', caminhoLocal: pastaDoRepositorio },
+      url: `/api/clientes/${idDoCliente}/repositorios/${outraSemUrl.json().id}`,
+      payload: { caminhoLocal: `${alfa.toLowerCase()}/` },
     });
 
-    assert.equal(resposta.statusCode, 400);
+    assert.equal(primeiro.statusCode, 201);
+    assert.equal(mesmaPasta.statusCode, 409);
+    assert.match(mesmaPasta.json().mensagem, /diretório/);
+    assert.equal(outraSemUrl.statusCode, 201);
+    assert.equal(comUrl.statusCode, 201);
+    assert.equal(mesmaUrl.statusCode, 409);
+    assert.equal(editarParaPastaRepetida.statusCode, 409);
   });
 
   it('na importação em lote, a branch é opcional e vem do origin/HEAD quando ausente', async () => {
@@ -218,5 +246,35 @@ describe('branchPrincipal do repositório', () => {
     assert.equal(branchPorNome['Beta'], 'develop');
     assert.equal(branchPorNome['Gama'], 'producao');
     assert.equal(branchPorNome['Delta'], undefined);
+  });
+
+  it('importa repositório sem URL e recusa diretório repetido no lote ou já cadastrado', async () => {
+    const { servidor, idDoCliente, pastaDoRepositorio } = await criarCenarioDeRepositorios();
+    const importar = (repositorios: object[]) =>
+      servidor.inject({
+        method: 'POST',
+        url: '/api/clientes/importacao-de-repositorios',
+        payload: { repositorios },
+      });
+
+    const semUrl = await importar([{ nomeDoCliente: 'Beta', caminhoLocal: pastaDoRepositorio }]);
+    const repo = join(pasta, 'Repo');
+    const repetidoNoLote = await importar([
+      { nomeDoCliente: 'Gama', caminhoLocal: repo },
+      { nomeDoCliente: 'gama', caminhoLocal: `${repo.toLowerCase()}${sep}` },
+    ]);
+    const jaCadastradoNoCliente = join(pasta, 'Ja', 'Cadastrado');
+    await servidor.inject({
+      method: 'POST',
+      url: `/api/clientes/${idDoCliente}/repositorios`,
+      payload: { caminhoLocal: jaCadastradoNoCliente },
+    });
+    const jaCadastrado = await importar([
+      { nomeDoCliente: 'Indústria Alfa', caminhoLocal: jaCadastradoNoCliente.toUpperCase() },
+    ]);
+
+    assert.equal(semUrl.statusCode, 201);
+    assert.equal(repetidoNoLote.statusCode, 409);
+    assert.equal(jaCadastrado.statusCode, 409);
   });
 });

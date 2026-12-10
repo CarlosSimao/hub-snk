@@ -9,6 +9,41 @@ número significa aqui.
 
 ## [Não publicado]
 
+## [2.34.0] - 2026-12-09
+
+### Adicionado
+
+- Ao cadastrar uma base, uma URL com a palavra `teste` já troca o tipo para
+  Teste. Na edição de uma base existente o tipo não muda sozinho.
+- A janela **Criar em container** ganhou o link **Sobre**, que abre a página da imagem do
+  ambiente no Docker Hub.
+- Caixa **Git** em **Configurações › Acessos** (cadastro do cliente): liga o selo e a
+  situação do Git, o filtro e as bolinhas do Git, o indicador do topo, os repositórios com
+  pendência do Resumo e da busca rápida, a aba MCP, o assistente do repositório e os botões
+  de terminal, IDE, assistente e MCP de cada diretório. Sem ela, a linha do diretório mostra
+  só abrir a pasta, editar e excluir.
+
+### Alterado
+
+- A janela do MCP de banco agora se chama **Configurações MCP Sankhya Schema**.
+- A aba **Git** do cliente agora se chama **Diretórios** e aceita qualquer pasta, com ou sem
+  Git. Os recursos de Git (selo, branch, pendências) só aparecem quando a pasta é um
+  repositório; pasta sem Git fica sem selo, sem erro, e o cliente que só tem pastas assim
+  entra no filtro **Sem Git**. Pasta que não existe continua sendo erro, e o `git clone` só
+  é sugerido quando há URL. A seção **AutoSync** da aba lista só os diretórios com Git.
+- No cadastro do diretório só o **Diretório** é obrigatório: **Branch principal** e **URL do
+  repositório** ficaram opcionais. Sem branch, o HUB SNK tenta a do `origin/HEAD`; sem
+  achar, o diretório fica sem branch principal, sem a antiga pendência "branch principal não
+  informada" e sem aviso de principal atrás do remoto. O mesmo diretório não entra duas vezes
+  no cliente, e a URL só é conferida quando preenchida.
+- Os perfis Consultor, Analista e Gerente de Projetos passam a ver a aba **Diretórios**, com
+  o **Git** oculto. Na atualização, a caixa **Git** herda o estado da antiga aba Git (oculta
+  só se ela estava oculta), e quem não é Desenvolvedor passa a ver **Diretórios** uma vez;
+  dá para ocultar de novo em Acessos. Com o **Git** oculto, o aviso de branch principal
+  atrás do remoto também para.
+- **Importar repositórios locais** agora se chama **Importar repositórios Git** e aceita
+  repositório sem remoto http ou https, que entra sem URL.
+
 ## [2.33.0] - 2026-12-05
 
 ### Adicionado
@@ -1402,6 +1437,7 @@ Primeira versão distribuída ao time.
   exposição significa antes de gravar.
 
 [não publicado]: https://github.com/CarlosSimao/hub-snk/compare/v2.18.1...HEAD
+[2.34.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.33.0...v2.34.0
 [2.33.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.32.0...v2.33.0
 [2.32.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.31.0...v2.32.0
 [2.31.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.30.0...v2.31.0

@@ -116,6 +116,21 @@ describe('montarItensDaBusca', () => {
     assert.equal(tipos.has('baseLocal'), false);
   });
 
+  it('deixa os repositórios de fora com o Git oculto, mesmo com a aba Diretórios visível', () => {
+    const tipos = new Set(montar({ ocultas: ['cliente.git'] }).map((item) => item.tipo));
+    assert.equal(tipos.has('repositorio'), false);
+    assert.equal(tipos.has('base'), true);
+  });
+
+  it('acha diretório cadastrado sem URL pelo nome da pasta', () => {
+    const semUrl = {
+      ...CLIENTE_BETA,
+      repositorios: [{ id: 'r2', caminhoLocal: 'C:\\docs\\contratos' }],
+    };
+    const [item] = buscarItens(montar({ clientes: [semUrl] }), 'contratos');
+    assert.equal(item?.chave, 'repositorio:r2');
+  });
+
   it('manda o contato para o menu Contatos quando a aba do cliente está oculta', () => {
     const contato = montar({ ocultas: ['cliente.contatos'] }).find(
       (item) => item.chave === 'contato:k1',

@@ -288,7 +288,7 @@ export async function roteiro({ painel, print }) {
   await repositorios.scrollIntoViewIfNeeded();
   await print('repositorios-01-secao', { destacando: [repositorios] });
   const abrirNoCliente = repositorios.locator('[aria-label="Abrir no cliente"]').first();
-  // A aba Git do cliente, aberta pela seta, mostra o caminho local do clone, que no
+  // A aba Diretórios do cliente, aberta pela seta, mostra o caminho local do clone, que no
   // capturador fica na pasta temporária do usuário da máquina: fica sem print.
   await print('repositorios-02-abrir', { destacando: [abrirNoCliente] });
 

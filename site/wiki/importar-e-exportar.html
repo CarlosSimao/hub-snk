@@ -46,7 +46,7 @@
             <li><a href="#abrir-importacao">Abrir o assistente de importação</a></li>
             <li><a href="#importar-favoritos">Importar favoritos do navegador</a></li>
             <li><a href="#conferir-favoritos">Conferir as bases dos favoritos</a></li>
-            <li><a href="#importar-repositorios">Importar repositórios locais</a></li>
+            <li><a href="#importar-repositorios">Importar repositórios Git</a></li>
             <li><a href="#importar-cadastros">Importar cadastros de arquivo</a></li>
             <li><a href="#bases-ja-cadastradas">Decidir bases já cadastradas</a></li>
             <li><a href="#exportar-cadastros">Exportar cadastros</a></li>
@@ -57,7 +57,7 @@
           <h2>Abrir o assistente de importação</h2>
           <p>
             O assistente <strong>Importar</strong> pergunta o que você quer trazer e segue por
-            etapas: favoritos do navegador, repositórios locais ou cadastros de arquivo do HUB SNK.
+            etapas: favoritos do navegador, repositórios Git ou cadastros de arquivo do HUB SNK.
             Toda abertura começa do zero, sem o que foi escolhido da vez anterior. No rodapé,
             <strong>Voltar</strong> retorna à etapa anterior sem perder o que já foi marcado,
             <strong>Avançar</strong> segue e <strong>Concluir</strong>, na última etapa, grava.
@@ -268,20 +268,22 @@
         </section>
 
         <section class="funcionalidade" id="importar-repositorios">
-          <h2>Importar repositórios locais</h2>
+          <h2>Importar repositórios Git</h2>
           <p>
             Procura os repositórios Git já clonados dentro das pastas que você aponta e cadastra os
             escolhidos no cliente de cada um, existente ou novo. A busca desce até 6 níveis, para em
             500 repositórios e pula pastas pesadas como <code>node_modules</code> e
             <code>target</code>. Cada repositório vem com a URL do remoto e a branch; o remoto SSH é
-            convertido para https. Repositório sem remoto http ou https não pode ser importado.
-            Precisa do <code>git</code> instalado na máquina.
+            convertido para https. Repositório sem remoto http ou https também pode ser importado, e
+            entra sem URL. Pasta sem Git não aparece aqui: cadastre-a direto na
+            <a href="repositorios-git.html#cadastrar-repositorio">aba Diretórios</a>. Precisa do
+            <code>git</code> instalado na máquina.
           </p>
 
           <h3>Passo a passo</h3>
           <ol class="passos">
             <li>
-              No assistente, marque <strong>Importar repositórios locais</strong>, clique em
+              No assistente, marque <strong>Importar repositórios Git</strong>, clique em
               <strong>Avançar</strong> e depois em <strong>Selecionar pasta</strong>.
               <figure>
                 <img
@@ -316,8 +318,8 @@
               Cada repositório encontrado aparece com o caminho, o remoto e a branch. O
               <strong>Cliente</strong> já vem sugerido quando o nome da pasta começa com o nome de
               um cliente cadastrado, como <code>construtora-horizonte-medicoes</code> para a
-              Construtora Horizonte. O sem remoto fica bloqueado, e um aviso conta quantos ficaram
-              de fora.
+              Construtora Horizonte. O sem remoto http ou https aparece sem URL e precisa que você
+              escolha o cliente.
               <figure>
                 <img
                   src="img/importar-e-exportar/repositorios-03-encontrados.webp"
@@ -345,11 +347,11 @@
             </li>
             <li>
               O aviso diz quantos repositórios entraram e quantos clientes foram criados. Os
-              repositórios aparecem na aba Git de cada cliente.
+              repositórios aparecem na aba Diretórios de cada cliente.
               <figure>
                 <img
                   src="img/importar-e-exportar/repositorios-05-concluido.webp"
-                  alt="Aviso 3 repositórios importados, 1 cliente criado"
+                  alt="Aviso 4 repositórios importados, 1 cliente criado"
                   width="1264"
                   height="821"
                   loading="lazy"
@@ -358,9 +360,9 @@
             </li>
           </ol>
           <p class="nota">
-            O <strong>Concluir</strong> recusa cliente em branco, repositório cuja URL o cliente já
-            tem e dois repositórios com o mesmo cliente e a mesma URL; cada caso aparece em vermelho
-            no repositório.
+            O <strong>Concluir</strong> recusa cliente em branco, repositório cujo diretório ou URL
+            o cliente já tem e dois repositórios com o mesmo cliente e o mesmo diretório ou a mesma
+            URL; cada caso aparece em vermelho no repositório.
           </p>
 
           <h3>Configurações que dependem ou alteram</h3>
@@ -371,7 +373,7 @@
             <li><a href="#abrir-importacao">Abrir o assistente de importação</a></li>
             <li>
               Os repositórios entram como no
-              <a href="repositorios-git.html#cadastrar-repositorio">cadastro de repositório</a> e
+              <a href="repositorios-git.html#cadastrar-repositorio">cadastro de diretório</a> e
               passam pelo <a href="repositorios-git.html#diagnostico">diagnóstico do Git</a>.
             </li>
           </ul>

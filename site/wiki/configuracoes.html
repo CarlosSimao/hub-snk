@@ -926,9 +926,10 @@
             escopo numa pasta temporária, sem poder alterar arquivos nem executar comandos; some com
             <a href="#acessos-cliente-projetos">Acessos › Projetos</a> desmarcado. O
             <strong>assistente do botão do repositório</strong> é o que a estrela do repositório
-            abre num terminal novo; some com Acessos › Repositórios desmarcado. Ao abrir a aba, o
-            HUB SNK procura os assistentes instalados. Grava no <strong>Salvar</strong> do rodapé. O
-            passo a passo fica em <a href="mcp.html#assistente-de-ia">Assistente de IA</a>.
+            abre num terminal novo; some com
+            <a href="#acessos-cliente-git">Acessos › Git</a> desmarcado. Ao abrir a aba, o HUB SNK
+            procura os assistentes instalados. Grava no <strong>Salvar</strong> do rodapé. O passo a
+            passo fica em <a href="mcp.html#assistente-de-ia">Assistente de IA</a>.
           </p>
 
           <h3>Passo a passo</h3>
@@ -1031,9 +1032,12 @@
             <dd>
               Consultor, Analista, Gerente de Projetos ou Desenvolvedor. Trocar marca as caixas do
               perfil; depois, ajuste como quiser. Desenvolvedor não oculta nada; Consultor e
-              Analista ocultam DS na agenda, Git, Git AutoSync e AutoSync (na aba Git); Gerente de
-              Projetos também Local. Vai junto com o relato ao suporte. Padrão: Desenvolvedor; o
-              assistente de boas-vindas sugere Consultor. Afeta:
+              Analista mostram a aba Diretórios, mas ocultam DS na agenda, Git, Git AutoSync e
+              AutoSync (na aba Diretórios); Gerente de Projetos também Local. Na atualização para a
+              versão com a aba Diretórios, a caixa Git fica como estava a antiga aba Git (oculta só
+              se ela estava oculta), e quem não é Desenvolvedor passa a ver a aba Diretórios uma
+              vez; dá para ocultar de novo aqui. Vai junto com o relato ao suporte. Padrão:
+              Desenvolvedor; o assistente de boas-vindas sugere Consultor. Afeta:
               <a href="#acessos-funcionalidades">as caixas</a>,
               <a href="suporte.html#reportar-problema">Reportar problema</a> e
               <a href="primeiros-passos.html#boas-vindas">boas-vindas</a>.
@@ -1114,18 +1118,31 @@
                   <a href="bases.html#aba-bases">Bases</a> e
                   <a href="buscas-e-atalhos.html#busca-rapida">busca rápida</a>.
                 </li>
+                <li id="acessos-cliente-diretorios">
+                  Cadastro do cliente › <strong>Diretórios</strong>: a aba Diretórios, e com ela a
+                  seção AutoSync do cliente. Os recursos de Git dentro dela dependem da caixa
+                  <a href="#acessos-cliente-git">Git</a>. Afeta:
+                  <a href="repositorios-git.html">Diretórios</a> e
+                  <a href="git-autosync.html#aba-git-do-cliente">AutoSync do cliente</a>.
+                </li>
                 <li id="acessos-cliente-git">
-                  Cadastro do cliente › <strong>Git</strong>: a aba Git e o que só faz sentido com
-                  repositórios: filtro e bolinhas do Git, indicador do topo, repositórios com
-                  pendência no Resumo, grupo sankhya-schema da aba MCP e seção AutoSync. Afeta:
-                  <a href="repositorios-git.html">Repositórios Git</a>,
+                  Cadastro do cliente › <strong>Git</strong>: o que só faz sentido com repositórios
+                  Git: o selo e a situação de cada diretório, o filtro e as bolinhas do Git, o
+                  indicador do topo, os repositórios com pendência no Resumo, os repositórios na
+                  busca rápida, o grupo sankhya-schema da aba MCP, o grupo do assistente do
+                  repositório na aba IA e os botões de terminal, IDE, assistente e MCP de cada
+                  diretório. Desmarcada, a linha do diretório mostra só abrir a pasta, editar e
+                  excluir. Oculta fora do perfil Desenvolvedor. Afeta:
+                  <a href="repositorios-git.html">Diretórios</a>,
                   <a href="clientes.html#filtrar-pela-situacao-do-git">filtro</a>,
                   <a href="clientes.html#situacao-do-git">bolinhas</a>,
                   <a href="resumo-do-dia.html#repositorios-com-pendencia"
                     >repositórios com pendência</a
                   >, <a href="mcp.html#sankhya-schema">sankhya-schema-mcp</a>,
-                  <a href="git-autosync.html#aba-git-do-cliente">AutoSync do cliente</a> e
-                  <a href="buscas-e-atalhos.html#busca-rapida">busca rápida</a>.
+                  <a href="repositorios-git.html#abrir-pasta-terminal-ou-ide"
+                    >assistente do repositório</a
+                  >
+                  e <a href="buscas-e-atalhos.html#busca-rapida">busca rápida</a>.
                 </li>
                 <li id="acessos-cliente-projetos">
                   Cadastro do cliente › <strong>Projetos</strong>: as abas Projetos e Kanban do
@@ -1148,8 +1165,8 @@
                   <a href="contatos.html#aba-do-cliente">Contatos do cliente</a>.
                 </li>
                 <li id="acessos-cliente-autosync">
-                  Cadastro do cliente › <strong>AutoSync (na aba Git)</strong>, só no Windows: a
-                  seção AutoSync da aba Git. Afeta:
+                  Cadastro do cliente › <strong>AutoSync (na aba Diretórios)</strong>, só no
+                  Windows: a seção AutoSync da aba Diretórios. Afeta:
                   <a href="git-autosync.html#aba-git-do-cliente">AutoSync do cliente</a>.
                 </li>
               </ul>

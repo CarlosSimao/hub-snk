@@ -722,13 +722,13 @@
     <dialog class="modal" id="modal-repositorio">
       <form method="dialog" id="formulario-repositorio" novalidate>
         <div class="modal-cabecalho">
-          <h2 id="modal-repositorio-titulo">Cadastrar repositório</h2>
-          <p id="modal-repositorio-subtitulo">Informe a URL do repositório remoto.</p>
+          <h2 id="modal-repositorio-titulo">Cadastrar diretório</h2>
+          <p id="modal-repositorio-subtitulo">Informe a pasta. Branch e URL são opcionais.</p>
         </div>
 
         <div class="modal-corpo">
           <div class="campo">
-            <label for="campo-caminho-local">Caminho local</label>
+            <label for="campo-caminho-local">Diretório</label>
             <div class="campo-com-acao">
               <input
                 id="campo-caminho-local"
@@ -749,7 +749,7 @@
           </div>
 
           <div class="campo">
-            <label for="campo-branch-principal">Branch principal</label>
+            <label for="campo-branch-principal">Branch principal (opcional)</label>
             <input
               id="campo-branch-principal"
               type="text"
@@ -757,12 +757,11 @@
               autocomplete="off"
               spellcheck="false"
               placeholder="Ex.: main"
-              required
             />
           </div>
 
           <div class="campo">
-            <label for="campo-url-repositorio">URL do repositório</label>
+            <label for="campo-url-repositorio">URL do repositório (opcional)</label>
             <input
               id="campo-url-repositorio"
               type="text"
@@ -1643,7 +1642,7 @@
                 <span class="opcional">opcional</span>
                 <span class="dica" tabindex="0"
                   >?<span class="dica-texto" role="tooltip"
-                    >Executável aberto pelo botão "Abrir IDE" de cada repositório, já com a pasta
+                    >Executável aberto pelo botão "Abrir IDE" de cada diretório, já com a pasta
                     carregada como projeto. Funciona com qualquer IDE que aceite a pasta como
                     argumento de linha de comando: IntelliJ IDEA, VS Code, WebStorm, Rider e outras.
                     Vazio desliga o botão.</span
@@ -1674,7 +1673,7 @@
                 Abrir os links em
                 <span class="dica" tabindex="0"
                   >?<span class="dica-texto" role="tooltip"
-                    >Vale para todo link clicável do cadastro: bases, repositórios, links gerais e
+                    >Vale para todo link clicável do cadastro: bases, diretórios, links gerais e
                     links de projeto. Navegador do HUB SNK: abre numa guia do aplicativo — bases
                     isoladas das outras, com usuário e senha já preenchidos. Navegador padrão: abre
                     no navegador do sistema, com a sessão e o login único (SSO) que você já usa
@@ -2513,14 +2512,19 @@
                 <input type="checkbox" data-funcionalidade="cliente.bases" /> Bases
               </label>
               <label class="campo-checkbox">
-                <input type="checkbox" data-funcionalidade="cliente.repositorios" /> Git
+                <input type="checkbox" data-funcionalidade="cliente.repositorios" /> Diretórios
                 <span class="dica" tabindex="0"
                   >?<span class="dica-texto" role="tooltip"
-                    >Leva junto o que só faz sentido com repositórios: o filtro por situação do Git,
-                    o indicador do Git no topo e na lista, a aba MCP destas configurações e a seção
-                    AutoSync da aba.</span
+                    >Diretórios esconde a aba de pastas do cliente, com ou sem Git. Git esconde o
+                    que é do Git: a situação de cada repositório, o filtro por situação, o indicador
+                    no topo e na lista, os repositórios no Resumo e na busca, os botões de terminal,
+                    IDE, assistente de IA e MCP de cada diretório e o que é do repositório nas abas
+                    MCP e IA destas configurações.</span
                   ></span
                 >
+              </label>
+              <label class="campo-checkbox">
+                <input type="checkbox" data-funcionalidade="cliente.git" /> Git
               </label>
               <label class="campo-checkbox">
                 <input type="checkbox" data-funcionalidade="cliente.projetos" /> Projetos
@@ -2536,7 +2540,7 @@
               </label>
               <label class="campo-checkbox">
                 <input type="checkbox" data-funcionalidade="cliente.autosync" /> AutoSync (na aba
-                Git)
+                Diretórios)
               </label>
             </fieldset>
           </div>
@@ -2612,7 +2616,7 @@
       <form method="dialog" id="formulario-mcp" novalidate>
         <div class="modal-cabecalho">
           <div class="cabecalho-com-link">
-            <h2>Banco de dados do MCP Claude</h2>
+            <h2>Configurações MCP Sankhya Schema</h2>
             <a
               class="link-sobre"
               href="https://github.com/frshaka/sankhya-schema-mcp"
@@ -2893,7 +2897,16 @@
     <dialog class="modal largo" id="modal-container-local">
       <form method="dialog" id="formulario-container-local" novalidate>
         <div class="modal-cabecalho">
-          <h2>Criar em container</h2>
+          <div class="cabecalho-com-link">
+            <h2>Criar em container</h2>
+            <a
+              class="link-sobre"
+              href="https://hub.docker.com/r/frshaka/skdev-wildfly"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Sobre</a
+            >
+          </div>
           <p>Sobe WildFly e/ou banco no Docker, com a base modelo do Sankhya.</p>
         </div>
 
@@ -3003,10 +3016,10 @@
             <label class="opcao-de-importacao">
               <input type="radio" name="origem-da-importacao" value="repositorios" />
               <span class="opcao-de-importacao-texto">
-                <strong>Importar repositórios locais</strong>
+                <strong>Importar repositórios Git</strong>
                 <span>
-                  Aponte pastas da máquina; cada repositório Git encontrado vira um repositório de
-                  um cliente do HUB SNK.
+                  Aponte pastas da máquina; cada repositório Git encontrado vira um diretório de um
+                  cliente do HUB SNK.
                 </span>
               </span>
             </label>
@@ -4202,17 +4215,17 @@
           <label class="opcao-boas-vindas">
             <input type="radio" name="perfil" value="consultor" checked />
             <strong>Consultor</strong>
-            <span>Esconde os repositórios Git e o Git AutoSync.</span>
+            <span>Esconde o Git e o Git AutoSync.</span>
           </label>
           <label class="opcao-boas-vindas">
             <input type="radio" name="perfil" value="analista" />
             <strong>Analista</strong>
-            <span>Esconde os repositórios Git e o Git AutoSync.</span>
+            <span>Esconde o Git e o Git AutoSync.</span>
           </label>
           <label class="opcao-boas-vindas">
             <input type="radio" name="perfil" value="gerente-de-projeto" />
             <strong>Gerente de Projetos</strong>
-            <span>Esconde os repositórios Git, a aba Local e o Git AutoSync.</span>
+            <span>Esconde o Git, a aba Local e o Git AutoSync.</span>
           </label>
           <label class="opcao-boas-vindas">
             <input type="radio" name="perfil" value="desenvolvedor" />

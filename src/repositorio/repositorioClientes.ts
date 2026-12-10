@@ -21,10 +21,10 @@ export interface DadosDeBase {
 
 export type DadosDeBancoDeDados = BancoDeDados;
 
+/** Vazio vale ausente em `url` e `branchPrincipal`; sem branch, o servidor tenta o `origin/HEAD`. */
 export interface DadosDeRepositorio {
-  url: string;
+  url?: string;
   caminhoLocal?: string;
-  /** Obrigatória na API; ausente só na importação em lote, que tenta detectá-la. */
   branchPrincipal?: string;
 }
 
@@ -297,13 +297,23 @@ export class UrlDeRepositorioDuplicadaError extends Error {
   }
 }
 
+export class DiretorioDuplicadoError extends Error {
+  constructor(caminhoLocal: string) {
+    super(`Este cliente já tem o diretório "${caminhoLocal}".`);
+    this.name = 'DiretorioDuplicadoError';
+  }
+}
+
 /**
- * O par nome do cliente + URL identifica o repositório na importação: é o mesmo
- * critério de `UrlDeRepositorioDuplicadaError`, aplicado antes de gravar.
+ * Nome do cliente + diretório (ou + URL, quando preenchida) identifica o item na
+ * importação: os mesmos critérios de `DiretorioDuplicadoError` e
+ * `UrlDeRepositorioDuplicadaError`, aplicados antes de gravar.
  */
 export class RepositorioDuplicadoNaImportacaoError extends Error {
-  constructor(nomeDoCliente: string, url: string) {
-    super(`A importação repete o repositório "${url}" para o cliente "${nomeDoCliente}".`);
+  constructor(nomeDoCliente: string, diretorioOuUrl: string) {
+    super(
+      `A importação repete o repositório "${diretorioOuUrl}" para o cliente "${nomeDoCliente}".`,
+    );
     this.name = 'RepositorioDuplicadoNaImportacaoError';
   }
 }

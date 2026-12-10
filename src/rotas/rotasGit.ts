@@ -12,8 +12,8 @@ const esquemaDaConsulta = z.object({
 });
 
 /**
- * Situação Git de todos os repositórios com pasta local, indexada pelo id do
- * repositório.
+ * Situação Git de todos os diretórios com pasta local, indexada pelo id do
+ * repositório. `null` é pasta sem Git: a tela não desenha selo nem conta nos indicadores.
  *
  * Fica fora de `/api/clientes` de propósito: são cinco processos `git` por
  * repositório, e a lista de clientes precisa continuar respondendo na hora. O
