@@ -9,6 +9,36 @@ número significa aqui.
 
 ## [Não publicado]
 
+### Adicionado
+
+- **Código do app autenticador no SankhyaOm e código por e-mail no Experience.** O SankhyaOm
+  passou a pedir o código do app autenticador e o Experience, o código enviado por e-mail. O
+  HUB SNK preenche o que pode, nunca digita o código, reaproveita as sessões enquanto elas
+  valem (SankhyaOm cerca de 24 horas; Experience 72 horas) e só pede o código quando precisa,
+  sem martelar o servidor de login.
+- **Janelas Entrar — SankhyaOm e Entrar — Experience.** Quando você abre a Agenda, lança uma
+  OS ou ocorrência, abre uma DS ou um anexo com a sessão caída, a janela de login abre na
+  hora, espera o código e a ação continua sozinha. O que o HUB SNK consulta sozinho nunca
+  abre janela, e sem o Sankhya ID salvo o sino só pede que ele seja configurado. O botão **Conectar** do Experience
+  abre a mesma janela.
+- **Avisos no sino e no Windows**: _SankhyaOm pede o código do app autenticador_, _SankhyaOm
+  pede o login do Google_, _A sessão do SankhyaOm venceu_, _Experience pede o código enviado
+  por e-mail_ e _A sessão do Experience venceu_, com o botão **Entrar**. As tarefas em segundo
+  plano (alerta da agenda, login das guias ao abrir) param e avisam uma vez, sem abrir janela.
+- **Aviso antes de vencer**: no expediente, uma vez por dia por sistema, _SankhyaOm vence às
+  HH:MM — renovar agora?_ ou _Experience vence às HH:MM — renovar agora?_, com o botão
+  **Renovar**, que descarta a sessão atual e faz um login novo, com prazo novo.
+
+- **Selo do estado real em Configurações › Sankhya**: _Conectado até DD/MM HH:MM_, _Pede
+  código_, _Vencida_ ou _Desconectado_, o mesmo estado do sino, com o botão **Entrar** ou
+  **Renovar** ao lado.
+
+### Corrigido
+
+- O selo do SankhyaOm não fica mais verde só por haver um cookie antigo guardado.
+- A tela do código não conta mais como senha recusada, então não suspende mais o login
+  automático do Experience. A suspensão e o contador antigos são limpos na atualização.
+
 ## [2.35.0] - 2026-12-10
 
 ### Adicionado

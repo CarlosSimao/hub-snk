@@ -62,9 +62,9 @@ teclado, bandeja, Dock, atalho global, início automático — só se vê aqui.
 
 ## 6. Sankhya ID e Keychain
 
-- [ ] Configurações › Sankhya: Entrar com Google e Conectar o Experience sem erro.
+- [ ] Configurações › Sankhya: Entrar com Google (código do app autenticador) e Conectar o Experience (código por e-mail) sem erro.
 - [ ] As guias SankhyaOm e Experience fazem login sozinhas.
-- [ ] Sair e abrir de novo: login automático continua, sem pedido de senha.
+- [ ] Sair e abrir de novo: as sessões continuam, sem pedir o código.
 - [ ] O app Acesso às Chaves mostra o item **HUB SNK Safe Storage**.
 
 ## 7. Integrações com o sistema
