@@ -516,12 +516,19 @@
           <h2>Situação e uptime da base</h2>
           <p>
             Cada base tem um selo de situação: <strong>Operacional</strong> quando o WildFly está de
-            pé e <code>/mge/</code> responde,
-            <strong>Serviço ativo, HTTP não responde</strong> quando só o serviço está de pé, e
-            <strong>Serviço parado</strong>. Até a primeira resposta, o selo diz
-            <strong>Verificando…</strong>. Com a base no ar, a linha mostra a
-            <strong>Versão</strong> da plataforma. Embaixo do selo, o gráfico de uptime tem uma
-            barra por conferência, da mais antiga à esquerda, em verde, amarelo ou vermelho.
+            pé e <code>/mge/</code> responde, <strong>Não responde</strong> quando só o serviço está
+            de pé, e <strong>Parado</strong>. Até a primeira resposta, o selo diz
+            <strong>Verificando…</strong>; enquanto Iniciar, Parar ou Reiniciar roda, diz
+            <strong>Iniciando…</strong>, <strong>Parando…</strong> ou
+            <strong>Reiniciando…</strong> até o serviço subir ou parar, e um aviso confirma o fim.
+            Durante Iniciar e Reiniciar, <strong>Parar</strong> continua disponível. Se a
+            conferência falhar, o selo diz <strong>Não foi possível verificar</strong>, com
+            <strong>Tentar de novo</strong> ao lado e o último estado conhecido ao passar o mouse. A
+            hora da conferência também aparece ao passar o mouse; passado o intervalo da execução
+            automática sem conferência nova, o selo avisa <strong>desatualizado desde</strong> a
+            última. Com a base no ar, a linha mostra a <strong>Versão</strong> da plataforma.
+            Embaixo do selo, o gráfico de uptime tem uma barra por conferência, da mais antiga à
+            esquerda, em verde, amarelo ou vermelho.
           </p>
 
           <h3>Passo a passo</h3>
@@ -797,10 +804,10 @@
           <h2>Situação e uptime do banco</h2>
           <p>
             O selo do banco diz <strong>Operacional</strong> quando o login com o usuário e a senha
-            cadastrados funciona dentro do container,
-            <strong>Container ativo, banco não responde</strong> quando o container está de pé mas o
-            login falha, e <strong>Container parado</strong>. O gráfico de uptime funciona como o da
-            base: uma barra por conferência, com data, hora e situação ao passar o mouse.
+            cadastrados funciona dentro do container, <strong>Não responde</strong> quando o
+            container está de pé mas o login falha, e <strong>Parado</strong> com o container
+            parado. O gráfico de uptime funciona como o da base: uma barra por conferência, com
+            data, hora e situação ao passar o mouse.
           </p>
 
           <h3>Passo a passo</h3>

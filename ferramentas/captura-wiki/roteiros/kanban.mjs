@@ -765,7 +765,7 @@ export async function roteiro({ painel, print }) {
   });
   trello.conectado = true;
   await relerAbaKanban();
-  await painel.locator('#situacao-trello', { hasText: 'Conectado' }).waitFor();
+  await painel.locator('#situacao-trello', { hasText: 'Conectado como' }).waitFor();
   await print('publicar-no-trello-02-conectado', {
     destacando: ['#situacao-trello', '#btn-trello-desconectar'],
   });

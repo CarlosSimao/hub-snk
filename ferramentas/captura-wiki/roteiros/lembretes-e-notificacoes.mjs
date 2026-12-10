@@ -283,6 +283,12 @@ export async function roteiro({ painel, aplicativo, print, printDoSistema }) {
     destacando: ['#btn-marcar-notificacoes-lidas'],
   });
   await painel.click('#btn-limpar-notificacoes');
+  // Limpar pede confirmação; o clique no modal pode fechar o painel, que é reaberto.
+  await painel.click('#btn-confirmar-exclusao');
+  await painel.locator('.aviso', { hasText: 'Notificações apagadas.' }).waitFor();
+  if (!(await painel.locator('#lista-notificacoes').isVisible())) {
+    await painel.click('#btn-notificacoes');
+  }
   await painel.locator('#lista-notificacoes', { hasText: 'Nenhuma notificação.' }).waitFor();
   await print('marcar-como-lida-e-limpar-03-limpar', { destacando: ['#btn-limpar-notificacoes'] });
   await painel.keyboard.press('Escape');
