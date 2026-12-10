@@ -9,6 +9,8 @@ número significa aqui.
 
 ## [Não publicado]
 
+## [2.36.0] - 2026-12-10
+
 ### Adicionado
 
 - **Código do app autenticador no SankhyaOm e código por e-mail no Experience.** O SankhyaOm
@@ -1487,6 +1489,7 @@ Primeira versão distribuída ao time.
   exposição significa antes de gravar.
 
 [não publicado]: https://github.com/CarlosSimao/hub-snk/compare/v2.18.1...HEAD
+[2.36.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.35.0...v2.36.0
 [2.35.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.34.0...v2.35.0
 [2.34.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.33.0...v2.34.0
 [2.33.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.32.0...v2.33.0
