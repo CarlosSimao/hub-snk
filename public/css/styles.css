@@ -2597,19 +2597,11 @@ button.selo-situacao:focus-visible {
   background: var(--surface);
 }
 
-.repositorio-encontrado.desabilitado {
-  opacity: 0.5;
-}
-
 .repositorio-encontrado-cabecalho {
   display: flex;
   align-items: flex-start;
   gap: 8px;
   cursor: pointer;
-}
-
-.repositorio-encontrado.desabilitado .repositorio-encontrado-cabecalho {
-  cursor: not-allowed;
 }
 
 .repositorio-encontrado-cabecalho input {

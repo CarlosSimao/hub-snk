@@ -35,7 +35,7 @@ export interface DependenciasDoVerificadorDeSincroniaGit {
     repositorios: RepositorioParaVerificar[],
     configuracao: ConfiguracaoGlobal,
     forcar: boolean,
-  ): Promise<Record<string, SituacaoGit>>;
+  ): Promise<Record<string, SituacaoGit | null>>;
   emitir(dados: DadosDeNotificacao): Promise<unknown>;
   registrador: RegistradorDeNotificacoes;
 }
@@ -77,7 +77,13 @@ export class VerificadorDeSincroniaGit {
 
   async conferir(): Promise<void> {
     const configuracao = await this.#dependencias.configuracao.ler();
-    if (!configuracao.avisoDaBranchPrincipal) return;
+    // Com o Git oculto em Acessos, nem o aviso nem o fetch que ele pede fazem sentido.
+    if (
+      !configuracao.avisoDaBranchPrincipal ||
+      configuracao.funcionalidadesOcultas.includes('cliente.git')
+    ) {
+      return;
+    }
 
     const clientes = await this.#dependencias.clientes.listar();
     const itens = clientes.flatMap((cliente) =>
@@ -104,7 +110,7 @@ export class VerificadorDeSincroniaGit {
 
   async #avisar(
     { cliente, repositorio }: RepositorioDoCliente,
-    situacao: SituacaoGit | undefined,
+    situacao: SituacaoGit | null | undefined,
   ): Promise<void> {
     for (const pendencia of situacao?.pendencias ?? []) {
       const titulo = TITULOS_POR_CODIGO[pendencia.codigo];
@@ -121,7 +127,9 @@ export class VerificadorDeSincroniaGit {
           repositorio.caminhoLocal,
           `Branch: ${repositorio.branchPrincipal}`,
           pendencia.mensagem,
-        ].join('\n'),
+        ]
+          .filter(Boolean)
+          .join('\n'),
         enviarEmail: false,
       });
     }

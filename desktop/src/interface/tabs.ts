@@ -65,7 +65,7 @@ interface ClienteDoCadastro {
   bases?: Array<{ id: string; url: string; tipo: string; usuario: string; senha?: string }>;
   links?: LinkDoCadastro[];
   projetos?: Array<{ nome: string; links?: LinkDoCadastro[] }>;
-  repositorios?: Array<{ url: string }>;
+  repositorios?: Array<{ url?: string }>;
 }
 
 type DestinoDeLink = 'hub' | 'navegador-padrao';
@@ -1387,7 +1387,7 @@ export class TabManager {
           }
         }
         for (const repositorio of cliente.repositorios ?? []) {
-          const url = urlNormalizada(repositorio.url);
+          const url = urlNormalizada(repositorio.url ?? '');
           if (url) {
             linksPorUrl.set(url, { tipo: 'repositorio', titulo: `${cliente.nome} · repositório` });
           }

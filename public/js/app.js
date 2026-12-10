@@ -150,7 +150,10 @@ const ROTULOS_DE_SEVERIDADE = {
   ok: 'Sincronizado com o remoto',
 };
 
-/* Cliente sem nenhum repositório cadastrado: não é severidade, é ausência de Git. */
+/*
+ * Cliente sem diretório, ou só com pastas que não são repositório (o servidor manda
+ * `null` como situação delas): não é severidade, é ausência de Git.
+ */
 const SITUACAO_SEM_GIT = 'sem-git';
 
 /* Só estas severidades contam para o indicador do cabeçalho: `desconhecido` é ausência de resposta, não uma cor. */
@@ -172,7 +175,7 @@ const FILTROS_DE_SITUACAO = [
     rotulo: 'Não verificado',
     descricao: ROTULOS_DE_SEVERIDADE.desconhecido,
   },
-  { chave: SITUACAO_SEM_GIT, rotulo: 'Sem Git', descricao: 'Nenhum repositório cadastrado' },
+  { chave: SITUACAO_SEM_GIT, rotulo: 'Sem Git', descricao: 'Nenhum diretório com Git' },
 ];
 
 const NAMESPACE_SVG = 'http://www.w3.org/2000/svg';
@@ -1482,15 +1485,19 @@ function clientesFiltradosPorNome() {
 
 /**
  * Chave do cliente nos chips de situação: a pior severidade entre os seus
- * repositórios, `sem-git` quando não há nenhum cadastrado e `desconhecido`
- * enquanto a primeira verificação do Git não voltou.
+ * repositórios, `sem-git` quando nenhum diretório dele é repositório e
+ * `desconhecido` enquanto a primeira verificação do Git não voltou.
  */
 function situacaoDoClienteParaFiltro(cliente) {
-  if (cliente.repositorios.length === 0) {
-    return SITUACAO_SEM_GIT;
+  const severidade = severidadeDoCliente(cliente);
+  if (severidade) {
+    return severidade;
   }
 
-  return severidadeDoCliente(cliente) ?? 'desconhecido';
+  const todosSemGit = cliente.repositorios.every(
+    (repositorio) => estado.situacoesGit[repositorio.id] === null,
+  );
+  return todosSemGit ? SITUACAO_SEM_GIT : 'desconhecido';
 }
 
 function clientesFiltrados() {
@@ -1624,7 +1631,7 @@ function renderizarLista() {
 
     item.append(titulo);
 
-    const severidade = funcionalidadeVisivel(FUNCIONALIDADE_REPOSITORIOS)
+    const severidade = funcionalidadeVisivel(FUNCIONALIDADE_GIT)
       ? severidadeDoCliente(cliente)
       : null;
     if (severidade) {
@@ -1865,7 +1872,7 @@ function situacaoDoMcp(cadastro) {
 /**
  * Botões que agem sobre a pasta do repositório, na ordem em que aparecem na
  * fileira de baixo. Só fazem sentido com caminho local gravado — sem pasta não
- * há o que abrir.
+ * há o que abrir. Com o Git oculto em Acessos, resta só abrir a pasta.
  */
 function criarAcoesDeUsoDoRepositorio(cliente, repositorio) {
   const botaoDeArquivos = criarBotaoDeIcone(
@@ -1878,6 +1885,10 @@ function criarAcoesDeUsoDoRepositorio(cliente, repositorio) {
         botaoDeArquivos,
       ),
   );
+
+  if (!funcionalidadeVisivel(FUNCIONALIDADE_GIT)) {
+    return [botaoDeArquivos];
+  }
 
   const botaoDeShell = criarBotaoDeIcone(
     'btn tiny',
@@ -2030,13 +2041,14 @@ function criarListaDePendencias(situacao) {
 }
 
 /**
- * Repositório sem pasta local não tem o que verificar, e enquanto a rota de
- * situação não responde ainda não há nada a dizer — nos dois casos, nada é
- * desenhado em vez de um selo cinza que assustaria à toa.
+ * Repositório sem pasta local não tem o que verificar, pasta sem Git (situação
+ * `null`) não tem selo, e enquanto a rota de situação não responde ainda não há
+ * nada a dizer — em todos os casos, nada é desenhado em vez de um selo cinza que
+ * assustaria à toa. Com o Git oculto em Acessos, também não.
  */
 function criarBlocoDeSituacaoGit(repositorio) {
   const situacao = estado.situacoesGit[repositorio.id];
-  if (!situacao) {
+  if (!situacao || !funcionalidadeVisivel(FUNCIONALIDADE_GIT)) {
     return null;
   }
 
@@ -2088,9 +2100,7 @@ function severidadeGlobalDoGit() {
 
 /** Bolinha do cabeçalho: pisca em vermelho ou amarelo e fica acesa em verde. */
 function renderizarIndicadorGitGlobal() {
-  const severidade = funcionalidadeVisivel(FUNCIONALIDADE_REPOSITORIOS)
-    ? severidadeGlobalDoGit()
-    : null;
+  const severidade = funcionalidadeVisivel(FUNCIONALIDADE_GIT) ? severidadeGlobalDoGit() : null;
   const indicador = elementos.indicadorGitGlobal;
 
   indicador.hidden = severidade === null;
@@ -2213,10 +2223,11 @@ function iniciarIndicadorWebConnection() {
 
 function criarLinhaDeRepositorio(cliente, repositorio) {
   const informacoes = criarElemento('div', 'recurso-info');
-  informacoes.append(
-    criarElemento('p', 'recurso-nome', nomeDeExibicaoDoRepositorio(repositorio)),
-    criarLinhaDeUrl(repositorio.url, 'secundaria'),
-  );
+  informacoes.append(criarElemento('p', 'recurso-nome', nomeDeExibicaoDoRepositorio(repositorio)));
+
+  if (repositorio.url) {
+    informacoes.append(criarLinhaDeUrl(repositorio.url, 'secundaria'));
+  }
 
   if (repositorio.caminhoLocal) {
     informacoes.append(criarElemento('p', 'recurso-caminho', repositorio.caminhoLocal));
@@ -2228,9 +2239,9 @@ function criarLinhaDeRepositorio(cliente, repositorio) {
   }
 
   const acoes = criarAcoesDeRecurso({
-    rotuloDeEdicao: 'Editar repositório',
+    rotuloDeEdicao: 'Editar diretório',
     aoEditar: () => abrirModalDeEdicaoDeRepositorio(cliente, repositorio),
-    rotuloDeExclusao: 'Excluir repositório',
+    rotuloDeExclusao: 'Excluir diretório',
     aoExcluir: () => pedirExclusaoDeRepositorio(cliente, repositorio),
     extras: repositorio.caminhoLocal ? criarAcoesDeUsoDoRepositorio(cliente, repositorio) : [],
   });
@@ -2241,7 +2252,7 @@ function criarLinhaDeRepositorio(cliente, repositorio) {
 }
 
 /**
- * Bloco de "Bases" ou "Repositórios": cabeçalho, botão de adicionar e as linhas.
+ * Bloco de "Bases" ou "Diretórios": cabeçalho, botão de adicionar e as linhas.
  * `titulo` nulo omite o `h3`: usado quando o título repetiria o rótulo da aba
  * ativa (Projetos, Bases), redundante logo abaixo dela.
  */
@@ -2289,13 +2300,13 @@ function criarSecaoDeBases(cliente) {
 
 function criarSecaoDeRepositorios(cliente) {
   return criarSecaoDeRecursos({
-    titulo: 'Repositórios',
-    rotuloDoBotao: 'Adicionar repositório',
+    titulo: 'Diretórios',
+    rotuloDoBotao: 'Adicionar diretório',
     aoAdicionar: () => abrirModalDeCadastroDeRepositorio(cliente),
     linhas: cliente.repositorios.map((repositorio) =>
       criarLinhaDeRepositorio(cliente, repositorio),
     ),
-    mensagemVazia: 'Nenhum repositório cadastrado para este cliente.',
+    mensagemVazia: 'Nenhum diretório cadastrado para este cliente.',
   });
 }
 
@@ -5144,7 +5155,7 @@ function secoesDoResumo(hoje, renovarOs) {
       titulo: 'OS não concluídas (mês atual e anterior)',
       carregar: () => criarSecaoDasOsDoResumo(renovarOs),
     },
-    funcionalidadeVisivel(FUNCIONALIDADE_REPOSITORIOS) && {
+    funcionalidadeVisivel(FUNCIONALIDADE_GIT) && {
       chave: 'repositorios',
       titulo: 'Repositórios com pendência',
       carregar: async () => criarSecaoDosRepositoriosDoResumo(),
@@ -5478,7 +5489,7 @@ function renderizarDetalhe() {
       // Montada só ao abrir: a seção do AutoSync consulta o CLI assim que é criada.
       {
         chave: 'repositorios',
-        rotulo: 'Git',
+        rotulo: 'Diretórios',
         soAoAbrir: true,
         criarConteudo: () => {
           const secoes = criarElemento('div');
@@ -6455,14 +6466,16 @@ function mostrarResultadoDaCriacaoEmContainer(resultado) {
   elementos.resultadoContainerLocal.hidden = blocos.length === 0;
 }
 
+const SUBTITULO_DO_MODAL_DE_DIRETORIO = 'Informe a pasta. Branch e URL são opcionais.';
+
 function abrirModalDeRepositorio(cliente, repositorio) {
   estado.clienteDoRepositorioEmEdicao = cliente;
   estado.repositorioEmEdicao = repositorio;
 
   elementos.modalRepositorioTitulo.textContent = repositorio
-    ? 'Editar repositório'
-    : 'Cadastrar repositório';
-  elementos.modalRepositorioSubtitulo.textContent = `Cliente: ${cliente.nome}`;
+    ? 'Editar diretório'
+    : 'Cadastrar diretório';
+  elementos.modalRepositorioSubtitulo.textContent = `Cliente: ${cliente.nome}. ${SUBTITULO_DO_MODAL_DE_DIRETORIO}`;
   elementos.campoUrlRepositorio.value = repositorio?.url ?? '';
   elementos.campoCaminhoLocal.value = repositorio?.caminhoLocal ?? '';
   elementos.campoBranchPrincipal.value = repositorio?.branchPrincipal ?? '';
@@ -6477,9 +6490,9 @@ function nomeDaPasta(caminho) {
   return caminho.split(/[\\/]/).filter(Boolean).pop() ?? '';
 }
 
-/** Nome de exibição do repositório: a pasta do clone ou, sem clone, a URL. */
+/** Nome de exibição do diretório: a pasta ou, em cadastro antigo sem pasta, a URL. */
 function nomeDeExibicaoDoRepositorio(repositorio) {
-  return nomeDaPasta(repositorio.caminhoLocal ?? repositorio.url.replace(/\.git$/, ''));
+  return nomeDaPasta(repositorio.caminhoLocal ?? (repositorio.url ?? '').replace(/\.git$/, ''));
 }
 
 /**
@@ -6539,21 +6552,12 @@ async function salvarRepositorio(evento) {
   };
 
   if (!dados.caminhoLocal) {
-    exibirErro(elementos.erroRepositorio, 'Informe o caminho local do repositório.');
+    exibirErro(elementos.erroRepositorio, 'Informe o diretório.');
     return;
   }
 
-  if (!dados.branchPrincipal) {
-    exibirErro(elementos.erroRepositorio, 'Informe a branch principal do repositório.');
-    return;
-  }
-
-  if (!dados.url) {
-    exibirErro(elementos.erroRepositorio, 'Informe a URL do repositório.');
-    return;
-  }
-
-  if (!ehEnderecoNavegavel(dados.url)) {
+  // Branch e URL são opcionais; sem branch, o servidor tenta a do `origin/HEAD`.
+  if (dados.url && !ehEnderecoNavegavel(dados.url)) {
     exibirErro(elementos.erroRepositorio, 'Informe uma URL http ou https válida.');
     return;
   }
@@ -6573,7 +6577,7 @@ async function salvarRepositorio(evento) {
 
     await recarregarClientes();
     elementos.modalRepositorio.close();
-    exibirAviso(emEdicao ? 'Repositório atualizado.' : 'Repositório cadastrado.');
+    exibirAviso(emEdicao ? 'Diretório atualizado.' : 'Diretório cadastrado.');
   } catch (erro) {
     exibirErro(elementos.erroRepositorio, erro.message);
   } finally {
@@ -8081,10 +8085,12 @@ async function salvarConfiguracaoDoAutosync(evento) {
 const PERFIL_PADRAO = 'desenvolvedor';
 
 /*
- * Ocultar a aba Git do cliente leva junto o que só existe por causa dos repositórios:
- * filtro e indicadores do Git, a aba MCP da configuração e a seção AutoSync.
+ * O Git dos diretórios do cliente: selo de situação, filtro e indicadores do Git, a seção
+ * do Resumo, os itens da busca rápida, a aba MCP e o assistente do repositório nas
+ * Configurações e os botões de terminal, IDE, assistente e MCP de cada diretório. A aba
+ * Diretórios em si é `cliente.repositorios`.
  */
-const FUNCIONALIDADE_REPOSITORIOS = 'cliente.repositorios';
+const FUNCIONALIDADE_GIT = 'cliente.git';
 
 /*
  * O que só funciona com as credenciais do SankhyaOm ou do Experience. Com Terceiro,
@@ -8118,7 +8124,7 @@ function funcionalidadeVisivel(chave) {
  */
 function visualizacaoVisivel(chave) {
   if (chave === 'resumo') {
-    return ['agenda', 'lembretes', 'os', FUNCIONALIDADE_REPOSITORIOS].some(funcionalidadeVisivel);
+    return ['agenda', 'lembretes', 'os', FUNCIONALIDADE_GIT].some(funcionalidadeVisivel);
   }
   if (chave === 'kanban') {
     return funcionalidadeVisivel('kanban') && funcionalidadeVisivel('cliente.projetos');
@@ -8200,19 +8206,19 @@ function aplicarAcessos({ perfil, funcionalidadesOcultas = [], terceiro = false 
   elementos.botaoVisualizacaoResumo.hidden = !visualizacaoVisivel('resumo');
   elementos.botaoVisualizacaoKanban.hidden = !visualizacaoVisivel('kanban');
 
-  const repositoriosVisiveis = funcionalidadeVisivel(FUNCIONALIDADE_REPOSITORIOS);
-  elementos.botaoFiltros.hidden = !repositoriosVisiveis;
+  const gitVisivel = funcionalidadeVisivel(FUNCIONALIDADE_GIT);
+  elementos.botaoFiltros.hidden = !gitVisivel;
   // A aba MCP também guarda o MCP do kanban, que mora em Projetos: some só sem os dois.
   const projetosVisiveis = funcionalidadeVisivel('cliente.projetos');
-  elementos.abaConfiguracaoMcp.hidden = !repositoriosVisiveis && !projetosVisiveis;
-  elementos.grupoSankhyaSchema.hidden = !repositoriosVisiveis;
+  elementos.abaConfiguracaoMcp.hidden = !gitVisivel && !projetosVisiveis;
+  elementos.grupoSankhyaSchema.hidden = !gitVisivel;
   elementos.grupoKanbanMcp.hidden = !projetosVisiveis;
   // Um assistente gera as tarefas do kanban, que mora em Projetos; o outro abre no repositório.
-  elementos.abaConfiguracaoIa.hidden = !repositoriosVisiveis && !projetosVisiveis;
+  elementos.abaConfiguracaoIa.hidden = !gitVisivel && !projetosVisiveis;
   elementos.grupoAssistenteIaKanban.hidden = !projetosVisiveis;
-  elementos.grupoAssistenteIaRepositorio.hidden = !repositoriosVisiveis;
+  elementos.grupoAssistenteIaRepositorio.hidden = !gitVisivel;
   elementos.abaConfiguracaoKanban.hidden = !projetosVisiveis;
-  if (!repositoriosVisiveis) {
+  if (!gitVisivel) {
     // Filtro marcado e escondido sumiria com clientes sem o usuário ter como desfazer.
     estado.situacoesFiltradas.clear();
     definirPainelDeFiltros(false);
@@ -8577,14 +8583,9 @@ function sugerirClientesDosRepositorios(repositorios) {
   );
 }
 
-/*
- * Repositório sem remoto http/https não pode ser cadastrado: o HUB SNK guarda a
- * URL da página do repositório, e não há como deduzi-la de um clone sem remoto.
- */
+/* Sem remoto http/https o repositório também entra: fica sem URL, que é opcional. */
 function repositoriosImportaveis() {
-  return estado.importacao.repositoriosLocais.encontrados.filter(
-    (repositorio) => repositorio.url !== '',
-  );
+  return estado.importacao.repositoriosLocais.encontrados;
 }
 
 function renderizarPastasDaVarredura() {
@@ -8682,11 +8683,6 @@ async function varrerPastasEscolhidas() {
 
   definirEtapaDaImportacao('repositorios');
   renderizarRepositoriosEncontrados();
-
-  const semRemoto = repositorios.length - repositoriosImportaveis().length;
-  if (semRemoto > 0) {
-    exibirAviso(`${semRemoto} repositório(s) sem remoto http/https não podem ser importados.`);
-  }
 }
 
 function definirSelecaoDeRepositorios(repositorios, marcado) {
@@ -8800,12 +8796,10 @@ function criarCampoDeClienteDoRepositorio(repositorio) {
 
 function criarLinhaDeRepositorioEncontrado(repositorio) {
   const cartao = criarElemento('div', 'repositorio-encontrado');
-  const importavel = repositorio.url !== '';
 
   const caixa = document.createElement('input');
   caixa.type = 'checkbox';
   caixa.checked = estado.importacao.repositoriosLocais.selecionados.has(repositorio.caminho);
-  caixa.disabled = !importavel;
   caixa.addEventListener('change', () =>
     definirSelecaoDeRepositorios([repositorio], caixa.checked),
   );
@@ -8817,7 +8811,7 @@ function criarLinhaDeRepositorioEncontrado(repositorio) {
     criarElemento(
       'span',
       'repositorio-encontrado-detalhe',
-      importavel ? repositorio.url : 'Sem remoto http ou https — não é possível importar.',
+      repositorio.url || 'Sem remoto http ou https: entra sem URL.',
     ),
     criarElemento(
       'span',
@@ -8829,19 +8823,11 @@ function criarLinhaDeRepositorioEncontrado(repositorio) {
   const cabecalho = criarElemento('label', 'repositorio-encontrado-cabecalho');
   cabecalho.append(caixa, identificacao);
 
-  if (!importavel) {
-    cartao.classList.add('desabilitado');
-  }
-
   const erro = criarElemento('p', 'erro-formulario');
   erro.hidden = true;
   estado.importacao.repositoriosLocais.errosPorCaminho.set(repositorio.caminho, erro);
 
-  cartao.append(cabecalho);
-  if (importavel) {
-    cartao.append(criarCampoDeClienteDoRepositorio(repositorio));
-  }
-  cartao.append(erro);
+  cartao.append(cabecalho, criarCampoDeClienteDoRepositorio(repositorio), erro);
   return cartao;
 }
 
@@ -8864,9 +8850,17 @@ function renderizarRepositoriosEncontrados() {
   atualizarValidacaoDosRepositorios();
 }
 
-/* O mesmo par que o servidor usa para recusar a importação. */
-function chaveDeRepositorio(nomeDoCliente, url) {
-  return [nomeDoCliente, url].map((valor) => valor.trim().toLocaleLowerCase('pt-BR')).join('|');
+/*
+ * Os mesmos critérios que o servidor usa para recusar a importação: cliente + diretório
+ * (sem diferenciar maiúsculas nem barra final) e cliente + URL, só quando há URL.
+ */
+function chaveDeDiretorio(nomeDoCliente, caminho) {
+  const pasta = caminho.trim().replace(/\\/g, '/').replace(/\/+$/, '');
+  return `${nomeDoCliente.trim()}|pasta|${pasta}`.toLocaleLowerCase('pt-BR');
+}
+
+function chaveDeUrl(nomeDoCliente, url) {
+  return url ? `${nomeDoCliente.trim()}|url|${url.trim()}`.toLocaleLowerCase('pt-BR') : null;
 }
 
 function chavesDeRepositoriosCadastrados() {
@@ -8874,7 +8868,12 @@ function chavesDeRepositoriosCadastrados() {
 
   for (const cliente of estado.clientes) {
     for (const repositorio of cliente.repositorios) {
-      chaves.add(chaveDeRepositorio(cliente.nome, repositorio.url));
+      if (repositorio.caminhoLocal) {
+        chaves.add(chaveDeDiretorio(cliente.nome, repositorio.caminhoLocal));
+      }
+      if (repositorio.url) {
+        chaves.add(chaveDeUrl(cliente.nome, repositorio.url));
+      }
     }
   }
 
@@ -8898,13 +8897,22 @@ function validarRepositorioSelecionado(selecionado, chavesCadastradas, contagemP
     return 'Informe o cliente deste repositório.';
   }
 
-  const chave = chaveDeRepositorio(selecionado.nomeDoCliente, selecionado.url);
+  const chaveDaPasta = chaveDeDiretorio(selecionado.nomeDoCliente, selecionado.caminho);
+  const chaveDaUrl = chaveDeUrl(selecionado.nomeDoCliente, selecionado.url);
 
-  if (chavesCadastradas.has(chave)) {
+  if (chavesCadastradas.has(chaveDaPasta)) {
+    return 'Este cliente já tem este diretório.';
+  }
+
+  if (chavesCadastradas.has(chaveDaUrl)) {
     return 'Este cliente já tem um repositório com esta URL.';
   }
 
-  if (contagemPorChave.get(chave) > 1) {
+  if (contagemPorChave.get(chaveDaPasta) > 1) {
+    return 'Outro repositório desta importação repete o mesmo cliente e o mesmo diretório.';
+  }
+
+  if (chaveDaUrl && contagemPorChave.get(chaveDaUrl) > 1) {
     return 'Outro repositório desta importação repete o mesmo cliente e a mesma URL.';
   }
 
@@ -8918,8 +8926,13 @@ function atualizarValidacaoDosRepositorios() {
   const contagemPorChave = new Map();
 
   for (const selecionado of selecionados) {
-    const chave = chaveDeRepositorio(selecionado.nomeDoCliente, selecionado.url);
-    contagemPorChave.set(chave, (contagemPorChave.get(chave) ?? 0) + 1);
+    const chaves = [
+      chaveDeDiretorio(selecionado.nomeDoCliente, selecionado.caminho),
+      chaveDeUrl(selecionado.nomeDoCliente, selecionado.url),
+    ].filter(Boolean);
+    for (const chave of chaves) {
+      contagemPorChave.set(chave, (contagemPorChave.get(chave) ?? 0) + 1);
+    }
   }
 
   let tudoValido = selecionados.length > 0;
@@ -10200,10 +10213,10 @@ function pedirExclusaoDeBase(cliente, base) {
 
 function pedirExclusaoDeRepositorio(cliente, repositorio) {
   pedirExclusao(
-    'Excluir repositório',
-    `Excluir o repositório "${repositorio.url}" de ${cliente.nome}? Esta ação não pode ser desfeita.`,
+    'Excluir diretório',
+    `Excluir o diretório "${repositorio.caminhoLocal ?? repositorio.url}" de ${cliente.nome}? Esta ação não pode ser desfeita.`,
     () => api.removerRepositorio(cliente.id, repositorio.id),
-    'Repositório excluído.',
+    'Diretório excluído.',
   );
 }
 
@@ -13197,7 +13210,7 @@ function criarSecaoDeRepositoriosDoAutosync(visao) {
       criarElemento(
         'p',
         'secao-vazia',
-        'Nenhum repositório no Git AutoSync. Adicione pela aba Git de cada cliente ou com o botão acima.',
+        'Nenhum repositório no Git AutoSync. Adicione pela aba Diretórios de cada cliente ou com o botão acima.',
       ),
     );
     return secao;
@@ -13363,7 +13376,15 @@ function criarLinhaDoAutosyncDoCliente(item) {
 }
 
 /**
- * Seção AutoSync da aba Git do cliente: só os repositórios dele com pasta local. É montada uma
+ * Pasta sem Git não tem o que o AutoSync fazer: fica fora da seção. A exceção é a que o
+ * AutoSync ainda tem como alvo próprio (o `.git` sumiu depois), para poder tirá-la de lá.
+ */
+function entraNaSecaoDoAutosyncDoCliente(item) {
+  return item.situacao !== 'nao-e-repositorio' || Boolean(item.repositorio?.alvoProprio);
+}
+
+/**
+ * Seção AutoSync da aba Diretórios do cliente: só os repositórios dele com pasta local. É montada uma
  * vez por cliente (ver `secaoConsultadaDoCliente`) e se redesenha sozinha quando uma
  * ação termina, sem esperar o detalhe inteiro ser refeito.
  */
@@ -13405,17 +13426,22 @@ function criarSecaoDoAutosyncDoCliente(cliente) {
       return;
     }
 
-    const doCliente = clientes.repositorios.filter((item) => item.clienteId === cliente.id);
+    const comPasta = clientes.repositorios.filter((item) => item.clienteId === cliente.id);
+    const doCliente = comPasta.filter(entraNaSecaoDoAutosyncDoCliente);
     const semPasta = cliente.repositorios.filter((repositorio) => !repositorio.caminhoLocal);
     const partes = [cabecalho];
 
-    if (doCliente.length === 0) {
+    if (comPasta.length === 0) {
       partes.push(
         criarElemento(
           'p',
           'secao-vazia',
-          'Nenhum repositório deste cliente tem pasta local. Informe o caminho local na seção Repositórios, acima.',
+          'Nenhum diretório deste cliente tem pasta local. Informe o diretório na seção Diretórios, acima.',
         ),
+      );
+    } else if (doCliente.length === 0) {
+      partes.push(
+        criarElemento('p', 'secao-vazia', 'Nenhum diretório deste cliente é repositório Git.'),
       );
     } else {
       const lista = criarElemento('div', 'lista-recursos');
@@ -13423,12 +13449,13 @@ function criarSecaoDoAutosyncDoCliente(cliente) {
       partes.push(lista);
     }
 
-    if (semPasta.length > 0 && doCliente.length > 0) {
+    const semGit = comPasta.length - doCliente.length;
+    if (doCliente.length > 0 && semPasta.length + semGit > 0) {
       partes.push(
         criarElemento(
           'p',
           'texto-auxiliar',
-          `${semPasta.length} repositório(s) sem pasta local ficam de fora.`,
+          `${semPasta.length + semGit} diretório(s) sem pasta local ou sem Git ficam de fora.`,
         ),
       );
     }
@@ -13989,6 +14016,12 @@ function registrarEventos() {
   elementos.botaoCancelarBase.addEventListener('click', () => elementos.modalBase.close());
   elementos.botaoVerSenha.addEventListener('click', () => {
     definirVisibilidadeDaSenha(elementos.campoSenha.type === 'password');
+  });
+  elementos.campoUrl.addEventListener('input', () => {
+    // Só no cadastro: na edição o tipo já foi escolhido e não deve mudar sozinho.
+    if (!estado.baseEmEdicao && /teste/i.test(elementos.campoUrl.value)) {
+      elementos.campoTipo.value = 'teste';
+    }
   });
 
   elementos.formularioBanco.addEventListener('submit', salvarBanco);

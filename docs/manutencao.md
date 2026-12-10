@@ -203,7 +203,7 @@ que já existe.
   pelas ocorrências, `Esc` fecha, e trocar de guia fecha a barra.
 - Git AutoSync, com um repositório de teste com remoto: a aba **Git AutoSync** do menu mostra a
   versão e a tarefa do Agendador; salvar um horário muda a tarefa; **Adicionar ao Git
-  AutoSync** na aba Git do cliente muda o `targets` do
+  AutoSync** na aba Diretórios do cliente muda o `targets` do
   `%USERPROFILE%\.git-autosync\config.json`; **Sincronizar** faz commit e push de
   verdade; o histórico e o log aparecem. Um push rejeitado (commit novo no remoto)
   mostra o bloco **Como resolver**, e **Abrir terminal na pasta** abre o terminal ali.

@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import type { ConsultaDoRemoto } from './consultaDoRemoto.ts';
 import {
   interpretarArvore,
+  lerSituacaoDoRepositorio,
   verificarBranchPrincipal,
   type Coleta,
 } from './situacaoDoRepositorio.ts';
@@ -66,10 +70,8 @@ describe('interpretarArvore — distância para o remoto', () => {
 });
 
 describe('verificarBranchPrincipal', () => {
-  it('pede a branch principal quando o cadastro não a tem', () => {
-    assert.deepEqual(codigos(coletaDe({ branchPrincipal: undefined })), [
-      'branch-principal-nao-informada',
-    ]);
+  it('sem branch principal no cadastro, não gera pendência', () => {
+    assert.deepEqual(codigos(coletaDe({ branchPrincipal: undefined, branch: 'feat/x' })), []);
   });
 
   it('acusa estar fora da principal, com o comando para voltar', () => {
@@ -131,5 +133,34 @@ describe('verificarBranchPrincipal', () => {
     assert.deepEqual(codigos(coletaDe({ principalExisteNoRemoto: false, distancia: '+0 -2' })), [
       'branch-principal-ausente-no-remoto',
     ]);
+  });
+});
+
+describe('lerSituacaoDoRepositorio — pasta sem Git e pasta ausente', () => {
+  it('pasta que existe e não é repositório é "Sem Git" (null), não erro', async () => {
+    const pasta = await mkdtemp(join(tmpdir(), 'hub-sem-git-'));
+    try {
+      assert.equal(await lerSituacaoDoRepositorio({ caminhoLocal: pasta }), null);
+    } finally {
+      await rm(pasta, { recursive: true, force: true });
+    }
+  });
+
+  it('pasta ausente é erro; o clone só é sugerido com URL cadastrada', async () => {
+    const caminhoLocal = join(tmpdir(), 'hub-pasta-que-nao-existe-123');
+
+    const semUrl = await lerSituacaoDoRepositorio({ caminhoLocal });
+    assert.equal(semUrl?.severidade, 'erro');
+    assert.equal(semUrl?.pendencias[0]?.mensagem, `A pasta ${caminhoLocal} não existe.`);
+    assert.equal(semUrl?.pendencias[0]?.comandoSugerido, undefined);
+
+    const comUrl = await lerSituacaoDoRepositorio({
+      caminhoLocal,
+      urlCadastrada: 'https://exemplo.com/alfa',
+    });
+    assert.equal(
+      comUrl?.pendencias[0]?.comandoSugerido,
+      `git clone https://exemplo.com/alfa "${caminhoLocal}"`,
+    );
   });
 });

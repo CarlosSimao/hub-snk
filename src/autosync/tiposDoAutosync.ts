@@ -147,7 +147,8 @@ export interface RepositorioDeClienteNoAutosync {
   clienteId: string;
   clienteNome: string;
   repositorioId: string;
-  url: string;
+  /** Ausente quando o diretório foi cadastrado sem URL. */
+  url?: string;
   caminho: string;
   situacao: SituacaoNoAutosync;
   /** Raiz que cobre o repositório, quando a situação vem dela. */

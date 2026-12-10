@@ -16,12 +16,14 @@ import {
   precisaMigrar,
 } from './arquivoDeDados.ts';
 import { lerBranchPadraoDoOrigin } from '../../git/branchPadraoDoOrigin.ts';
+import { normalizarCaminho } from '../../autosync/visaoDoAutosync.ts';
 import { FilaDeOperacoes } from './filaDeOperacoes.ts';
 import {
   AcessoDeBaseDuplicadoError,
   BaseJaCadastradaError,
   BaseNaoEncontradaError,
   ClienteNaoEncontradoError,
+  DiretorioDuplicadoError,
   FavoritoDuplicadoNaImportacaoError,
   LinkNaoEncontradoError,
   NomeDeClienteDuplicadoError,
@@ -89,9 +91,9 @@ function dashboardImplantadoDe(base: Base): Pick<Base, 'dashboardImplantado'> {
  * em fila para evitar que requisições concorrentes sobrescrevam umas às outras.
  */
 /**
- * Cadastro de antes da branch principal ser obrigatória: preenche pelo `origin/HEAD`
- * lido do disco. Sem ele, fica sem o campo (pendência) — a branch atual não é chute
- * aceitável, pode ser justamente a de uma tarefa.
+ * Cadastro sem branch principal: preenche pelo `origin/HEAD` lido do disco. Sem ele,
+ * fica sem o campo — a branch atual não é chute aceitável, pode ser justamente a de
+ * uma tarefa.
  */
 async function preencherBranchPrincipalDoCliente(cliente: Cliente): Promise<Cliente> {
   const repositorios = await Promise.all(
@@ -374,11 +376,12 @@ export class RepositorioClientesArquivo implements RepositorioClientes {
     return this.#fila.enfileirar(async () => {
       const clientes = await this.#carregar();
       const cliente = this.#obterCliente(clientes, idDoCliente);
-      this.#garantirRepositorioDisponivel(cliente, dados.url);
+      const dadosNormalizados = this.#normalizarDadosDeRepositorio(dados);
+      this.#garantirRepositorioDisponivel(cliente, dadosNormalizados);
 
       const novoRepositorio: RepositorioGit = {
         id: randomUUID(),
-        ...this.#normalizarDadosDeRepositorio(dados),
+        ...(await this.#completarBranchPrincipal(dadosNormalizados)),
       };
       await this.#substituirCliente(clientes, {
         ...cliente,
@@ -409,18 +412,12 @@ export class RepositorioClientesArquivo implements RepositorioClientes {
         atualizados = resolucao.clientes;
         clientesCriados += resolucao.criado ? 1 : 0;
 
-        this.#garantirRepositorioDisponivel(cliente, item.url);
-
         const dadosNormalizados = this.#normalizarDadosDeRepositorio(item);
-        const branchPrincipal =
-          dadosNormalizados.branchPrincipal ??
-          (dadosNormalizados.caminhoLocal
-            ? await lerBranchPadraoDoOrigin(dadosNormalizados.caminhoLocal)
-            : null);
+        this.#garantirRepositorioDisponivel(cliente, dadosNormalizados);
+
         const novoRepositorio: RepositorioGit = {
           id: randomUUID(),
-          ...dadosNormalizados,
-          ...(branchPrincipal ? { branchPrincipal } : {}),
+          ...(await this.#completarBranchPrincipal(dadosNormalizados)),
         };
         const clienteComORepositorio: Cliente = {
           ...cliente,
@@ -453,11 +450,12 @@ export class RepositorioClientesArquivo implements RepositorioClientes {
         throw new RepositorioNaoEncontradoError(idDoRepositorio);
       }
 
-      this.#garantirRepositorioDisponivel(cliente, dados.url, idDoRepositorio);
+      const dadosNormalizados = this.#normalizarDadosDeRepositorio(dados);
+      this.#garantirRepositorioDisponivel(cliente, dadosNormalizados, idDoRepositorio);
 
       const repositorioAtualizado: RepositorioGit = {
         id: idDoRepositorio,
-        ...this.#normalizarDadosDeRepositorio(dados),
+        ...(await this.#completarBranchPrincipal(dadosNormalizados)),
       };
       const repositorios = [...cliente.repositorios];
       repositorios[posicao] = repositorioAtualizado;
@@ -764,16 +762,30 @@ export class RepositorioClientesArquivo implements RepositorioClientes {
     return cliente;
   }
 
-  /** Caminho local e branch principal em branco não viram string vazia: somem do arquivo. */
+  /** URL, caminho local e branch principal em branco não viram string vazia: somem do arquivo. */
   #normalizarDadosDeRepositorio(dados: DadosDeRepositorio): DadosDeRepositorio {
+    const url = dados.url?.trim();
     const caminhoLocal = dados.caminhoLocal?.trim();
     const branchPrincipal = dados.branchPrincipal?.trim();
 
     return {
-      url: dados.url.trim(),
+      ...(url ? { url } : {}),
       ...(caminhoLocal ? { caminhoLocal } : {}),
       ...(branchPrincipal ? { branchPrincipal } : {}),
     };
+  }
+
+  /**
+   * Sem branch informada, tenta o `origin/HEAD` da pasta. Sem ele (pasta sem Git, clone
+   * sem o arquivo), fica sem branch: a comparação com a principal só não é feita.
+   */
+  async #completarBranchPrincipal(dados: DadosDeRepositorio): Promise<DadosDeRepositorio> {
+    if (dados.branchPrincipal || !dados.caminhoLocal) {
+      return dados;
+    }
+
+    const branchPrincipal = await lerBranchPadraoDoOrigin(dados.caminhoLocal);
+    return branchPrincipal ? { ...dados, branchPrincipal } : dados;
   }
 
   #normalizarDadosDeLink(dados: DadosDeLink): DadosDeLink {
@@ -987,31 +999,59 @@ export class RepositorioClientesArquivo implements RepositorioClientes {
   }
 
   #garantirImportacaoDeRepositoriosSemRepeticao(itens: DadosDeImportacaoDeRepositorio[]): void {
-    const vistos = new Set<string>();
+    const pastasVistas = new Set<string>();
+    const urlsVistas = new Set<string>();
 
     for (const item of itens) {
-      const chave = [
-        normalizarParaComparacao(item.nomeDoCliente),
-        normalizarParaComparacao(item.url),
-      ].join('|');
+      const nomeDoCliente = item.nomeDoCliente.trim();
+      const cliente = normalizarParaComparacao(nomeDoCliente);
+      const caminhoLocal = item.caminhoLocal?.trim() ?? '';
 
-      if (vistos.has(chave)) {
-        throw new RepositorioDuplicadoNaImportacaoError(item.nomeDoCliente.trim(), item.url.trim());
+      const chaveDaPasta = `${cliente}|${normalizarCaminho(caminhoLocal)}`;
+      if (pastasVistas.has(chaveDaPasta)) {
+        throw new RepositorioDuplicadoNaImportacaoError(nomeDoCliente, caminhoLocal);
       }
+      pastasVistas.add(chaveDaPasta);
 
-      vistos.add(chave);
+      const url = item.url?.trim();
+      if (!url) {
+        continue;
+      }
+      const chaveDaUrl = `${cliente}|${normalizarParaComparacao(url)}`;
+      if (urlsVistas.has(chaveDaUrl)) {
+        throw new RepositorioDuplicadoNaImportacaoError(nomeDoCliente, url);
+      }
+      urlsVistas.add(chaveDaUrl);
     }
   }
 
-  #garantirRepositorioDisponivel(cliente: Cliente, url: string, idIgnorado?: string): void {
-    const alvo = normalizarParaComparacao(url);
-    const conflito = cliente.repositorios.some(
-      (repositorio) =>
-        repositorio.id !== idIgnorado && normalizarParaComparacao(repositorio.url) === alvo,
-    );
+  /**
+   * Diretório repetido nunca; URL repetida só quando preenchida. O diretório compara sem
+   * diferenciar maiúsculas nem barra final, como o Windows enxerga a pasta.
+   */
+  #garantirRepositorioDisponivel(
+    cliente: Cliente,
+    dados: DadosDeRepositorio,
+    idIgnorado?: string,
+  ): void {
+    const outros = cliente.repositorios.filter((repositorio) => repositorio.id !== idIgnorado);
 
-    if (conflito) {
-      throw new UrlDeRepositorioDuplicadaError(url.trim());
+    if (dados.caminhoLocal) {
+      const pasta = normalizarCaminho(dados.caminhoLocal);
+      if (
+        outros.some(
+          (outro) => outro.caminhoLocal && normalizarCaminho(outro.caminhoLocal) === pasta,
+        )
+      ) {
+        throw new DiretorioDuplicadoError(dados.caminhoLocal);
+      }
+    }
+
+    if (dados.url) {
+      const url = normalizarParaComparacao(dados.url);
+      if (outros.some((outro) => outro.url && normalizarParaComparacao(outro.url) === url)) {
+        throw new UrlDeRepositorioDuplicadaError(dados.url);
+      }
     }
   }
 

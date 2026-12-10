@@ -28,7 +28,8 @@ export interface RepositorioParaVerificar extends DadosDoRepositorio {
 }
 
 interface EntradaDoCache {
-  situacao: SituacaoGit;
+  /** `null` é "Sem Git": a pasta existe e não é repositório. */
+  situacao: SituacaoGit | null;
   expiraEm: number;
 }
 
@@ -42,7 +43,7 @@ const cache = new Map<string, EntradaDoCache>();
 function montarChave(repositorio: RepositorioParaVerificar): string {
   return [
     repositorio.caminhoLocal,
-    repositorio.urlCadastrada,
+    repositorio.urlCadastrada ?? '',
     repositorio.branchPrincipal ?? '',
   ].join('\n');
 }
@@ -51,7 +52,7 @@ async function lerComCache(
   repositorio: RepositorioParaVerificar,
   configuracao: ConfiguracaoGlobal,
   ignorarCache: boolean,
-): Promise<SituacaoGit> {
+): Promise<SituacaoGit | null> {
   const chave = montarChave(repositorio);
   const guardada = cache.get(chave);
 
@@ -74,12 +75,12 @@ export async function coletarSituacoes(
   configuracao: ConfiguracaoGlobal,
   forcar: boolean,
   idsSemCache: ReadonlySet<string> = new Set(),
-): Promise<Record<string, SituacaoGit>> {
+): Promise<Record<string, SituacaoGit | null>> {
   const situacoes = await mapearComLimite(repositorios, LEITURAS_SIMULTANEAS, (repositorio) =>
     lerComCache(repositorio, configuracao, forcar || idsSemCache.has(repositorio.id)),
   );
 
   return Object.fromEntries(
-    repositorios.map((repositorio, indice) => [repositorio.id, situacoes[indice] as SituacaoGit]),
+    repositorios.map((repositorio, indice) => [repositorio.id, situacoes[indice] ?? null]),
   );
 }

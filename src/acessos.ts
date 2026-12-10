@@ -11,10 +11,10 @@ export const FUNCIONALIDADES_OCULTAS_POR_PERFIL: Readonly<
   Record<PerfilProfissional, readonly Funcionalidade[]>
 > = {
   desenvolvedor: [],
-  consultor: ['cliente.repositorios', 'autosync', 'cliente.autosync', 'agenda.solicitacoes'],
-  analista: ['cliente.repositorios', 'autosync', 'cliente.autosync', 'agenda.solicitacoes'],
+  consultor: ['cliente.git', 'autosync', 'cliente.autosync', 'agenda.solicitacoes'],
+  analista: ['cliente.git', 'autosync', 'cliente.autosync', 'agenda.solicitacoes'],
   'gerente-de-projeto': [
-    'cliente.repositorios',
+    'cliente.git',
     'local',
     'autosync',
     'cliente.autosync',
