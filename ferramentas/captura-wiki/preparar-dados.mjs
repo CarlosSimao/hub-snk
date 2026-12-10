@@ -234,7 +234,7 @@ function gravar(pasta, arquivo, chave, conteudo) {
  * Recria a pasta de dados e os repositórios do zero e devolve o caminho dos dados.
  *
  * Os repositórios ficam fora da pasta temporária, numa pasta de nome neutro: o caminho
- * aparece na tela (aba Git), e o da pasta temporária traz o nome do usuário da máquina.
+ * aparece na tela (aba Diretórios), e o da pasta temporária traz o nome do usuário da máquina.
  * Cada instância da captura tem a sua, porque elas rodam ao mesmo tempo e esta pasta é
  * apagada a cada rodada.
  */

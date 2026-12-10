@@ -132,7 +132,7 @@ export async function roteiro({ painel, aplicativo, print }) {
   );
   // Sem cadastrar caminhos que não existem: o diagnóstico do Git os pintaria de vermelho.
   await painel.route('**/api/clientes/importacao-de-repositorios', (rota) =>
-    rota.fulfill({ status: 201, json: { repositoriosImportados: 3, clientesCriados: 1 } }),
+    rota.fulfill({ status: 201, json: { repositoriosImportados: 4, clientesCriados: 1 } }),
   );
   mkdirSync(PASTA_DE_DOWNLOADS, { recursive: true });
   await aplicativo.evaluate(
@@ -186,8 +186,8 @@ export async function roteiro({ painel, aplicativo, print }) {
   await print('favoritos-04-concluido', { destacando: ['.aviso'] });
   await fecharAvisos();
 
-  // Importar repositórios locais
-  await abrirImportacao('repositórios locais');
+  // Importar repositórios Git
+  await abrirImportacao('repositórios Git');
   await print('repositorios-01-pastas', { destacando: ['#btn-adicionar-pasta-varrida'] });
   await painel.click('#btn-adicionar-pasta-varrida');
   await painel.waitForSelector('.pasta-varrida');
@@ -205,6 +205,10 @@ export async function roteiro({ painel, aplicativo, print }) {
   await repositorio('tres-irmaos-pecuaria')
     .getByPlaceholder('Nome do novo cliente')
     .fill('Pecuária Três Irmãos');
+  // Repositório sem remoto também entra: o cliente não vem sugerido pelo nome da pasta.
+  await repositorio('rascunhos-sql')
+    .locator('select')
+    .selectOption({ label: 'Construtora Horizonte' });
   await print('repositorios-04-clientes', {
     destacando: [
       '#btn-marcar-repositorios',
