@@ -24,6 +24,7 @@ import { iniciarConfiguracaoDoKanban } from './configuracaoDoKanban.js';
 import { iniciarContaDoTrello } from './contaDoTrello.js';
 import { lerArvoreDeFavoritos } from './leitorDeFavoritos.js';
 import { separarTipoDoNome } from './tipoDeBaseNoNome.js';
+import { atualidadeDaVerificacao, comBotaoOcupado, horaCurta } from './situacao.js';
 
 const CAMINHO_DA_API = '/api/clientes';
 const CAMINHO_DA_CONFIGURACAO = '/api/configuracao';
@@ -51,6 +52,8 @@ const CAMINHO_DA_IMPORTACAO = `${CAMINHO_DA_API}/importacao`;
 const CAMINHO_DA_IMPORTACAO_DE_REPOSITORIOS = `${CAMINHO_DA_API}/importacao-de-repositorios`;
 const CAMINHO_DA_IMPORTACAO_DE_CADASTROS = `${CAMINHO_DA_API}/importacao-de-cadastros`;
 const DURACAO_DO_AVISO_MS = 4000;
+/* Erro pede leitura e às vezes ação: mais que o dobro do sucesso, e o mouse em cima segura. */
+const DURACAO_DO_AVISO_DE_ERRO_MS = 10000;
 /* Mesmos padrões do backend (repositorioConfiguracaoArquivo.ts) — usados até a configuração carregar. */
 const INTERVALO_DE_EXECUCAO_AUTOMATICA_PADRAO_S = 30;
 const TEMPO_LIMITE_PADRAO_S = 5;
@@ -328,6 +331,13 @@ const estado = {
   situacoesDeBasesLocais: {},
   /* Situação (HTTP na URL cadastrada) por id de base de cliente. */
   situacoesDeBasesDeClientes: {},
+  /*
+   * Iniciar/Parar/Reiniciar em curso por `base-local:<id>`/`banco-local:<id>`:
+   * `{ rotulo, andamento }`. O render lê daqui para manter botão e selo ocupados.
+   */
+  acoesEmAndamento: {},
+  /* Intervalo da execução automática em uso: define quando o último estado está desatualizado. */
+  intervaloDeExecucaoAutomaticaS: INTERVALO_DE_EXECUCAO_AUTOMATICA_PADRAO_S,
   /* Atalhos da barra da direita, relidos a cada gravação da configuração. */
   atalhos: [],
   /* Com IDE configurada, Enter num repositório da busca rápida abre a IDE; sem ela, a pasta. */
@@ -456,6 +466,8 @@ const elementos = {
   lista: document.getElementById('lista-clientes'),
   detalhe: document.getElementById('detalhe'),
   avisos: document.getElementById('avisos'),
+  avisosDeErro: document.getElementById('avisos-de-erro'),
+  avisosDeSucesso: document.getElementById('avisos-de-sucesso'),
   botaoNovoCliente: document.getElementById('btn-novo-cliente'),
   botaoConfiguracao: document.getElementById('btn-configuracao'),
   botaoTema: document.getElementById('btn-tema'),
@@ -1495,20 +1507,46 @@ function trazerAvisosParaFrente() {
   elementos.avisos.showPopover();
 }
 
-/** `acao`, quando vem, entra depois da mensagem — ex.: o link para a configuração que falta. */
-function exibirAviso(mensagem, tipo = 'sucesso', acao = null) {
-  const aviso = criarElemento('div', `aviso ${tipo}`, mensagem);
-  if (acao) {
-    aviso.append(' ', acao);
+function fecharAviso(aviso) {
+  aviso.remove();
+  if (!elementos.avisos.querySelector('.aviso')) {
+    elementos.avisos.hidePopover();
   }
-  elementos.avisos.append(aviso);
+}
+
+/**
+ * `acao`, quando vem, entra depois da mensagem — ex.: o link para a configuração que falta.
+ * Erro fica mais tempo e entra na região `role=alert` (anunciado na hora); sucesso, na
+ * `aria-live=polite`. O aviso em si não tem papel: um só anúncio por mensagem. Mouse ou
+ * foco em cima seguram o aviso aberto.
+ */
+function exibirAviso(mensagem, tipo = 'sucesso', acao = null) {
+  const aviso = criarElemento('div', `aviso ${tipo}`);
+  const texto = criarElemento('span', 'texto-do-aviso', mensagem);
+  if (acao) {
+    texto.append(' ', acao);
+  }
+  const botaoFechar = criarBotao('btn tiny botao-icone fechar-aviso', '×', () =>
+    fecharAviso(aviso),
+  );
+  botaoFechar.setAttribute('aria-label', 'Fechar aviso');
+  aviso.append(texto, botaoFechar);
+  // Aberto antes de receber o aviso: região escondida no momento da inserção não anuncia.
   trazerAvisosParaFrente();
-  setTimeout(() => {
-    aviso.remove();
-    if (!elementos.avisos.hasChildNodes()) {
-      elementos.avisos.hidePopover();
-    }
-  }, DURACAO_DO_AVISO_MS);
+  (tipo === 'erro' ? elementos.avisosDeErro : elementos.avisosDeSucesso).append(aviso);
+
+  const duracao = tipo === 'erro' ? DURACAO_DO_AVISO_DE_ERRO_MS : DURACAO_DO_AVISO_MS;
+  let temporizador = setTimeout(() => fecharAviso(aviso), duracao);
+  const pausar = () => clearTimeout(temporizador);
+  const retomar = () => {
+    if (aviso.matches(':hover, :focus-within')) return;
+    clearTimeout(temporizador);
+    temporizador = setTimeout(() => fecharAviso(aviso), duracao);
+  };
+  aviso.addEventListener('mouseenter', pausar);
+  aviso.addEventListener('focusin', pausar);
+  aviso.addEventListener('mouseleave', retomar);
+  aviso.addEventListener('focusout', retomar);
 }
 
 function clientesFiltradosPorNome() {
@@ -2176,17 +2214,17 @@ function esperar(milissegundos) {
 function renderizarIndicadorWebConnection(situacao) {
   const indicador = elementos.indicadorWebConnection;
   let estadoDoSelo = 'desligado';
-  let rotulo = 'Web Connection desligado. Clique para iniciar.';
+  let rotulo = 'Web Connection parado. Clique para iniciar.';
 
   if (iniciandoWebConnection) {
     estadoDoSelo = 'iniciando';
     rotulo = 'Iniciando o Web Connection…';
   } else if (situacao === null) {
     estadoDoSelo = 'desconhecido';
-    rotulo = 'Não foi possível verificar o Web Connection.';
+    rotulo = 'Não foi possível verificar o Web Connection. Clique para tentar iniciar.';
   } else if (situacao.ligado) {
     estadoDoSelo = 'ligado';
-    rotulo = `Web Connection ligado — versão ${situacao.versao}, ligado há ${situacao.tempoLigado}.`;
+    rotulo = `Web Connection operacional — versão ${situacao.versao}, em execução há ${situacao.tempoLigado}.`;
   }
 
   // Sem `disabled`: o `.btn:disabled` apagaria a cor, que é a informação do botão.
@@ -2703,13 +2741,140 @@ async function salvarAnotacoesDoProjeto(idDoCliente, idDoProjeto) {
 
 /* ------------------------- recursos locais (visão "Local") ---------------- */
 
-/** Botão de ação de base local que, além do ciclo padrão, atualiza o selo de situação ao terminar. */
-function criarBotaoDeAcaoDeBaseLocal(tracado, rotulo, acao, idDaBase) {
-  const botao = criarBotaoDeIcone('btn tiny', tracado, rotulo, async () => {
-    await executarAcaoDoSistema(acao, botao);
-    await carregarSituacaoDaBaseLocal(idDaBase);
+const ROTULOS_DE_ACAO_DE_SERVICO_EM_ANDAMENTO = {
+  Iniciar: 'Iniciando…',
+  Parar: 'Parando…',
+  Reiniciar: 'Reiniciando…',
+};
+const INTERVALO_DA_ESPERA_DO_SERVICO_LOCAL_MS = 5_000;
+/* O container ou o serviço do WildFly leva de segundos a poucos minutos para subir. */
+const ESPERA_MAXIMA_DO_SERVICO_LOCAL_MS = 10 * 60_000;
+
+/**
+ * Reconsulta até `chegou(situacao)`, até a espera máxima ou até `cancelada()` (um Parar
+ * clicado durante Iniciar). Devolve a última situação lida, ou `null` se não chegou.
+ */
+async function aguardarServicoLocal({ consultar, chegou, cancelada }) {
+  const limite = Date.now() + ESPERA_MAXIMA_DO_SERVICO_LOCAL_MS;
+  while (Date.now() < limite && !cancelada()) {
+    await esperar(INTERVALO_DA_ESPERA_DO_SERVICO_LOCAL_MS);
+    if (cancelada()) return null;
+    const situacao = await consultar();
+    if (situacao && !situacao.erroDeVerificacao && chegou(situacao)) return situacao;
+  }
+  return null;
+}
+
+function mensagemDoFimDaAcaoDeServico({ rotulo, nome, situacao, severidadeDe }) {
+  if (rotulo === 'Parar') return `${nome} parou.`;
+  return severidadeDe(situacao) === 'ok'
+    ? `${nome} está operacional.`
+    : `${nome} está em execução, mas ainda não responde.`;
+}
+
+/**
+ * Iniciar, Parar ou Reiniciar uma base ou um banco local. A ação fica em
+ * `estado.acoesEmAndamento[chave]`, que o render lê: o tique redesenha a linha sem
+ * reabilitar os botões nem trocar o selo "Iniciando…" por "Parado". Depois do comando,
+ * reconsulta até o processo subir (ou parar) — daí em diante o selo mostra o estado real,
+ * inclusive "Não responde" —, como o W do Web Connection. Parar fica livre durante
+ * Iniciar e Reiniciar e, clicado, toma o lugar da espera.
+ */
+async function executarAcaoDeServicoLocal({
+  chave,
+  rotulo,
+  nome,
+  comando,
+  consultar,
+  rodando,
+  severidadeDe,
+}) {
+  const anterior = estado.acoesEmAndamento[chave];
+  if (anterior && !(rotulo === 'Parar' && anterior.rotulo !== 'Parar')) return;
+  const registro = { rotulo, andamento: ROTULOS_DE_ACAO_DE_SERVICO_EM_ANDAMENTO[rotulo] };
+  estado.acoesEmAndamento[chave] = registro;
+  const cancelada = () => estado.acoesEmAndamento[chave] !== registro;
+  renderizarLocal();
+  try {
+    await comando();
+    const situacao = await aguardarServicoLocal({
+      consultar,
+      cancelada,
+      chegou: (atual) => (rotulo === 'Parar' ? !rodando(atual) : rodando(atual)),
+    });
+    if (cancelada()) return;
+    if (situacao) {
+      exibirAviso(mensagemDoFimDaAcaoDeServico({ rotulo, nome, situacao, severidadeDe }));
+    } else {
+      exibirAviso(`${nome} não respondeu em 10 minutos. Veja o log.`, 'erro');
+    }
+  } catch (erro) {
+    if (!cancelada()) exibirAviso(erro.message, 'erro', criarLinkDaConfiguracaoDoErro(erro));
+  } finally {
+    if (!cancelada()) {
+      delete estado.acoesEmAndamento[chave];
+      await consultar();
+    }
+  }
+}
+
+/**
+ * Bloqueia o botão sem `disabled`: o `disabled` tira o foco de quem está nele (o tique
+ * redesenha a linha a cada verificação). `aria-disabled` mantém o foco e avisa o leitor
+ * de tela; o clique é barrado no próprio botão.
+ */
+function bloquearBotao(botao, motivo) {
+  botao.setAttribute('aria-disabled', 'true');
+  botao.title = motivo;
+}
+
+function botaoBloqueado(botao) {
+  return botao.getAttribute('aria-disabled') === 'true';
+}
+
+/** Botão Iniciar/Parar/Reiniciar de um serviço local: ocupado enquanto a ação dura. */
+function criarBotaoDeAcaoDeServicoLocal(tracado, rotulo, emAndamento, iniciarAcao) {
+  const botao = criarBotaoDeIcone('btn tiny', tracado, rotulo, () => {
+    if (!botaoBloqueado(botao)) void iniciarAcao();
   });
+  if (!emAndamento) return botao;
+  if (emAndamento.rotulo === rotulo) {
+    botao.setAttribute('aria-busy', 'true');
+    bloquearBotao(botao, emAndamento.andamento);
+  } else if (rotulo === 'Parar') {
+    botao.title = `Parar — cancela a espera: ${emAndamento.andamento.toLowerCase()}`;
+  } else {
+    bloquearBotao(botao, `${rotulo} — aguarde: ${emAndamento.andamento.toLowerCase()}`);
+  }
   return botao;
+}
+
+/**
+ * Bloqueia pelo estado conhecido, com o motivo no `title`. Sem verificação que tenha dado
+ * certo (`verificadoEm`) ou com uma ação em curso, nada é bloqueado por estado: o motivo
+ * seria um palpite.
+ */
+function bloquearPeloEstado(botao, { situacao, emAndamento, bloquear, motivo }) {
+  if (!situacao?.verificadoEm || emAndamento || !bloquear) return;
+  bloquearBotao(botao, motivo);
+}
+
+function criarBotaoDeAcaoDeBaseLocal(base, tracado, rotulo, comando) {
+  const chave = `base-local:${base.id}`;
+  return criarBotaoDeAcaoDeServicoLocal(tracado, rotulo, estado.acoesEmAndamento[chave], () =>
+    executarAcaoDeServicoLocal({
+      chave,
+      rotulo,
+      nome: `A base ${base.nome}`,
+      comando,
+      rodando: (atual) => atual.servicoRodando,
+      severidadeDe: severidadeDaAmostraDaBase,
+      consultar: async () => {
+        await carregarSituacaoDaBaseLocal(base.id);
+        return estado.situacoesDeBasesLocais[base.id];
+      },
+    }),
+  );
 }
 
 /**
@@ -2733,37 +2898,35 @@ function criarBotaoDeMcpDaBaseLocal(base) {
   );
 }
 
-/**
- * `situacao` só existe depois da primeira checagem — antes disso nenhum botão
- * é bloqueado, porque ainda não se sabe se o serviço está de pé ou não.
- */
 function criarAcoesDeBaseLocal(base) {
   const situacao = estado.situacoesDeBasesLocais[base.id];
-  const servicoRodando = situacao?.servicoRodando ?? false;
+  const emAndamento = estado.acoesEmAndamento[`base-local:${base.id}`];
+  const servicoRodando = Boolean(situacao?.servicoRodando);
 
-  const botaoIniciar = criarBotaoDeAcaoDeBaseLocal(
-    ICONES.iniciar,
-    'Iniciar',
-    () => api.iniciarBaseLocal(base.id),
-    base.id,
+  const botaoIniciar = criarBotaoDeAcaoDeBaseLocal(base, ICONES.iniciar, 'Iniciar', () =>
+    api.iniciarBaseLocal(base.id),
   );
-  botaoIniciar.disabled = servicoRodando;
+  bloquearPeloEstado(botaoIniciar, {
+    situacao,
+    emAndamento,
+    bloquear: servicoRodando,
+    motivo: 'O serviço da base já está em execução.',
+  });
 
-  const botaoParar = criarBotaoDeAcaoDeBaseLocal(
-    ICONES.parar,
-    'Parar',
-    () => api.pararBaseLocal(base.id),
-    base.id,
+  const botaoParar = criarBotaoDeAcaoDeBaseLocal(base, ICONES.parar, 'Parar', () =>
+    api.pararBaseLocal(base.id),
   );
-  botaoParar.disabled = situacao != null && !servicoRodando;
+  bloquearPeloEstado(botaoParar, {
+    situacao,
+    emAndamento,
+    bloquear: !servicoRodando,
+    motivo: 'O serviço da base já está parado.',
+  });
 
   return [
     botaoIniciar,
-    criarBotaoDeAcaoDeBaseLocal(
-      ICONES.recarregar,
-      'Reiniciar',
-      () => api.reiniciarBaseLocal(base.id),
-      base.id,
+    criarBotaoDeAcaoDeBaseLocal(base, ICONES.recarregar, 'Reiniciar', () =>
+      api.reiniciarBaseLocal(base.id),
     ),
     botaoParar,
     criarBotaoDeIcone('btn tiny', ICONES.log, 'Abrir log', () => abrirJanelaDeLogDaBase(base)),
@@ -2780,46 +2943,53 @@ function criarAcoesDeBaseLocal(base) {
   ];
 }
 
-/** Ação de banco local que, além do ciclo padrão, atualiza o selo de situação ao terminar. */
-function criarBotaoDeAcaoDeBancoLocal(tracado, rotulo, acao, idDoBanco) {
-  const botao = criarBotaoDeIcone('btn tiny', tracado, rotulo, async () => {
-    await executarAcaoDoSistema(acao, botao);
-    await carregarSituacaoDoBancoLocal(idDoBanco);
-  });
-  return botao;
+function criarBotaoDeAcaoDeBancoLocal(banco, tracado, rotulo, comando) {
+  const chave = `banco-local:${banco.id}`;
+  return criarBotaoDeAcaoDeServicoLocal(tracado, rotulo, estado.acoesEmAndamento[chave], () =>
+    executarAcaoDeServicoLocal({
+      chave,
+      rotulo,
+      nome: `O banco ${banco.container}`,
+      comando,
+      rodando: (atual) => atual.containerRodando,
+      severidadeDe: severidadeDaAmostra,
+      consultar: async () => {
+        await carregarSituacaoDoBancoLocal(banco.id);
+        return estado.situacoesDeBancosLocais[banco.id];
+      },
+    }),
+  );
 }
 
-/**
- * `situacao` só existe depois da primeira checagem — antes disso nenhum botão
- * é bloqueado, porque ainda não se sabe se o container está de pé ou não.
- */
 function criarAcoesDeBancoLocal(banco) {
   const situacao = estado.situacoesDeBancosLocais[banco.id];
-  const containerRodando = situacao?.containerRodando ?? false;
+  const emAndamento = estado.acoesEmAndamento[`banco-local:${banco.id}`];
+  const containerRodando = Boolean(situacao?.containerRodando);
 
-  const botaoIniciar = criarBotaoDeAcaoDeBancoLocal(
-    ICONES.iniciar,
-    'Iniciar',
-    () => api.iniciarBancoLocal(banco.id),
-    banco.id,
+  const botaoIniciar = criarBotaoDeAcaoDeBancoLocal(banco, ICONES.iniciar, 'Iniciar', () =>
+    api.iniciarBancoLocal(banco.id),
   );
-  botaoIniciar.disabled = containerRodando;
+  bloquearPeloEstado(botaoIniciar, {
+    situacao,
+    emAndamento,
+    bloquear: containerRodando,
+    motivo: 'O container do banco já está em execução.',
+  });
 
-  const botaoParar = criarBotaoDeAcaoDeBancoLocal(
-    ICONES.parar,
-    'Parar',
-    () => api.pararBancoLocal(banco.id),
-    banco.id,
+  const botaoParar = criarBotaoDeAcaoDeBancoLocal(banco, ICONES.parar, 'Parar', () =>
+    api.pararBancoLocal(banco.id),
   );
-  botaoParar.disabled = situacao != null && !containerRodando;
+  bloquearPeloEstado(botaoParar, {
+    situacao,
+    emAndamento,
+    bloquear: !containerRodando,
+    motivo: 'O container do banco já está parado.',
+  });
 
   return [
     botaoIniciar,
-    criarBotaoDeAcaoDeBancoLocal(
-      ICONES.recarregar,
-      'Reiniciar',
-      () => api.reiniciarBancoLocal(banco.id),
-      banco.id,
+    criarBotaoDeAcaoDeBancoLocal(banco, ICONES.recarregar, 'Reiniciar', () =>
+      api.reiniciarBancoLocal(banco.id),
     ),
     botaoParar,
   ];
@@ -2832,10 +3002,18 @@ function severidadeDaAmostra(amostra) {
   return 'erro';
 }
 
+/* Explicação de cada severidade: `title` do selo e de cada barra do gráfico de uptime. */
 const ROTULOS_DE_SEVERIDADE_DO_BANCO = {
+  ok: 'Operacional: container ativo e banco aceitando login',
+  atencao: 'Não responde: container ativo, mas o banco não aceita login',
+  erro: 'Parado: container parado',
+};
+
+/* Texto curto do selo, no vocabulário padrão de serviço. */
+const TEXTOS_DE_SERVICO_LOCAL = {
   ok: 'Operacional',
-  atencao: 'Container ativo, banco não responde',
-  erro: 'Container parado',
+  atencao: 'Não responde',
+  erro: 'Parado',
 };
 
 /** Severidade (mesma escala do selo) de uma amostra do histórico de situação da base local. */
@@ -2846,38 +3024,101 @@ function severidadeDaAmostraDaBase(amostra) {
 }
 
 const ROTULOS_DE_SEVERIDADE_DA_BASE = {
-  ok: 'Operacional',
-  atencao: 'Serviço ativo, HTTP não responde',
-  erro: 'Serviço parado',
+  ok: 'Operacional: serviço ativo e página inicial respondendo',
+  atencao: 'Não responde: serviço ativo, mas a página inicial não responde',
+  erro: 'Parado: serviço do WildFly parado',
 };
 
+const VALIDADE_SEM_EXECUCAO_AUTOMATICA_MS = 5 * 60_000;
+
 /**
- * Selo de situação do banco local: "Verificando…" até a primeira resposta da
- * checagem, depois reflete os dois níveis — container rodando e banco
- * aceitando login com as credenciais cadastradas.
+ * Até quando o último estado vale: dois tiques da execução automática (um tique atrasado
+ * não acusa nada). Sem execução automática, 5 minutos.
  */
-function criarSeloDeSituacaoDoBancoLocal(situacao, idDoBanco) {
-  if (!situacao) {
-    const selo = criarElemento('div', 'selo-situacao atencao');
-    selo.append(
-      criarPontoDeSituacao('atencao'),
-      criarElemento('span', 'situacao-resumo', 'Verificando…'),
-      criarBotaoDeAtualizarStatusDoBancoLocal(idDoBanco),
+function validadeDaSituacaoMs() {
+  const intervalo = estado.intervaloDeExecucaoAutomaticaS;
+  return intervalo > 0
+    ? 2 * intervalo * MILISSEGUNDOS_POR_SEGUNDO
+    : VALIDADE_SEM_EXECUCAO_AUTOMATICA_MS;
+}
+
+/** Botão de verificar de novo: ícone no selo normal, "Tentar de novo" quando a verificação falhou. */
+function criarBotaoDeVerificarDeNovo(recarregar, verificacaoFalhou) {
+  const botao = verificacaoFalhou
+    ? criarBotao('btn tiny', 'Tentar de novo', () =>
+        comBotaoOcupado(botao, 'Verificando…', recarregar),
+      )
+    : criarBotaoDeIcone('btn tiny', ICONES.recarregar, 'Atualizar status agora', () =>
+        comBotaoOcupado(botao, null, recarregar),
+      );
+  return botao;
+}
+
+function montarSeloDeServico(classe, ponto, texto, explicacao, botao) {
+  const selo = criarElemento('div', `selo-situacao ${classe}`.trim());
+  selo.title = explicacao;
+  selo.append(criarPontoDeSituacao(ponto), criarElemento('span', 'situacao-resumo', texto));
+  if (botao) selo.append(botao);
+  return selo;
+}
+
+/**
+ * Selo de um serviço (base local, banco local, base de cliente), sempre ponto + texto:
+ * a ação em curso ("Iniciando…"), "Verificando…" até a primeira resposta, "Não foi
+ * possível verificar" quando a consulta falhou (o último estado conhecido vai no `title`)
+ * e, no resto, o estado com a hora da verificação — passada a validade, "desatualizado
+ * desde HH:MM".
+ */
+function criarSeloDeServico({
+  situacao,
+  severidadeDe,
+  textos,
+  explicacoes,
+  emAndamento,
+  recarregar,
+}) {
+  if (emAndamento) {
+    return montarSeloDeServico(
+      'info',
+      'verificando',
+      emAndamento.andamento,
+      `${emAndamento.andamento} Aguardando o serviço responder.`,
     );
-    return selo;
+  }
+  if (!situacao) {
+    return montarSeloDeServico(
+      '',
+      'verificando',
+      'Verificando…',
+      'Primeira verificação em andamento.',
+      criarBotaoDeVerificarDeNovo(recarregar, false),
+    );
+  }
+  if (situacao.erroDeVerificacao) {
+    const ultimoEstado = situacao.verificadoEm
+      ? ` Último estado: ${explicacoes[severidadeDe(situacao)]}, desatualizado desde ${horaCurta(situacao.verificadoEm)}.`
+      : '';
+    return montarSeloDeServico(
+      '',
+      'neutro',
+      'Não foi possível verificar',
+      `${situacao.erroDeVerificacao}.${ultimoEstado}`,
+      criarBotaoDeVerificarDeNovo(recarregar, true),
+    );
   }
 
-  const severidade = severidadeDaAmostra(situacao);
-  const rotulo = ROTULOS_DE_SEVERIDADE_DO_BANCO[severidade];
-
-  const selo = criarElemento('div', `selo-situacao ${severidade}`);
-  selo.title = rotulo;
-  selo.append(
-    criarPontoDeSituacao(severidade),
-    criarElemento('span', 'situacao-resumo', rotulo),
-    criarBotaoDeAtualizarStatusDoBancoLocal(idDoBanco),
+  const severidade = severidadeDe(situacao);
+  const atualidade = atualidadeDaVerificacao(situacao.verificadoEm, validadeDaSituacaoMs());
+  const texto = atualidade.aviso
+    ? `${textos[severidade]} · ${atualidade.aviso}`
+    : textos[severidade];
+  return montarSeloDeServico(
+    severidade,
+    severidade,
+    texto,
+    `${explicacoes[severidade]}. ${atualidade.title}.`,
+    criarBotaoDeVerificarDeNovo(recarregar, false),
   );
-  return selo;
 }
 
 /**
@@ -2885,7 +3126,7 @@ function criarSeloDeSituacaoDoBancoLocal(situacao, idDoBanco) {
  * esquerda, colorida pela mesma severidade do selo. Sem biblioteca de
  * gráfico — é uma faixa de status, não um plot de eixos.
  */
-function criarGraficoDeUptimeDoBancoLocal(historico) {
+function criarGraficoDeUptime(historico, severidadeDe, explicacoes) {
   const grafico = criarElemento('div', 'grafico-uptime');
 
   if (!historico || historico.length === 0) {
@@ -2894,193 +3135,76 @@ function criarGraficoDeUptimeDoBancoLocal(historico) {
   }
 
   for (const amostra of historico) {
-    const severidade = severidadeDaAmostra(amostra);
+    const severidade = severidadeDe(amostra);
     const barra = criarElemento('span', `barra-uptime ${severidade}`);
     const horario = new Date(amostra.em).toLocaleString('pt-BR');
-    barra.title = `${horario} — ${ROTULOS_DE_SEVERIDADE_DO_BANCO[severidade]}`;
+    barra.title = `${horario} — ${explicacoes[severidade]}`;
     grafico.append(barra);
   }
 
   return grafico;
 }
 
-/** Botão que força uma nova checagem de situação do banco, fora do intervalo automático. */
-function criarBotaoDeAtualizarStatusDoBancoLocal(idDoBanco) {
-  const botao = criarBotaoDeIcone('btn tiny', ICONES.recarregar, 'Atualizar status agora', () =>
-    executarAcaoDoSistema(() => carregarSituacaoDoBancoLocal(idDoBanco), botao),
+/** Bloco de situação de um serviço: selo (com o botão de verificar de novo) e gráfico de uptime. */
+function criarBlocoDeSituacaoDeServico(configuracaoDoSelo) {
+  const { situacao, severidadeDe, explicacoes } = configuracaoDoSelo;
+  const bloco = criarElemento('div', 'situacao-banco-local');
+  bloco.append(
+    criarSeloDeServico(configuracaoDoSelo),
+    criarGraficoDeUptime(situacao?.historico, severidadeDe, explicacoes),
   );
-  return botao;
+  return bloco;
 }
 
-/** Bloco de situação do banco local: selo, botão de forçar atualização e gráfico de uptime. */
 function criarBlocoDeSituacaoDoBancoLocal(banco) {
-  const situacao = estado.situacoesDeBancosLocais[banco.id];
-
-  const bloco = criarElemento('div', 'situacao-banco-local');
-  bloco.append(
-    criarSeloDeSituacaoDoBancoLocal(situacao, banco.id),
-    criarGraficoDeUptimeDoBancoLocal(situacao?.historico),
-  );
-  return bloco;
+  return criarBlocoDeSituacaoDeServico({
+    situacao: estado.situacoesDeBancosLocais[banco.id],
+    severidadeDe: severidadeDaAmostra,
+    textos: TEXTOS_DE_SERVICO_LOCAL,
+    explicacoes: ROTULOS_DE_SEVERIDADE_DO_BANCO,
+    emAndamento: estado.acoesEmAndamento[`banco-local:${banco.id}`],
+    recarregar: () => carregarSituacaoDoBancoLocal(banco.id),
+  });
 }
 
-/**
- * Selo de situação da base local: "Verificando…" até a primeira resposta da
- * checagem, depois reflete os dois níveis — serviço do WildFly de pé e
- * `localhost:8080` respondendo HTTP 200.
- */
-function criarSeloDeSituacaoDaBaseLocal(situacao, idDaBase) {
-  if (!situacao) {
-    const selo = criarElemento('div', 'selo-situacao atencao');
-    selo.append(
-      criarPontoDeSituacao('atencao'),
-      criarElemento('span', 'situacao-resumo', 'Verificando…'),
-      criarBotaoDeAtualizarStatusDaBaseLocal(idDaBase),
-    );
-    return selo;
-  }
-
-  const severidade = severidadeDaAmostraDaBase(situacao);
-  const rotulo = ROTULOS_DE_SEVERIDADE_DA_BASE[severidade];
-
-  const selo = criarElemento('div', `selo-situacao ${severidade}`);
-  selo.title = rotulo;
-  selo.append(
-    criarPontoDeSituacao(severidade),
-    criarElemento('span', 'situacao-resumo', rotulo),
-    criarBotaoDeAtualizarStatusDaBaseLocal(idDaBase),
-  );
-  return selo;
-}
-
-/**
- * Gráfico de uptime da base local: uma barra por amostra do histórico, mesma
- * lógica do gráfico do banco local, colorida pela severidade do serviço.
- */
-function criarGraficoDeUptimeDaBaseLocal(historico) {
-  const grafico = criarElemento('div', 'grafico-uptime');
-
-  if (!historico || historico.length === 0) {
-    grafico.append(criarElemento('span', 'grafico-uptime-vazio', 'Sem histórico ainda'));
-    return grafico;
-  }
-
-  for (const amostra of historico) {
-    const severidade = severidadeDaAmostraDaBase(amostra);
-    const barra = criarElemento('span', `barra-uptime ${severidade}`);
-    const horario = new Date(amostra.em).toLocaleString('pt-BR');
-    barra.title = `${horario} — ${ROTULOS_DE_SEVERIDADE_DA_BASE[severidade]}`;
-    grafico.append(barra);
-  }
-
-  return grafico;
-}
-
-/** Botão que força uma nova checagem de situação da base, fora do intervalo automático. */
-function criarBotaoDeAtualizarStatusDaBaseLocal(idDaBase) {
-  const botao = criarBotaoDeIcone('btn tiny', ICONES.recarregar, 'Atualizar status agora', () =>
-    executarAcaoDoSistema(() => carregarSituacaoDaBaseLocal(idDaBase), botao),
-  );
-  return botao;
-}
-
-/** Bloco de situação da base local: selo, botão de forçar atualização e gráfico de uptime. */
 function criarBlocoDeSituacaoDaBaseLocal(base) {
-  const situacao = estado.situacoesDeBasesLocais[base.id];
-
-  const bloco = criarElemento('div', 'situacao-banco-local');
-  bloco.append(
-    criarSeloDeSituacaoDaBaseLocal(situacao, base.id),
-    criarGraficoDeUptimeDaBaseLocal(situacao?.historico),
-  );
-  return bloco;
+  return criarBlocoDeSituacaoDeServico({
+    situacao: estado.situacoesDeBasesLocais[base.id],
+    severidadeDe: severidadeDaAmostraDaBase,
+    textos: TEXTOS_DE_SERVICO_LOCAL,
+    explicacoes: ROTULOS_DE_SEVERIDADE_DA_BASE,
+    emAndamento: estado.acoesEmAndamento[`base-local:${base.id}`],
+    recarregar: () => carregarSituacaoDaBaseLocal(base.id),
+  });
 }
 
 /**
  * Severidade da situação de uma base de cliente: só a URL cadastrada responde
  * ou não, dentro do tempo limite configurado — sem porta de management
- * separada como na base local, então só há dois níveis (sem "atencao"
- * intermediário, que aqui fica reservado ao estado "Verificando…").
+ * separada como na base local, então só há dois níveis.
  */
 function severidadeDaAmostraDaBaseDoCliente(amostra) {
   return amostra.urlOk ? 'ok' : 'erro';
 }
 
-const ROTULOS_DE_SEVERIDADE_DA_BASE_DO_CLIENTE = {
+const TEXTOS_DA_BASE_DO_CLIENTE = {
   ok: 'Operacional',
   erro: 'Não responde',
 };
 
-/** Botão que força uma nova checagem de situação da base do cliente, fora do intervalo automático. */
-function criarBotaoDeAtualizarStatusDaBaseDoCliente(idDoCliente, idDaBase) {
-  const botao = criarBotaoDeIcone('btn tiny', ICONES.recarregar, 'Atualizar status agora', () =>
-    executarAcaoDoSistema(() => carregarSituacaoDaBaseDoCliente(idDoCliente, idDaBase), botao),
-  );
-  return botao;
-}
+const ROTULOS_DE_SEVERIDADE_DA_BASE_DO_CLIENTE = {
+  ok: 'Operacional: a URL cadastrada respondeu',
+  erro: 'Não responde: a URL cadastrada não respondeu dentro do tempo limite',
+};
 
-/**
- * Selo de situação da base de cliente: "Verificando…" até a primeira resposta
- * da checagem, depois reflete se a URL cadastrada respondeu dentro do tempo
- * limite configurado.
- */
-function criarSeloDeSituacaoDaBaseDoCliente(situacao, idDoCliente, idDaBase) {
-  if (!situacao) {
-    const selo = criarElemento('div', 'selo-situacao atencao');
-    selo.append(
-      criarPontoDeSituacao('atencao'),
-      criarElemento('span', 'situacao-resumo', 'Verificando…'),
-      criarBotaoDeAtualizarStatusDaBaseDoCliente(idDoCliente, idDaBase),
-    );
-    return selo;
-  }
-
-  const severidade = severidadeDaAmostraDaBaseDoCliente(situacao);
-  const rotulo = ROTULOS_DE_SEVERIDADE_DA_BASE_DO_CLIENTE[severidade];
-
-  const selo = criarElemento('div', `selo-situacao ${severidade}`);
-  selo.title = rotulo;
-  selo.append(
-    criarPontoDeSituacao(severidade),
-    criarElemento('span', 'situacao-resumo', rotulo),
-    criarBotaoDeAtualizarStatusDaBaseDoCliente(idDoCliente, idDaBase),
-  );
-  return selo;
-}
-
-/**
- * Gráfico de uptime da base de cliente: uma barra por amostra do histórico,
- * mesma lógica dos gráficos de banco/base locais.
- */
-function criarGraficoDeUptimeDaBaseDoCliente(historico) {
-  const grafico = criarElemento('div', 'grafico-uptime');
-
-  if (!historico || historico.length === 0) {
-    grafico.append(criarElemento('span', 'grafico-uptime-vazio', 'Sem histórico ainda'));
-    return grafico;
-  }
-
-  for (const amostra of historico) {
-    const severidade = severidadeDaAmostraDaBaseDoCliente(amostra);
-    const barra = criarElemento('span', `barra-uptime ${severidade}`);
-    const horario = new Date(amostra.em).toLocaleString('pt-BR');
-    barra.title = `${horario} — ${ROTULOS_DE_SEVERIDADE_DA_BASE_DO_CLIENTE[severidade]}`;
-    grafico.append(barra);
-  }
-
-  return grafico;
-}
-
-/** Bloco de situação da base de cliente: selo, botão de forçar atualização e gráfico de uptime. */
 function criarBlocoDeSituacaoDaBaseDoCliente(idDoCliente, base) {
-  const situacao = estado.situacoesDeBasesDeClientes[base.id];
-
-  const bloco = criarElemento('div', 'situacao-banco-local');
-  bloco.append(
-    criarSeloDeSituacaoDaBaseDoCliente(situacao, idDoCliente, base.id),
-    criarGraficoDeUptimeDaBaseDoCliente(situacao?.historico),
-  );
-  return bloco;
+  return criarBlocoDeSituacaoDeServico({
+    situacao: estado.situacoesDeBasesDeClientes[base.id],
+    severidadeDe: severidadeDaAmostraDaBaseDoCliente,
+    textos: TEXTOS_DA_BASE_DO_CLIENTE,
+    explicacoes: ROTULOS_DE_SEVERIDADE_DA_BASE_DO_CLIENTE,
+    recarregar: () => carregarSituacaoDaBaseDoCliente(idDoCliente, base.id),
+  });
 }
 
 function criarLinhaDeBaseLocal(base) {
@@ -3157,7 +3281,31 @@ function comBotaoDeCriarEmContainer(secao) {
   return secao;
 }
 
+const SELETOR_DE_CONTROLES = 'button, a[href], input, select, textarea, summary';
+
+/**
+ * Redesenha `container` devolvendo o foco ao controle na mesma posição. O tique da
+ * execução automática recria as linhas: sem isso, quem navega pelo teclado perde o
+ * lugar a cada verificação.
+ */
+function redesenharMantendoFoco(container, redesenhar) {
+  const controles = () => [...container.querySelectorAll(SELETOR_DE_CONTROLES)];
+  const focado = document.activeElement;
+  const posicao = container.contains(focado) ? controles().indexOf(focado) : -1;
+  redesenhar();
+  // Só quando o foco se perdeu: o próprio redesenho pode já tê-lo devolvido (anotações).
+  if (posicao < 0 || container.contains(document.activeElement)) return;
+  // O controle da mesma posição, ou o vizinho mais próximo que aceite foco.
+  const candidatos = controles();
+  const ordem = [...candidatos.slice(posicao), ...candidatos.slice(0, posicao).reverse()];
+  ordem.find((controle) => !controle.disabled)?.focus();
+}
+
 function renderizarLocal() {
+  redesenharMantendoFoco(elementos.visualizacaoLocal, desenharLocal);
+}
+
+function desenharLocal() {
   elementos.secaoBasesLocais.replaceChildren(
     comBotaoDeCriarEmContainer(
       criarSecaoDeRecursos({
@@ -3183,13 +3331,25 @@ function renderizarLocal() {
   );
 }
 
+/**
+ * Consulta a situação de um serviço e grava em `situacoes[id]` com `verificadoEm`. Na
+ * falha, o último estado conhecido (e o histórico de uptime) fica, marcado com
+ * `erroDeVerificacao`: o selo diz "Não foi possível verificar" em vez de "Verificando…"
+ * para sempre.
+ */
+async function atualizarSituacaoDeServico(situacoes, id, consultar) {
+  try {
+    situacoes[id] = { ...(await consultar()), verificadoEm: Date.now() };
+  } catch (erro) {
+    situacoes[id] = { ...situacoes[id], erroDeVerificacao: erro.message };
+  }
+}
+
 /** Busca a situação de um banco local e só redesenha se a resposta ainda for relevante. */
 async function carregarSituacaoDoBancoLocal(idDoBanco) {
-  try {
-    estado.situacoesDeBancosLocais[idDoBanco] = await api.situacaoDoBancoLocal(idDoBanco);
-  } catch {
-    delete estado.situacoesDeBancosLocais[idDoBanco];
-  }
+  await atualizarSituacaoDeServico(estado.situacoesDeBancosLocais, idDoBanco, () =>
+    api.situacaoDoBancoLocal(idDoBanco),
+  );
 
   if (estado.bancosLocais.some((banco) => banco.id === idDoBanco)) {
     renderizarLocal();
@@ -3205,11 +3365,9 @@ function carregarSituacoesDosBancosLocais() {
 
 /** Busca a situação de uma base local e só redesenha se a resposta ainda for relevante. */
 async function carregarSituacaoDaBaseLocal(idDaBase) {
-  try {
-    estado.situacoesDeBasesLocais[idDaBase] = await api.situacaoDaBaseLocal(idDaBase);
-  } catch {
-    delete estado.situacoesDeBasesLocais[idDaBase];
-  }
+  await atualizarSituacaoDeServico(estado.situacoesDeBasesLocais, idDaBase, () =>
+    api.situacaoDaBaseLocal(idDaBase),
+  );
 
   if (estado.basesLocais.some((base) => base.id === idDaBase)) {
     renderizarLocal();
@@ -3225,17 +3383,12 @@ function carregarSituacoesDasBasesLocais() {
 
 /** Busca a situação de uma base de cliente e só redesenha se a resposta ainda for relevante. */
 async function carregarSituacaoDaBaseDoCliente(idDoCliente, idDaBase) {
-  try {
-    estado.situacoesDeBasesDeClientes[idDaBase] = await api.situacaoDaBaseDoCliente(
-      idDoCliente,
-      idDaBase,
-    );
-  } catch {
-    delete estado.situacoesDeBasesDeClientes[idDaBase];
-  }
+  await atualizarSituacaoDeServico(estado.situacoesDeBasesDeClientes, idDaBase, () =>
+    api.situacaoDaBaseDoCliente(idDoCliente, idDaBase),
+  );
 
   if (estado.idSelecionado === idDoCliente) {
-    renderizarDetalhe();
+    redesenharMantendoFoco(elementos.detalhe, renderizarDetalhe);
   }
 }
 
@@ -3345,9 +3498,11 @@ function dataIsoDeHoje(deslocamentoEmDias = 0) {
  * Cache da situação do dia (cliente + data) no Experience — cada consulta
  * dispara automação real no navegador do ERP (lenta, e pede pra tela da
  * Agenda de Recursos estar aberta lá). Sem cache, reabrir o mesmo dia
- * repetiria a mesma consulta à toa.
+ * repetiria a mesma consulta à toa. Cada entrada vale poucos minutos: reabrir a aba
+ * ou o dia depois disso consulta de novo, sem marca de ação do usuário (não abre login).
  */
 const cacheSituacaoDoDia = new Map();
+const VALIDADE_DA_SITUACAO_DO_DIA_MS = 5 * 60_000;
 
 /**
  * Consulta (com cache) a situação de um cliente num dia no Experience.
@@ -3359,23 +3514,25 @@ const cacheSituacaoDoDia = new Map();
  */
 function consultarSituacaoDoDia(codparc, dia, forcar = false, sinal = undefined) {
   const chave = `${codparc}|${dia}`;
-  if (forcar) {
+  const guardada = cacheSituacaoDoDia.get(chave);
+  if (forcar || (guardada && Date.now() - guardada.em > VALIDADE_DA_SITUACAO_DO_DIA_MS)) {
     cacheSituacaoDoDia.delete(chave);
   }
   if (!cacheSituacaoDoDia.has(chave)) {
     const consulta = api
       .situacaoDoDiaNoExperience(codparc, dia, sinal)
+      .then((resultado) => ({ ...resultado, verificadoEm: Date.now() }))
       .catch((erro) =>
         erro.name === 'AbortError' ? { cancelada: true } : { falhou: true, mensagem: erro.message },
       );
-    cacheSituacaoDoDia.set(chave, consulta);
+    cacheSituacaoDoDia.set(chave, { consulta, em: Date.now() });
     sinal?.addEventListener('abort', () => {
-      if (cacheSituacaoDoDia.get(chave) === consulta) {
+      if (cacheSituacaoDoDia.get(chave)?.consulta === consulta) {
         cacheSituacaoDoDia.delete(chave);
       }
     });
   }
-  return cacheSituacaoDoDia.get(chave);
+  return cacheSituacaoDoDia.get(chave).consulta;
 }
 
 /** Os botões de atualizar da agenda trazem tudo novo: situação e cadastros guardados no servidor. */
@@ -3388,17 +3545,27 @@ async function descartarCachesDaSituacao() {
  * Selo + sub-bloco de situação de um evento no Experience, com botão de
  * atualizar ao lado. Três estados: sem tarefa aberta (vermelho), tarefa
  * aberta (amarelo) e OS já lançada (verde, com o número, horários e
- * "Tarefas Realizadas"). Começa neutro ("verificando…") pra não travar a
- * lista inteira esperando o Experience responder.
+ * "Tarefas Realizadas"). Começa neutro ("Verificando…") pra não travar a
+ * lista inteira esperando o Experience responder; consulta que falhou fica
+ * neutra ("Não foi possível verificar"), para não se passar por "sem tarefa".
+ * O `title` diz a hora da verificação.
  */
 function anexarSituacaoDoEvento(linhaHorario, evento, dia, forcarNaAbertura, sinal) {
   const { codparc } = evento;
-  const selo = criarElemento('span', 'selo-situacao', 'Verificando situação no Experience…');
+  const selo = criarElemento('span', 'selo-situacao');
+  const textoDoSelo = criarElemento('span', null, 'Verificando situação no Experience…');
+  selo.append(criarPontoDeSituacao('verificando'), textoDoSelo);
+  const marcarSelo = (severidade, texto, title) => {
+    selo.className = severidade ? `selo-situacao ${severidade}` : 'selo-situacao';
+    selo.firstChild.className = `ponto-situacao ${severidade || 'verificando'}`;
+    textoDoSelo.textContent = texto;
+    selo.title = title;
+  };
   const botaoAtualizar = criarBotaoDeIcone(
     'btn tiny ghost',
     ICONES.recarregar,
     'Atualizar situação no Experience',
-    () => executarAcaoDoSistema(() => carregar(true), botaoAtualizar),
+    () => comBotaoOcupado(botaoAtualizar, null, () => carregar(true)),
   );
   linhaHorario.append(selo, botaoAtualizar);
 
@@ -3407,9 +3574,7 @@ function anexarSituacaoDoEvento(linhaHorario, evento, dia, forcarNaAbertura, sin
   let botaoLancarOs = null;
 
   async function carregar(forcar) {
-    selo.className = 'selo-situacao';
-    selo.textContent = 'Verificando situação no Experience…';
-    selo.title = '';
+    marcarSelo('', 'Verificando situação no Experience…', '');
     if (subbloco) {
       subbloco.remove();
       subbloco = null;
@@ -3432,25 +3597,22 @@ function anexarSituacaoDoEvento(linhaHorario, evento, dia, forcarNaAbertura, sin
       return;
     }
     if (resultado.falhou) {
-      selo.classList.add('erro');
-      selo.textContent = 'Não verifiquei a situação no Experience';
-      selo.title = resultado.mensagem;
+      marcarSelo(
+        'neutro',
+        'Não foi possível verificar no Experience',
+        `${resultado.mensagem} Use o botão ao lado para tentar de novo.`,
+      );
       return;
     }
 
     const faps = resultado.faps.join(', ');
+    const verificadoAs = ` · verificado às ${horaCurta(resultado.verificadoEm)}`;
     const situacao = resultado.situacao;
     if (situacao.tipo === 'os-lancada') {
-      selo.classList.add('ok');
-      selo.textContent = `OS nº ${situacao.numeroOs}`;
-      selo.title = `FAP ${faps}`;
+      marcarSelo('ok', `OS nº ${situacao.numeroOs}`, `FAP ${faps}${verificadoAs}`);
       if (situacao.status) {
         const classeDeCor = atribuirCoresAosStatus([situacao.status]).get(situacao.status);
-        seloStatus = criarElemento(
-          'span',
-          `selo-situacao selo-status-os ${classeDeCor}`,
-          situacao.status,
-        );
+        seloStatus = criarSeloDeStatusDeOs(situacao.status, classeDeCor);
         selo.after(seloStatus);
       }
 
@@ -3481,9 +3643,7 @@ function anexarSituacaoDoEvento(linhaHorario, evento, dia, forcarNaAbertura, sin
         linhaHorario.after(subbloco);
       }
     } else if (situacao.tipo === 'tarefa-aberta') {
-      selo.classList.add('atencao');
-      selo.textContent = 'Tarefa aberta no Experience';
-      selo.title = `FAP ${faps}`;
+      marcarSelo('atencao', 'Tarefa aberta no Experience', `FAP ${faps}${verificadoAs}`);
       botaoLancarOs = criarElemento('button', 'btn tiny', 'Lançar OS');
       botaoLancarOs.type = 'button';
       botaoLancarOs.addEventListener('click', () =>
@@ -3491,9 +3651,8 @@ function anexarSituacaoDoEvento(linhaHorario, evento, dia, forcarNaAbertura, sin
       );
       selo.after(botaoLancarOs);
     } else {
-      selo.classList.add('erro');
-      selo.textContent = 'Sem tarefa aberta no Experience';
-      selo.title = resultado.faps.length ? `FAP ${faps}` : 'Cliente sem FAP de implantação.';
+      const origem = resultado.faps.length ? `FAP ${faps}` : 'Cliente sem FAP de implantação';
+      marcarSelo('erro', 'Sem tarefa aberta no Experience', `${origem}${verificadoAs}`);
     }
   }
 
@@ -3995,19 +4154,18 @@ function criarItemDeAnexoDaDs(codigo, anexo) {
   const item = criarElemento('li', 'anexo-ds');
   const erro = criarElemento('span', 'erro-formulario');
   erro.hidden = true;
-  const botao = criarBotao('btn tiny ghost', anexo.nome, async () => {
-    erro.hidden = true;
-    botao.disabled = true;
-    try {
-      if (anexo.previsualizavel) abrirPreviaDoAnexoDaDs(codigo, anexo);
-      else salvarArquivoDoAnexo(await buscarArquivoDoAnexoDaDs(codigo, anexo), anexo.nome);
-    } catch (falha) {
-      erro.textContent = falha.message;
-      erro.hidden = false;
-    } finally {
-      botao.disabled = false;
-    }
-  });
+  const botao = criarBotao('btn tiny ghost', anexo.nome, () =>
+    comBotaoOcupado(botao, 'Abrindo…', async () => {
+      erro.hidden = true;
+      try {
+        if (anexo.previsualizavel) abrirPreviaDoAnexoDaDs(codigo, anexo);
+        else salvarArquivoDoAnexo(await buscarArquivoDoAnexoDaDs(codigo, anexo), anexo.nome);
+      } catch (falha) {
+        erro.textContent = falha.message;
+        erro.hidden = false;
+      }
+    }),
+  );
   botao.title = anexo.previsualizavel
     ? 'Ver ou tocar o arquivo numa janela própria'
     : 'Baixar para a pasta Downloads';
@@ -4511,25 +4669,52 @@ async function salvarOcorrencia(evento) {
     return;
   }
 
-  elementos.botaoSalvarOcorrencia.disabled = true;
-  elementos.botaoSalvarOcorrencia.textContent = 'Lançando…';
+  await comBotaoOcupado(elementos.botaoSalvarOcorrencia, 'Lançando…', () =>
+    comModalTravado(elementos.modalOcorrencia, elementos.botaoCancelarOcorrencia, async () => {
+      try {
+        const { mensagem } = await api.lancarOcorrencia({
+          inicio,
+          fim,
+          motivo: elementos.campoMotivoOcorrencia.value,
+          observacao: elementos.campoObservacaoOcorrencia.value,
+        });
+        elementos.modalOcorrencia.close();
+        exibirAviso(mensagem);
+        // Leva a grade ao início da ocorrência e busca o mês ao vivo, para ela aparecer.
+        widgetAgendaGeral.selecionarDia(inicio.slice(0, 10));
+        await atualizarAgendaGeral();
+      } catch (erro) {
+        exibirErroDoModal(elementos.modalOcorrencia, elementos.erroOcorrencia, erro.message);
+      }
+    }),
+  );
+}
+
+/**
+ * Um anúncio só: com o modal aberto, o erro fica no formulário (`role=alert`); se ele já
+ * foi fechado (Esc escapou da trava), vai para o aviso.
+ */
+function exibirErroDoModal(modal, elementoDeErro, mensagem) {
+  if (modal.open) {
+    exibirErro(elementoDeErro, mensagem);
+  } else {
+    exibirAviso(mensagem, 'erro');
+  }
+}
+
+/**
+ * Enquanto a requisição do modal roda, Cancelar e Esc não o fecham: o erro que viesse
+ * depois ficaria num formulário que ninguém vê mais.
+ */
+async function comModalTravado(modal, botaoCancelar, acao) {
+  const impedirEsc = (evento) => evento.preventDefault();
+  modal.addEventListener('cancel', impedirEsc);
+  botaoCancelar.disabled = true;
   try {
-    const { mensagem } = await api.lancarOcorrencia({
-      inicio,
-      fim,
-      motivo: elementos.campoMotivoOcorrencia.value,
-      observacao: elementos.campoObservacaoOcorrencia.value,
-    });
-    elementos.modalOcorrencia.close();
-    exibirAviso(mensagem);
-    // Leva a grade ao início da ocorrência e busca o mês ao vivo, para ela aparecer.
-    widgetAgendaGeral.selecionarDia(inicio.slice(0, 10));
-    await atualizarAgendaGeral();
-  } catch (erro) {
-    exibirErro(elementos.erroOcorrencia, erro.message);
-    elementos.botaoSalvarOcorrencia.disabled = false;
+    return await acao();
   } finally {
-    elementos.botaoSalvarOcorrencia.textContent = 'Lançar';
+    modal.removeEventListener('cancel', impedirEsc);
+    botaoCancelar.disabled = false;
   }
 }
 
@@ -4578,34 +4763,35 @@ async function salvarLancamentoDeOs(evento) {
   evento.preventDefault();
   limparErro(elementos.erroLancarOs);
   if (!elementos.campoTarefasOs.value.trim()) {
-    exibirErro(elementos.erroLancarOs, 'Descreva as tarefas realizadas.');
+    exibirErro(elementos.erroLancarOs, 'Descreva as tarefas realizadas.', elementos.campoTarefasOs);
     return;
   }
 
-  elementos.botaoSalvarLancarOs.disabled = true;
-  elementos.botaoSalvarLancarOs.textContent = 'Lançando…';
-  try {
-    const { numeroOs, avisoDoAceite } = await api.lancarOs({
-      ...lancamentoDeOsEmAndamento,
-      horaInicio: elementos.campoInicioOs.value,
-      horaFim: elementos.campoFimOs.value,
-      intervalo: elementos.campoIntervaloOs.value,
-      tipo: elementos.campoTipoOs.value,
-      tarefasRealizadas: elementos.campoTarefasOs.value,
-      enviarParaAceite: elementos.campoAceiteOs.checked,
-    });
-    elementos.modalLancarOs.close();
-    exibirAviso(
-      avisoDoAceite ? `OS nº ${numeroOs} lançada. ${avisoDoAceite}` : `OS nº ${numeroOs} lançada.`,
-      avisoDoAceite ? 'erro' : 'sucesso',
-    );
-    await aoLancarOs?.();
-  } catch (erro) {
-    exibirErro(elementos.erroLancarOs, erro.message);
-    elementos.botaoSalvarLancarOs.disabled = false;
-  } finally {
-    elementos.botaoSalvarLancarOs.textContent = 'Lançar no Experience';
-  }
+  await comBotaoOcupado(elementos.botaoSalvarLancarOs, 'Lançando…', () =>
+    comModalTravado(elementos.modalLancarOs, elementos.botaoCancelarLancarOs, async () => {
+      try {
+        const { numeroOs, avisoDoAceite } = await api.lancarOs({
+          ...lancamentoDeOsEmAndamento,
+          horaInicio: elementos.campoInicioOs.value,
+          horaFim: elementos.campoFimOs.value,
+          intervalo: elementos.campoIntervaloOs.value,
+          tipo: elementos.campoTipoOs.value,
+          tarefasRealizadas: elementos.campoTarefasOs.value,
+          enviarParaAceite: elementos.campoAceiteOs.checked,
+        });
+        elementos.modalLancarOs.close();
+        exibirAviso(
+          avisoDoAceite
+            ? `OS nº ${numeroOs} lançada. ${avisoDoAceite}`
+            : `OS nº ${numeroOs} lançada.`,
+          avisoDoAceite ? 'erro' : 'sucesso',
+        );
+        await aoLancarOs?.();
+      } catch (erro) {
+        exibirErroDoModal(elementos.modalLancarOs, elementos.erroLancarOs, erro.message);
+      }
+    }),
+  );
 }
 
 /* ---------------------------------- OS ------------------------------------ */
@@ -4639,12 +4825,16 @@ function formatarMinutosComoHoras(minutos) {
 /* OS sem status no Experience: agrupada à parte, com um nome legível no agrupador. */
 const STATUS_DE_OS_VAZIO = 'Sem status';
 
-/* Posição na paleta `.cor-status-N` do styles.css. Os status conhecidos têm cor fixa. */
+/*
+ * Posição na paleta `.cor-status-N` do styles.css. Os status conhecidos têm cor de estado
+ * (0 = verde, 1 = azul); os demais são categorias e ficam nas cores 4 a 6, para âmbar e
+ * vermelho continuarem querendo dizer atenção e erro.
+ */
 const CORES_FIXAS_DOS_STATUS_DE_OS = new Map([
   ['Concluído', 0],
   ['Gerado', 1],
 ]);
-const QUANTIDADE_DE_CORES_DE_STATUS = 7;
+const CORES_DE_CATEGORIA_DE_STATUS = [4, 5, 6];
 
 function statusDaOs(item) {
   return item.statusAceite || STATUS_DE_OS_VAZIO;
@@ -4671,8 +4861,7 @@ function contarOsPorStatus(itens) {
  * livres na ordem recebida, para dois status do mesmo mês não saírem com a mesma cor.
  */
 function atribuirCoresAosStatus(statuses) {
-  const fixas = new Set(CORES_FIXAS_DOS_STATUS_DE_OS.values());
-  const livres = [...Array(QUANTIDADE_DE_CORES_DE_STATUS).keys()].filter((i) => !fixas.has(i));
+  const livres = CORES_DE_CATEGORIA_DE_STATUS;
   let proximaLivre = 0;
 
   const cores = new Map();
@@ -4682,6 +4871,13 @@ function atribuirCoresAosStatus(statuses) {
     cores.set(status, `cor-status-${indice}`);
   }
   return cores;
+}
+
+/** Selo do status de uma OS: a cor fica no ponto, o texto segue legível em qualquer tema. */
+function criarSeloDeStatusDeOs(status, classeDeCor) {
+  const selo = criarElemento('span', `selo-situacao selo-status-os ${classeDeCor}`);
+  selo.append(criarElemento('span', 'ponto-status'), criarElemento('span', null, status));
+  return selo;
 }
 
 /** Botão de um status: marcado, filtra a lista por ele; vários podem estar marcados. */
@@ -4708,9 +4904,7 @@ function criarLinhaDeOs(item, classeDeCor) {
     criarElemento('p', 'recurso-nome', `OS ${item.numeroSankhya || '(sem número)'} · ${item.tipo}`),
   );
   if (item.statusAceite) {
-    linhaTitulo.append(
-      criarElemento('span', `selo-situacao selo-status-os ${classeDeCor}`, item.statusAceite),
-    );
+    linhaTitulo.append(criarSeloDeStatusDeOs(item.statusAceite, classeDeCor));
   }
   informacoes.append(linhaTitulo);
 
@@ -4883,12 +5077,7 @@ const widgetOsGeral = criarWidgetDeOs({
 
 async function atualizarOsGeral() {
   elementos.avisoShellOs.hidden = true;
-  elementos.botaoAtualizarOs.disabled = true;
-  try {
-    await widgetOsGeral.carregar();
-  } finally {
-    elementos.botaoAtualizarOs.disabled = false;
-  }
+  await comBotaoOcupado(elementos.botaoAtualizarOs, null, () => widgetOsGeral.carregar());
 }
 
 /* ----------------------------- Resumo do dia ------------------------------ */
@@ -4923,6 +5112,13 @@ function criarSecaoDoResumo(titulo, linhas, mensagemVazia) {
   lista.append(...linhas);
   secao.append(lista);
   return secao;
+}
+
+/** Selo de estado com ponto + texto (o ponto repete a cor; o texto é que informa). */
+function criarSeloDeEstado(severidade, texto) {
+  const selo = criarElemento('span', `selo-situacao ${severidade}`);
+  selo.append(criarPontoDeSituacao(severidade), criarElemento('span', null, texto));
+  return selo;
 }
 
 function criarLinhaDoResumo({ titulo, detalhes, selo, acao }) {
@@ -4988,7 +5184,7 @@ function criarLinhaDeEventoDoResumo(evento, semTarefa) {
     titulo: criarTituloDoEvento(evento, titulo),
     detalhes: [horario, descricao !== titulo && descricao],
     selo: [
-      semTarefa && criarElemento('span', 'selo-situacao erro', 'Sem tarefa no Experience'),
+      semTarefa && criarSeloDeEstado('erro', 'Sem tarefa no Experience'),
       funcionalidadeVisivel('agenda.solicitacoes') &&
         evento.solicitacoes?.length &&
         criarElemento('span', 'selo-situacao', `DS ${evento.solicitacoes[0]}`),
@@ -5056,11 +5252,7 @@ function criarLinhaDeRepositorioDoResumo({ cliente, repositorio, situacao }) {
   return criarLinhaDoResumo({
     titulo: `${cliente.nome} › ${nomeDeExibicaoDoRepositorio(repositorio)}`,
     detalhes: situacao.pendencias.map((pendencia) => pendencia.mensagem),
-    selo: criarElemento(
-      'span',
-      `selo-situacao ${situacao.severidade}`,
-      ROTULOS_DE_SEVERIDADE[situacao.severidade],
-    ),
+    selo: criarSeloDeEstado(situacao.severidade, ROTULOS_DE_SEVERIDADE[situacao.severidade]),
     acao: criarBotaoDeIcone('btn tiny', ICONES.seta, 'Abrir no cliente', () =>
       abrirClienteDaBusca(cliente.id, 'repositorios'),
     ),
@@ -5144,7 +5336,7 @@ function criarLinhaDeOsDoResumo(item, classeDeCor) {
   return criarLinhaDoResumo({
     titulo: `OS ${item.numeroSankhya || '(sem número)'} · ${item.tipo}`,
     detalhes: [item.empresa, dia.filter(Boolean).join(' • '), item.erro],
-    selo: criarElemento('span', `selo-situacao selo-status-os ${classeDeCor}`, statusDaOs(item)),
+    selo: criarSeloDeStatusDeOs(statusDaOs(item), classeDeCor),
     acao: criarBotaoDeIcone('btn tiny', ICONES.seta, 'Abrir na aba OS', () =>
       alternarVisualizacao('os'),
     ),
@@ -5165,16 +5357,26 @@ async function criarSecaoDasOsDoResumo(renovar) {
   );
 }
 
-/* Uma seção que falha mostra o motivo no lugar dela, sem derrubar as outras. */
-async function secaoOuErro(titulo, criarSecao) {
+/*
+ * Uma seção que falha mostra o motivo no lugar dela, em texto de erro e com "Tentar de
+ * novo", sem derrubar as outras. Carregando e vazio têm cara própria (ver lugarDaSecao).
+ */
+async function secaoOuErro(descricao, geracao) {
   try {
-    return await criarSecao();
+    return await descricao.carregar();
   } catch (erro) {
-    const secao = criarSecaoDoResumo(titulo, [], `Não foi possível carregar: ${erro.message}`);
+    const secao = criarSecaoDoResumo(
+      descricao.titulo,
+      [],
+      `Não foi possível carregar: ${erro.message}`,
+    );
+    const mensagem = secao.querySelector('.secao-vazia');
+    mensagem.classList.add('erro');
     const link = criarLinkDaConfiguracaoDoErro(erro);
-    if (link) {
-      secao.querySelector('.secao-vazia').append(' ', link);
-    }
+    const tentarDeNovo = criarBotao('btn tiny', 'Tentar de novo', () =>
+      comBotaoOcupado(tentarDeNovo, 'Carregando…', () => carregarSecaoDoResumo(descricao, geracao)),
+    );
+    mensagem.append(' ', ...(link ? [link, ' '] : []), tentarDeNovo);
     return secao;
   }
 }
@@ -5220,13 +5422,22 @@ const secoesMontadasDoResumo = new Map();
 function lugarDaSecao({ chave, titulo }) {
   const montada = secoesMontadasDoResumo.get(chave);
   if (montada) return montada;
-  const lugar = titulo ? criarSecaoDoResumo(titulo, [], 'Carregando…') : criarElemento('div', null);
+  if (!titulo) {
+    const vazio = criarElemento('div', null);
+    secoesMontadasDoResumo.set(chave, vazio);
+    return vazio;
+  }
+  const lugar = criarSecaoDoResumo(titulo, [], 'Carregando…');
+  const mensagem = lugar.querySelector('.secao-vazia');
+  mensagem.classList.add('carregando');
+  mensagem.prepend(criarPontoDeSituacao('verificando'));
   secoesMontadasDoResumo.set(chave, lugar);
   return lugar;
 }
 
-async function carregarSecaoDoResumo({ chave, titulo, carregar }, geracao) {
-  const secao = (await secaoOuErro(titulo, carregar)) ?? criarElemento('div', null);
+async function carregarSecaoDoResumo(descricao, geracao) {
+  const { chave } = descricao;
+  const secao = (await secaoOuErro(descricao, geracao)) ?? criarElemento('div', null);
   if (geracao !== geracaoDoResumo) return;
   secoesMontadasDoResumo.get(chave)?.replaceWith(secao);
   secoesMontadasDoResumo.set(chave, secao);
@@ -5586,8 +5797,8 @@ function renderizarDetalhe() {
 }
 
 function renderizar() {
-  renderizarLista();
-  renderizarDetalhe();
+  redesenharMantendoFoco(elementos.lista, renderizarLista);
+  redesenharMantendoFoco(elementos.detalhe, renderizarDetalhe);
   renderizarIndicadorGitGlobal();
   // Situação Git nova ou cadastro mudado: a seção de repositórios do Resumo acompanha.
   renderizarResumoSeVisivel();
@@ -5595,14 +5806,30 @@ function renderizar() {
 
 /* -------------------------------- formulários ----------------------------- */
 
+/* Campo marcado como inválido por cada elemento de erro: limparErro desfaz a marca. */
+const camposInvalidosPorErro = new WeakMap();
+
 function limparErro(elementoDeErro) {
   elementoDeErro.hidden = true;
   elementoDeErro.textContent = '';
+  camposInvalidosPorErro.get(elementoDeErro)?.removeAttribute('aria-invalid');
+  camposInvalidosPorErro.delete(elementoDeErro);
 }
 
-function exibirErro(elementoDeErro, mensagem) {
+/**
+ * Erro no lugar, anunciado ao leitor de tela. Com `campo`, ele é marcado como inválido
+ * (até a próxima digitação) e recebe o foco: quem errou cai direto no que corrigir.
+ */
+function exibirErro(elementoDeErro, mensagem, campo = null) {
   elementoDeErro.textContent = mensagem;
+  elementoDeErro.setAttribute('role', 'alert');
   elementoDeErro.hidden = false;
+  if (!campo) return;
+  camposInvalidosPorErro.get(elementoDeErro)?.removeAttribute('aria-invalid');
+  camposInvalidosPorErro.set(elementoDeErro, campo);
+  campo.setAttribute('aria-invalid', 'true');
+  campo.addEventListener('input', () => campo.removeAttribute('aria-invalid'), { once: true });
+  campo.focus();
 }
 
 function abrirModalDeCadastro() {
@@ -5680,7 +5907,7 @@ async function salvarCliente(evento) {
 
   const nome = elementos.campoNome.value.trim();
   if (!nome) {
-    exibirErro(elementos.erroCliente, 'Informe o nome do cliente.');
+    exibirErro(elementos.erroCliente, 'Informe o nome do cliente.', elementos.campoNome);
     return;
   }
 
@@ -5694,26 +5921,24 @@ async function salvarCliente(evento) {
   }
 
   limparErro(elementos.erroCliente);
-  elementos.botaoSalvarCliente.disabled = true;
+  await comBotaoOcupado(elementos.botaoSalvarCliente, 'Salvando…', async () => {
+    try {
+      const emEdicao = estado.clienteEmEdicao;
+      let cliente = emEdicao ? await api.atualizar(emEdicao.id, nome) : await api.criar(nome);
+      // São duas gravações: se a dos nomes falhar, o cliente já existe, e salvar de novo
+      // precisa atualizá-lo em vez de cadastrar um segundo.
+      estado.clienteEmEdicao = cliente;
 
-  try {
-    const emEdicao = estado.clienteEmEdicao;
-    let cliente = emEdicao ? await api.atualizar(emEdicao.id, nome) : await api.criar(nome);
-    // São duas gravações: se a dos nomes falhar, o cliente já existe, e salvar de novo
-    // precisa atualizá-lo em vez de cadastrar um segundo.
-    estado.clienteEmEdicao = cliente;
+      cliente = await api.salvarNomesCompletos(cliente.id, nomesCompletos);
 
-    cliente = await api.salvarNomesCompletos(cliente.id, nomesCompletos);
-
-    estado.idSelecionado = cliente.id;
-    await recarregarClientes();
-    elementos.modalCliente.close();
-    exibirAviso(emEdicao ? 'Cliente atualizado.' : 'Cliente cadastrado.');
-  } catch (erro) {
-    exibirErro(elementos.erroCliente, erro.message);
-  } finally {
-    elementos.botaoSalvarCliente.disabled = false;
-  }
+      estado.idSelecionado = cliente.id;
+      await recarregarClientes();
+      elementos.modalCliente.close();
+      exibirAviso(emEdicao ? 'Cliente atualizado.' : 'Cliente cadastrado.');
+    } catch (erro) {
+      exibirErro(elementos.erroCliente, erro.message);
+    }
+  });
 }
 
 function abrirModalDeCadastroDeProjeto(cliente) {
@@ -5743,31 +5968,29 @@ async function salvarProjeto(evento) {
 
   const nome = elementos.campoNomeProjeto.value.trim();
   if (!nome) {
-    exibirErro(elementos.erroProjeto, 'Informe o nome do projeto.');
+    exibirErro(elementos.erroProjeto, 'Informe o nome do projeto.', elementos.campoNomeProjeto);
     return;
   }
 
   limparErro(elementos.erroProjeto);
-  elementos.botaoSalvarProjeto.disabled = true;
+  await comBotaoOcupado(elementos.botaoSalvarProjeto, 'Salvando…', async () => {
+    try {
+      const cliente = estado.clienteDoProjetoEmEdicao;
+      const emEdicao = estado.projetoEmEdicao;
 
-  try {
-    const cliente = estado.clienteDoProjetoEmEdicao;
-    const emEdicao = estado.projetoEmEdicao;
+      if (emEdicao) {
+        await api.atualizarProjeto(cliente.id, emEdicao.id, { nome });
+      } else {
+        await api.adicionarProjeto(cliente.id, { nome });
+      }
 
-    if (emEdicao) {
-      await api.atualizarProjeto(cliente.id, emEdicao.id, { nome });
-    } else {
-      await api.adicionarProjeto(cliente.id, { nome });
+      await recarregarClientes();
+      elementos.modalProjeto.close();
+      exibirAviso(emEdicao ? 'Projeto atualizado.' : 'Projeto cadastrado.');
+    } catch (erro) {
+      exibirErro(elementos.erroProjeto, erro.message);
     }
-
-    await recarregarClientes();
-    elementos.modalProjeto.close();
-    exibirAviso(emEdicao ? 'Projeto atualizado.' : 'Projeto cadastrado.');
-  } catch (erro) {
-    exibirErro(elementos.erroProjeto, erro.message);
-  } finally {
-    elementos.botaoSalvarProjeto.disabled = false;
-  }
+  });
 }
 
 /** Toggle genérico de mostrar/ocultar senha, reaproveitado pelos dois campos de token. */
@@ -5854,26 +6077,24 @@ async function salvarBase(evento) {
   }
 
   limparErro(elementos.erroBase);
-  elementos.botaoSalvarBase.disabled = true;
+  await comBotaoOcupado(elementos.botaoSalvarBase, 'Salvando…', async () => {
+    try {
+      const cliente = estado.clienteDaBaseEmEdicao;
+      const emEdicao = estado.baseEmEdicao;
 
-  try {
-    const cliente = estado.clienteDaBaseEmEdicao;
-    const emEdicao = estado.baseEmEdicao;
+      if (emEdicao) {
+        await api.atualizarBase(cliente.id, emEdicao.id, dados);
+      } else {
+        await api.adicionarBase(cliente.id, dados);
+      }
 
-    if (emEdicao) {
-      await api.atualizarBase(cliente.id, emEdicao.id, dados);
-    } else {
-      await api.adicionarBase(cliente.id, dados);
+      await recarregarClientes();
+      elementos.modalBase.close();
+      exibirAviso(emEdicao ? 'Base atualizada.' : 'Base cadastrada.');
+    } catch (erro) {
+      exibirErro(elementos.erroBase, erro.message);
     }
-
-    await recarregarClientes();
-    elementos.modalBase.close();
-    exibirAviso(emEdicao ? 'Base atualizada.' : 'Base cadastrada.');
-  } catch (erro) {
-    exibirErro(elementos.erroBase, erro.message);
-  } finally {
-    elementos.botaoSalvarBase.disabled = false;
-  }
+  });
 }
 
 function definirVisibilidadeDaSenhaDoBanco(visivel) {
@@ -6132,38 +6353,38 @@ async function salvarBanco(evento) {
   }
 
   limparErro(elementos.erroBanco);
-  elementos.botaoSalvarBanco.disabled = true;
+  await comBotaoOcupado(elementos.botaoSalvarBanco, 'Salvando…', async () => {
+    try {
+      await api.definirBancoDeDados(
+        estado.clienteDoBancoEmEdicao.id,
+        estado.baseDoBancoEmEdicao.id,
+        { ...dados, porta: Number(dados.porta) },
+      );
 
-  try {
-    await api.definirBancoDeDados(estado.clienteDoBancoEmEdicao.id, estado.baseDoBancoEmEdicao.id, {
-      ...dados,
-      porta: Number(dados.porta),
-    });
-
-    await recarregarClientes();
-    elementos.modalBanco.close();
-    exibirAviso('Banco de dados salvo.');
-  } catch (erro) {
-    exibirErro(elementos.erroBanco, erro.message);
-  } finally {
-    elementos.botaoSalvarBanco.disabled = false;
-  }
+      await recarregarClientes();
+      elementos.modalBanco.close();
+      exibirAviso('Banco de dados salvo.');
+    } catch (erro) {
+      exibirErro(elementos.erroBanco, erro.message);
+    }
+  });
 }
 
 async function desvincularBanco() {
-  elementos.botaoDesvincularBanco.disabled = true;
+  await comBotaoOcupado(elementos.botaoDesvincularBanco, 'Desvinculando…', async () => {
+    try {
+      await api.removerBancoDeDados(
+        estado.clienteDoBancoEmEdicao.id,
+        estado.baseDoBancoEmEdicao.id,
+      );
 
-  try {
-    await api.removerBancoDeDados(estado.clienteDoBancoEmEdicao.id, estado.baseDoBancoEmEdicao.id);
-
-    await recarregarClientes();
-    elementos.modalBanco.close();
-    exibirAviso('Banco de dados desvinculado.');
-  } catch (erro) {
-    exibirErro(elementos.erroBanco, erro.message);
-  } finally {
-    elementos.botaoDesvincularBanco.disabled = false;
-  }
+      await recarregarClientes();
+      elementos.modalBanco.close();
+      exibirAviso('Banco de dados desvinculado.');
+    } catch (erro) {
+      exibirErro(elementos.erroBanco, erro.message);
+    }
+  });
 }
 
 /* --------------------------- base e banco locais --------------------------- */
@@ -6195,19 +6416,17 @@ function abrirModalDeBaseLocal(base) {
  * seletor.
  */
 async function escolherCaminhoDoWildfly() {
-  elementos.botaoEscolherCaminhoWildfly.disabled = true;
-
-  try {
-    const escolha = await api.selecionarPasta();
-    // Sem resposta o usuário cancelou: o que já estava digitado continua valendo.
-    if (escolha?.caminho) {
-      elementos.campoCaminhoWildfly.value = escolha.caminho;
+  await comBotaoOcupado(elementos.botaoEscolherCaminhoWildfly, null, async () => {
+    try {
+      const escolha = await api.selecionarPasta();
+      // Sem resposta o usuário cancelou: o que já estava digitado continua valendo.
+      if (escolha?.caminho) {
+        elementos.campoCaminhoWildfly.value = escolha.caminho;
+      }
+    } catch (erro) {
+      exibirErro(elementos.erroBaseLocal, erro.message);
     }
-  } catch (erro) {
-    exibirErro(elementos.erroBaseLocal, erro.message);
-  } finally {
-    elementos.botaoEscolherCaminhoWildfly.disabled = false;
-  }
+  });
 }
 
 function abrirModalDeCadastroDeBaseLocal() {
@@ -6230,42 +6449,48 @@ async function salvarBaseLocal(evento) {
   };
 
   if (!dados.nome) {
-    exibirErro(elementos.erroBaseLocal, 'Informe o nome da base.');
+    exibirErro(elementos.erroBaseLocal, 'Informe o nome da base.', elementos.campoNomeBaseLocal);
     return;
   }
 
   if (!dados.caminhoWildfly && !estado.baseLocalEmEdicao?.container) {
-    exibirErro(elementos.erroBaseLocal, 'Informe o caminho do WildFly.');
+    exibirErro(
+      elementos.erroBaseLocal,
+      'Informe o caminho do WildFly.',
+      elementos.campoCaminhoWildfly,
+    );
     return;
   }
 
   const porta = Number(dados.porta);
   if (!Number.isInteger(porta) || porta < 1 || porta > 65535) {
-    exibirErro(elementos.erroBaseLocal, 'A porta deve ser um número inteiro entre 1 e 65535.');
+    exibirErro(
+      elementos.erroBaseLocal,
+      'A porta deve ser um número inteiro entre 1 e 65535.',
+      elementos.campoPortaBaseLocal,
+    );
     return;
   }
 
   limparErro(elementos.erroBaseLocal);
-  elementos.botaoSalvarBaseLocal.disabled = true;
+  await comBotaoOcupado(elementos.botaoSalvarBaseLocal, 'Salvando…', async () => {
+    try {
+      const emEdicao = estado.baseLocalEmEdicao;
+      const dadosComPortaNumerica = { ...dados, porta };
 
-  try {
-    const emEdicao = estado.baseLocalEmEdicao;
-    const dadosComPortaNumerica = { ...dados, porta };
+      if (emEdicao) {
+        await api.atualizarBaseLocal(emEdicao.id, dadosComPortaNumerica);
+      } else {
+        await api.criarBaseLocal(dadosComPortaNumerica);
+      }
 
-    if (emEdicao) {
-      await api.atualizarBaseLocal(emEdicao.id, dadosComPortaNumerica);
-    } else {
-      await api.criarBaseLocal(dadosComPortaNumerica);
+      await carregarLocal();
+      elementos.modalBaseLocal.close();
+      exibirAviso(emEdicao ? 'Base atualizada.' : 'Base cadastrada.');
+    } catch (erro) {
+      exibirErro(elementos.erroBaseLocal, erro.message);
     }
-
-    await carregarLocal();
-    elementos.modalBaseLocal.close();
-    exibirAviso(emEdicao ? 'Base atualizada.' : 'Base cadastrada.');
-  } catch (erro) {
-    exibirErro(elementos.erroBaseLocal, erro.message);
-  } finally {
-    elementos.botaoSalvarBaseLocal.disabled = false;
-  }
+  });
 }
 
 function pedirExclusaoDeBaseLocal(base) {
@@ -6386,26 +6611,24 @@ async function salvarBancoLocal(evento) {
   }
 
   limparErro(elementos.erroBancoLocal);
-  elementos.botaoSalvarBancoLocal.disabled = true;
+  await comBotaoOcupado(elementos.botaoSalvarBancoLocal, 'Salvando…', async () => {
+    try {
+      const emEdicao = estado.bancoLocalEmEdicao;
+      const dadosComPortaNumerica = { ...dados, porta: Number(dados.porta) };
 
-  try {
-    const emEdicao = estado.bancoLocalEmEdicao;
-    const dadosComPortaNumerica = { ...dados, porta: Number(dados.porta) };
+      if (emEdicao) {
+        await api.atualizarBancoLocal(emEdicao.id, dadosComPortaNumerica);
+      } else {
+        await api.criarBancoLocal(dadosComPortaNumerica);
+      }
 
-    if (emEdicao) {
-      await api.atualizarBancoLocal(emEdicao.id, dadosComPortaNumerica);
-    } else {
-      await api.criarBancoLocal(dadosComPortaNumerica);
+      await carregarLocal();
+      elementos.modalBancoLocal.close();
+      exibirAviso(emEdicao ? 'Banco atualizado.' : 'Banco cadastrado.');
+    } catch (erro) {
+      exibirErro(elementos.erroBancoLocal, erro.message);
     }
-
-    await carregarLocal();
-    elementos.modalBancoLocal.close();
-    exibirAviso(emEdicao ? 'Banco atualizado.' : 'Banco cadastrado.');
-  } catch (erro) {
-    exibirErro(elementos.erroBancoLocal, erro.message);
-  } finally {
-    elementos.botaoSalvarBancoLocal.disabled = false;
-  }
+  });
 }
 
 function pedirExclusaoDeBancoLocal(banco) {
@@ -6524,17 +6747,15 @@ async function criarEmContainer(evento) {
   }
 
   limparErro(elementos.erroContainerLocal);
-  elementos.botaoCriarContainerLocal.disabled = true;
-
-  try {
-    const { id } = await api.criarEmContainer(pedido);
-    mostrarEtapaDaCriacaoEmContainer(true);
-    acompanharCriacaoEmContainer(id);
-  } catch (erro) {
-    exibirErroDaCriacaoEmContainer(erro);
-  } finally {
-    elementos.botaoCriarContainerLocal.disabled = false;
-  }
+  await comBotaoOcupado(elementos.botaoCriarContainerLocal, 'Criando…', async () => {
+    try {
+      const { id } = await api.criarEmContainer(pedido);
+      mostrarEtapaDaCriacaoEmContainer(true);
+      acompanharCriacaoEmContainer(id);
+    } catch (erro) {
+      exibirErroDaCriacaoEmContainer(erro);
+    }
+  });
 }
 
 function adicionarSaidaDaCriacaoEmContainer(trecho) {
@@ -6548,28 +6769,95 @@ function pararDeAcompanharCriacaoEmContainer() {
   estado.fonteDaCriacaoEmContainer = null;
 }
 
-function acompanharCriacaoEmContainer(id) {
+function exibirSituacaoDaCriacaoEmContainer(texto, comErro = false) {
+  elementos.situacaoContainerLocal.textContent = texto;
+  elementos.situacaoContainerLocal.classList.toggle('erro', comErro);
+}
+
+/** Falha (da criação ou do acompanhamento): texto de erro e a ação ao lado, no lugar. */
+function exibirFalhaDaCriacaoEmContainer(texto, rotuloDaAcao, acao) {
+  exibirSituacaoDaCriacaoEmContainer(texto, true);
+  elementos.resultadoContainerLocal.replaceChildren(criarBotao('btn', rotuloDaAcao, acao));
+  elementos.resultadoContainerLocal.hidden = false;
+}
+
+/* O servidor reenvia o andamento inteiro a cada conexão: reconectar não perde nada. */
+let temporizadorDaReconexaoDaCriacao = null;
+
+/*
+ * Fechar o modal com a reconexão agendada desiste dela: reabrir o modal retoma pela
+ * criação em andamento no servidor. Com a conexão de pé, o acompanhamento segue fechado
+ * para o fim sair no aviso.
+ */
+function cancelarReconexaoDaCriacaoEmContainer() {
+  clearTimeout(temporizadorDaReconexaoDaCriacao);
+  temporizadorDaReconexaoDaCriacao = null;
+}
+const ESPERA_PARA_RECONECTAR_A_CRIACAO_MS = 3_000;
+const TENTATIVAS_DE_RECONECTAR_A_CRIACAO = 5;
+
+/**
+ * Conexão do acompanhamento caiu (HUB reiniciando, rede): tenta de novo algumas vezes. Sem
+ * volta, diz que perdeu o acompanhamento — a criação pode seguir no Docker — e oferece
+ * tentar de novo, em vez de ficar em "Criando…" para sempre.
+ */
+function reconectarCriacaoEmContainer(id, tentativa) {
+  pararDeAcompanharCriacaoEmContainer();
+  // Modal fechado: não insiste em segundo plano; reabrir retoma pela criação em andamento.
+  if (!elementos.modalContainerLocal.open) return;
+  if (tentativa > TENTATIVAS_DE_RECONECTAR_A_CRIACAO) {
+    exibirFalhaDaCriacaoEmContainer(
+      'Perdi a conexão com o andamento. A criação pode continuar no Docker: confira a lista Local.',
+      'Tentar de novo',
+      () => acompanharCriacaoEmContainer(id),
+    );
+    return;
+  }
+  exibirSituacaoDaCriacaoEmContainer('A conexão com o andamento caiu. Reconectando…');
+  temporizadorDaReconexaoDaCriacao = setTimeout(
+    () => acompanharCriacaoEmContainer(id, tentativa),
+    ESPERA_PARA_RECONECTAR_A_CRIACAO_MS,
+  );
+}
+
+function concluirCriacaoEmContainer(resultado) {
+  pararDeAcompanharCriacaoEmContainer();
+  mostrarResultadoDaCriacaoEmContainer(resultado);
+  exibirAviso('Criação em container concluída.');
+  carregarLocal();
+}
+
+function falharCriacaoEmContainer(mensagem) {
+  pararDeAcompanharCriacaoEmContainer();
+  exibirFalhaDaCriacaoEmContainer(`Falhou: ${mensagem}`, 'Tentar de novo', () =>
+    mostrarEtapaDaCriacaoEmContainer(false),
+  );
+  exibirAviso(`A criação em container falhou: ${mensagem}`, 'erro');
+  carregarLocal();
+}
+
+function acompanharCriacaoEmContainer(id, tentativa = 0) {
+  cancelarReconexaoDaCriacaoEmContainer();
   pararDeAcompanharCriacaoEmContainer();
   elementos.saidaContainerLocal.textContent = '';
   elementos.resultadoContainerLocal.hidden = true;
-  elementos.situacaoContainerLocal.textContent =
-    'Criando... a primeira subida pode levar até 30 minutos.';
+  exibirSituacaoDaCriacaoEmContainer('Criando… a primeira subida pode levar até 30 minutos.');
 
   const fonte = new EventSource(`${CAMINHO_DOS_CONTAINERS}/${id}/stream`);
   estado.fonteDaCriacaoEmContainer = fonte;
+  let recebeuAlgo = false;
 
-  fonte.addEventListener('saida', (evento) =>
-    adicionarSaidaDaCriacaoEmContainer(JSON.parse(evento.data)),
-  );
-  fonte.addEventListener('concluida', (evento) => {
-    pararDeAcompanharCriacaoEmContainer();
-    mostrarResultadoDaCriacaoEmContainer(JSON.parse(evento.data));
-    carregarLocal();
+  fonte.addEventListener('saida', (evento) => {
+    recebeuAlgo = true;
+    adicionarSaidaDaCriacaoEmContainer(JSON.parse(evento.data));
   });
-  fonte.addEventListener('falhou', (evento) => {
-    pararDeAcompanharCriacaoEmContainer();
-    elementos.situacaoContainerLocal.textContent = `Falhou: ${JSON.parse(evento.data)}`;
-    carregarLocal();
+  fonte.addEventListener('concluida', (evento) =>
+    concluirCriacaoEmContainer(JSON.parse(evento.data)),
+  );
+  fonte.addEventListener('falhou', (evento) => falharCriacaoEmContainer(JSON.parse(evento.data)));
+  fonte.addEventListener('error', () => {
+    if (estado.fonteDaCriacaoEmContainer !== fonte) return;
+    reconectarCriacaoEmContainer(id, recebeuAlgo ? 1 : tentativa + 1);
   });
 }
 
@@ -6586,7 +6874,7 @@ function criarListaDeDadosDoWpm(pares) {
  * numa guia — a instalação do Sankhya OM continua manual.
  */
 function mostrarResultadoDaCriacaoEmContainer(resultado) {
-  elementos.situacaoContainerLocal.textContent = 'Pronto.';
+  exibirSituacaoDaCriacaoEmContainer('Pronto.');
   const blocos = [];
   // Sem WildFly não há WPM: os dados mostrados são os de acesso pela máquina.
   const conexao = resultado.conexaoParaOWpm ?? resultado.banco;
@@ -6669,20 +6957,18 @@ function nomeDeExibicaoDoRepositorio(repositorio) {
  * seletor ou cadastrar uma pasta que ainda não foi clonada.
  */
 async function escolherCaminhoLocalDoRepositorio() {
-  elementos.botaoEscolherCaminhoLocal.disabled = true;
-
-  try {
-    const escolha = await api.selecionarPasta();
-    // Sem resposta o usuário cancelou: o que já estava digitado continua valendo.
-    if (escolha?.caminho) {
-      elementos.campoCaminhoLocal.value = escolha.caminho;
-      await sugerirBranchPrincipalDaPasta(escolha.caminho);
+  await comBotaoOcupado(elementos.botaoEscolherCaminhoLocal, null, async () => {
+    try {
+      const escolha = await api.selecionarPasta();
+      // Sem resposta o usuário cancelou: o que já estava digitado continua valendo.
+      if (escolha?.caminho) {
+        elementos.campoCaminhoLocal.value = escolha.caminho;
+        await sugerirBranchPrincipalDaPasta(escolha.caminho);
+      }
+    } catch (erro) {
+      exibirErro(elementos.erroRepositorio, erro.message);
     }
-  } catch (erro) {
-    exibirErro(elementos.erroRepositorio, erro.message);
-  } finally {
-    elementos.botaoEscolherCaminhoLocal.disabled = false;
-  }
+  });
 }
 
 /** Só preenche campo vazio: o que o usuário já digitou nunca é sobrescrito. */
@@ -6719,37 +7005,39 @@ async function salvarRepositorio(evento) {
   };
 
   if (!dados.caminhoLocal) {
-    exibirErro(elementos.erroRepositorio, 'Informe o diretório.');
+    exibirErro(elementos.erroRepositorio, 'Informe o diretório.', elementos.campoCaminhoLocal);
     return;
   }
 
   // Branch e URL são opcionais; sem branch, o servidor tenta a do `origin/HEAD`.
   if (dados.url && !ehEnderecoNavegavel(dados.url)) {
-    exibirErro(elementos.erroRepositorio, 'Informe uma URL http ou https válida.');
+    exibirErro(
+      elementos.erroRepositorio,
+      'Informe uma URL http ou https válida.',
+      elementos.campoUrlRepositorio,
+    );
     return;
   }
 
   limparErro(elementos.erroRepositorio);
-  elementos.botaoSalvarRepositorio.disabled = true;
+  await comBotaoOcupado(elementos.botaoSalvarRepositorio, 'Salvando…', async () => {
+    try {
+      const cliente = estado.clienteDoRepositorioEmEdicao;
+      const emEdicao = estado.repositorioEmEdicao;
 
-  try {
-    const cliente = estado.clienteDoRepositorioEmEdicao;
-    const emEdicao = estado.repositorioEmEdicao;
+      if (emEdicao) {
+        await api.atualizarRepositorio(cliente.id, emEdicao.id, dados);
+      } else {
+        await api.adicionarRepositorio(cliente.id, dados);
+      }
 
-    if (emEdicao) {
-      await api.atualizarRepositorio(cliente.id, emEdicao.id, dados);
-    } else {
-      await api.adicionarRepositorio(cliente.id, dados);
+      await recarregarClientes();
+      elementos.modalRepositorio.close();
+      exibirAviso(emEdicao ? 'Diretório atualizado.' : 'Diretório cadastrado.');
+    } catch (erro) {
+      exibirErro(elementos.erroRepositorio, erro.message);
     }
-
-    await recarregarClientes();
-    elementos.modalRepositorio.close();
-    exibirAviso(emEdicao ? 'Diretório atualizado.' : 'Diretório cadastrado.');
-  } catch (erro) {
-    exibirErro(elementos.erroRepositorio, erro.message);
-  } finally {
-    elementos.botaoSalvarRepositorio.disabled = false;
-  }
+  });
 }
 
 /* ------------------------------ links do cliente -------------------------- */
@@ -6797,48 +7085,46 @@ async function salvarLink(evento) {
   };
 
   if (!dados.nome) {
-    exibirErro(elementos.erroLink, 'Informe o nome do link.');
+    exibirErro(elementos.erroLink, 'Informe o nome do link.', elementos.campoNomeLink);
     return;
   }
 
   if (!dados.url) {
-    exibirErro(elementos.erroLink, 'Informe a URL do link.');
+    exibirErro(elementos.erroLink, 'Informe a URL do link.', elementos.campoUrlLink);
     return;
   }
 
   if (!ehEnderecoNavegavel(dados.url)) {
-    exibirErro(elementos.erroLink, 'Informe uma URL http ou https válida.');
+    exibirErro(elementos.erroLink, 'Informe uma URL http ou https válida.', elementos.campoUrlLink);
     return;
   }
 
   limparErro(elementos.erroLink);
-  elementos.botaoSalvarLink.disabled = true;
+  await comBotaoOcupado(elementos.botaoSalvarLink, 'Salvando…', async () => {
+    try {
+      const cliente = estado.clienteDoLinkEmEdicao;
+      const projeto = estado.projetoDoLinkEmEdicao;
+      const emEdicao = estado.linkEmEdicao;
 
-  try {
-    const cliente = estado.clienteDoLinkEmEdicao;
-    const projeto = estado.projetoDoLinkEmEdicao;
-    const emEdicao = estado.linkEmEdicao;
-
-    if (projeto) {
-      if (emEdicao) {
-        await api.atualizarLinkDoProjeto(cliente.id, projeto.id, emEdicao.id, dados);
+      if (projeto) {
+        if (emEdicao) {
+          await api.atualizarLinkDoProjeto(cliente.id, projeto.id, emEdicao.id, dados);
+        } else {
+          await api.adicionarLinkDoProjeto(cliente.id, projeto.id, dados);
+        }
+      } else if (emEdicao) {
+        await api.atualizarLink(cliente.id, emEdicao.id, dados);
       } else {
-        await api.adicionarLinkDoProjeto(cliente.id, projeto.id, dados);
+        await api.adicionarLink(cliente.id, dados);
       }
-    } else if (emEdicao) {
-      await api.atualizarLink(cliente.id, emEdicao.id, dados);
-    } else {
-      await api.adicionarLink(cliente.id, dados);
-    }
 
-    await recarregarClientes();
-    elementos.modalLink.close();
-    exibirAviso(emEdicao ? 'Link atualizado.' : 'Link cadastrado.');
-  } catch (erro) {
-    exibirErro(elementos.erroLink, erro.message);
-  } finally {
-    elementos.botaoSalvarLink.disabled = false;
-  }
+      await recarregarClientes();
+      elementos.modalLink.close();
+      exibirAviso(emEdicao ? 'Link atualizado.' : 'Link cadastrado.');
+    } catch (erro) {
+      exibirErro(elementos.erroLink, erro.message);
+    }
+  });
 }
 
 /* ------------------------- banco de dados do MCP -------------------------- */
@@ -7014,22 +7300,20 @@ async function salvarConfiguracaoMcp(evento) {
   }
 
   limparErro(elementos.erroMcp);
-  elementos.botaoSalvarMcp.disabled = true;
-
   const alvo = estado.alvoDoMcp;
 
-  try {
-    await alvo.salvar(dados);
+  await comBotaoOcupado(elementos.botaoSalvarMcp, 'Salvando…', async () => {
+    try {
+      await alvo.salvar(dados);
 
-    // Recarrega para o botão trocar de cor com a nova situação do arquivo.
-    await alvo.recarregar();
-    elementos.modalMcp.close();
-    exibirAviso(`${NOME_DO_ARQUIVO_MCP} gravado em ${alvo.caminho}.`);
-  } catch (erro) {
-    exibirErro(elementos.erroMcp, erro.message);
-  } finally {
-    elementos.botaoSalvarMcp.disabled = false;
-  }
+      // Recarrega para o botão trocar de cor com a nova situação do arquivo.
+      await alvo.recarregar();
+      elementos.modalMcp.close();
+      exibirAviso(`${NOME_DO_ARQUIVO_MCP} gravado em ${alvo.caminho}.`);
+    } catch (erro) {
+      exibirErro(elementos.erroMcp, erro.message);
+    }
+  });
 }
 
 /* ------------------------------- sankhya id ------------------------------- */
@@ -7084,15 +7368,14 @@ function renderizarConexao(selo, botao, status, nomeDoSistema) {
 async function executarAcaoDaConexao(sankhyaId, botao, sistema) {
   limparErro(sankhyaId.erro);
   const renovar = botao.dataset.acao === 'renovar';
-  botao.disabled = true;
   let falha = '';
-  try {
-    await api.entrarNoSankhya(sistema, renovar);
-  } catch (erro) {
-    falha = erro.message;
-  } finally {
-    botao.disabled = false;
-  }
+  await comBotaoOcupado(botao, renovar ? 'Renovando…' : 'Entrando…', async () => {
+    try {
+      await api.entrarNoSankhya(sistema, renovar);
+    } catch (erro) {
+      falha = erro.message;
+    }
+  });
   await atualizarConexoesEMostrarFalha(sankhyaId, falha);
 }
 
@@ -7158,15 +7441,14 @@ async function carregarCodusuSankhyaOm() {
 /* Gravado sozinho, sem o formulário das configurações: é o único campo global daqui. */
 async function salvarCodusuSankhyaOm() {
   limparErro(elementos.erroCodusu);
-  elementos.botaoSalvarCodusu.disabled = true;
-  try {
-    await api.salvarSankhyaOmCodUsu(elementos.campoConfigSankhyaOmCodUsu.value.trim());
-    exibirAviso('Código de usuário do SankhyaOm salvo.');
-  } catch (erro) {
-    exibirErro(elementos.erroCodusu, erro.message);
-  } finally {
-    elementos.botaoSalvarCodusu.disabled = false;
-  }
+  await comBotaoOcupado(elementos.botaoSalvarCodusu, 'Salvando…', async () => {
+    try {
+      await api.salvarSankhyaOmCodUsu(elementos.campoConfigSankhyaOmCodUsu.value.trim());
+      exibirAviso('Código de usuário do SankhyaOm salvo.');
+    } catch (erro) {
+      exibirErro(elementos.erroCodusu, erro.message);
+    }
+  });
 }
 
 /** Grava o e-mail (e a senha que estiver no campo); `null` quando o e-mail não serve. */
@@ -7189,21 +7471,22 @@ async function gravarSankhyaId(sankhyaId) {
  */
 async function entrarComGoogle(sankhyaId) {
   limparErro(sankhyaId.erro);
-  const botao = sankhyaId.botaoEntrarComGoogle;
-  botao.disabled = true;
-  botao.textContent = 'Aguardando o login…';
   let falha = '';
-  try {
-    if (!(await gravarSankhyaId(sankhyaId))) return;
-    await api.entrarNoSankhya('sankhya-erp');
-    exibirAviso('SankhyaOm conectado.');
-  } catch (erro) {
-    falha = erro.message;
-  } finally {
-    botao.disabled = false;
-    botao.textContent = 'Entrar com Google';
-  }
-  await atualizarConexoesEMostrarFalha(sankhyaId, falha);
+  const emailValido = await comBotaoOcupado(
+    sankhyaId.botaoEntrarComGoogle,
+    'Aguardando o login…',
+    async () => {
+      try {
+        if (!(await gravarSankhyaId(sankhyaId))) return false;
+        await api.entrarNoSankhya('sankhya-erp');
+        exibirAviso('SankhyaOm conectado.');
+      } catch (erro) {
+        falha = erro.message;
+      }
+      return true;
+    },
+  );
+  if (emailValido) await atualizarConexoesEMostrarFalha(sankhyaId, falha);
 }
 
 async function conectarExperience(sankhyaId) {
@@ -7213,22 +7496,23 @@ async function conectarExperience(sankhyaId) {
     sankhyaId.campoSenha.focus();
     return;
   }
-  const botao = sankhyaId.botaoConectarExperience;
-  botao.disabled = true;
-  botao.textContent = 'Aguardando o código…';
   let falha = '';
-  try {
-    if (!(await gravarSankhyaId(sankhyaId))) return;
-    // A janela abre com o e-mail e a senha preenchidos; a pessoa digita o código do e-mail.
-    await api.entrarNoSankhya('sankhya-experience');
-    exibirAviso('Experience conectado.');
-  } catch (erro) {
-    falha = erro.message;
-  } finally {
-    botao.disabled = false;
-    botao.textContent = 'Conectar';
-  }
-  await atualizarConexoesEMostrarFalha(sankhyaId, falha);
+  const emailValido = await comBotaoOcupado(
+    sankhyaId.botaoConectarExperience,
+    'Aguardando o código…',
+    async () => {
+      try {
+        if (!(await gravarSankhyaId(sankhyaId))) return false;
+        // A janela abre com o e-mail e a senha preenchidos; a pessoa digita o código do e-mail.
+        await api.entrarNoSankhya('sankhya-experience');
+        exibirAviso('Experience conectado.');
+      } catch (erro) {
+        falha = erro.message;
+      }
+      return true;
+    },
+  );
+  if (emailValido) await atualizarConexoesEMostrarFalha(sankhyaId, falha);
 }
 
 /* A atualização limpa o erro do cartão: a falha do login entra depois, para ficar à vista. */
@@ -7239,18 +7523,17 @@ async function atualizarConexoesEMostrarFalha(sankhyaId, falha) {
 
 async function removerSankhyaId(sankhyaId) {
   limparErro(sankhyaId.erro);
-  sankhyaId.botaoRemover.disabled = true;
-  try {
-    const status = await api.removerSankhyaId();
-    sankhyaId.campoSenha.value = '';
-    renderizarSankhyaId(sankhyaId, status);
-    exibirAviso('Sankhya ID removido. SankhyaOm e Experience desconectados.');
-    await atualizarCredenciaisSankhya();
-  } catch (erro) {
-    exibirErro(sankhyaId.erro, erro.message);
-  } finally {
-    sankhyaId.botaoRemover.disabled = false;
-  }
+  await comBotaoOcupado(sankhyaId.botaoRemover, 'Removendo…', async () => {
+    try {
+      const status = await api.removerSankhyaId();
+      sankhyaId.campoSenha.value = '';
+      renderizarSankhyaId(sankhyaId, status);
+      exibirAviso('Sankhya ID removido. SankhyaOm e Experience desconectados.');
+      await atualizarCredenciaisSankhya();
+    } catch (erro) {
+      exibirErro(sankhyaId.erro, erro.message);
+    }
+  });
 }
 
 function registrarEventosDoSankhyaId(sankhyaId) {
@@ -7330,23 +7613,21 @@ function preencherCamposDoMcpGlobal(configuracao) {
  * contém. A gravação continua no "Salvar" da janela.
  */
 async function importarEnvDoMcpGlobal() {
-  elementos.botaoImportarEnvMcp.disabled = true;
+  await comBotaoOcupado(elementos.botaoImportarEnvMcp, 'Importando…', async () => {
+    try {
+      const importado = await api.importarEnvDoMcpGlobal();
+      // Sem resposta o usuário cancelou: o que já estava nos campos continua valendo.
+      if (!importado) {
+        return;
+      }
 
-  try {
-    const importado = await api.importarEnvDoMcpGlobal();
-    // Sem resposta o usuário cancelou: o que já estava nos campos continua valendo.
-    if (!importado) {
-      return;
+      limparErro(elementos.erroConfiguracao);
+      elementos.campoCaminhoSchemaMcp.value = importado.caminhoDoSchemaMcp;
+      preencherCamposDoMcpGlobal(importado.configuracao);
+    } catch (erro) {
+      exibirErro(elementos.erroConfiguracao, erro.message);
     }
-
-    limparErro(elementos.erroConfiguracao);
-    elementos.campoCaminhoSchemaMcp.value = importado.caminhoDoSchemaMcp;
-    preencherCamposDoMcpGlobal(importado.configuracao);
-  } catch (erro) {
-    exibirErro(elementos.erroConfiguracao, erro.message);
-  } finally {
-    elementos.botaoImportarEnvMcp.disabled = false;
-  }
+  });
 }
 
 function lerCamposDoMcpGlobal() {
@@ -7410,19 +7691,17 @@ function criarLinhaDeAtalhoDaConfiguracao(atalho) {
  * seletor ou cadastrar o caminho de um programa ainda não instalado.
  */
 async function escolherExecutavelDoAtalho(campoDoCaminho, botao) {
-  botao.disabled = true;
-
-  try {
-    const escolha = await api.selecionarExecutavel();
-    // Sem resposta o usuário cancelou: o que já estava digitado continua valendo.
-    if (escolha?.caminho) {
-      campoDoCaminho.value = escolha.caminho;
+  await comBotaoOcupado(botao, null, async () => {
+    try {
+      const escolha = await api.selecionarExecutavel();
+      // Sem resposta o usuário cancelou: o que já estava digitado continua valendo.
+      if (escolha?.caminho) {
+        campoDoCaminho.value = escolha.caminho;
+      }
+    } catch (erro) {
+      exibirErro(elementos.erroConfiguracao, erro.message);
     }
-  } catch (erro) {
-    exibirErro(elementos.erroConfiguracao, erro.message);
-  } finally {
-    botao.disabled = false;
-  }
+  });
 }
 
 function adicionarLinhaDeAtalho(atalho) {
@@ -7880,55 +8159,53 @@ async function salvarConfiguracao(evento) {
   }
 
   limparErro(elementos.erroConfiguracao);
-  elementos.botaoSalvarConfiguracao.disabled = true;
+  await comBotaoOcupado(elementos.botaoSalvarConfiguracao, 'Salvando…', async () => {
+    try {
+      const salva = await api.salvarConfiguracao({
+        caminhoDoSchemaMcp,
+        mcp,
+        intervaloDeExecucaoAutomaticaSegundos: Number(
+          elementos.campoIntervaloDeExecucaoAutomatica.value,
+        ),
+        tempoLimiteSegundos: Number(elementos.campoTempoLimite.value),
+        atalhos,
+        destinoDosLinks: elementos.campoDestinoDosLinks.value,
+        caminhoDoExecutavelDaIde: elementos.campoCaminhoExecutavelDaIde.value.trim(),
+        perfil: elementos.campoPerfil.value,
+        funcionalidadesOcultas: lerFuncionalidadesOcultasDaConfiguracao(),
+        terceiro: elementos.campoTerceiro.checked,
+        smtp: lerSmtpDaConfiguracao(),
+        alertaDaAgenda,
+        avisoDaBranchPrincipal: elementos.campoAvisoDaBranchPrincipal.checked,
+        assistenteDeIa: lerAssistenteDeIaDaConfiguracao(ASSISTENTES_DA_CONFIGURACAO.kanban),
+        assistenteDoRepositorio: {
+          ...lerAssistenteDeIaDaConfiguracao(ASSISTENTES_DA_CONFIGURACAO.repositorio),
+          opcoes: elementos.campoOpcoesIaRepositorio.value.trim(),
+        },
+        nomeDoUsuario: elementos.campoNomeDoUsuario.value.trim(),
+        empresaDoUsuario: elementos.campoEmpresaDoUsuario.value.trim(),
+        timeDoUsuario: elementos.campoTimeDoUsuario.value.trim(),
+        cargoDoUsuario: elementos.campoCargoDoUsuario.value.trim(),
+        emailDoUsuario: elementos.campoEmailDoUsuario.value.trim(),
+      });
+      elementos.modalConfiguracao.close();
+      if (acessosMudaram(salva)) {
+        recarregarPainelPorMudancaDeAcessos();
+        return;
+      }
 
-  try {
-    const salva = await api.salvarConfiguracao({
-      caminhoDoSchemaMcp,
-      mcp,
-      intervaloDeExecucaoAutomaticaSegundos: Number(
-        elementos.campoIntervaloDeExecucaoAutomatica.value,
-      ),
-      tempoLimiteSegundos: Number(elementos.campoTempoLimite.value),
-      atalhos,
-      destinoDosLinks: elementos.campoDestinoDosLinks.value,
-      caminhoDoExecutavelDaIde: elementos.campoCaminhoExecutavelDaIde.value.trim(),
-      perfil: elementos.campoPerfil.value,
-      funcionalidadesOcultas: lerFuncionalidadesOcultasDaConfiguracao(),
-      terceiro: elementos.campoTerceiro.checked,
-      smtp: lerSmtpDaConfiguracao(),
-      alertaDaAgenda,
-      avisoDaBranchPrincipal: elementos.campoAvisoDaBranchPrincipal.checked,
-      assistenteDeIa: lerAssistenteDeIaDaConfiguracao(ASSISTENTES_DA_CONFIGURACAO.kanban),
-      assistenteDoRepositorio: {
-        ...lerAssistenteDeIaDaConfiguracao(ASSISTENTES_DA_CONFIGURACAO.repositorio),
-        opcoes: elementos.campoOpcoesIaRepositorio.value.trim(),
-      },
-      nomeDoUsuario: elementos.campoNomeDoUsuario.value.trim(),
-      empresaDoUsuario: elementos.campoEmpresaDoUsuario.value.trim(),
-      timeDoUsuario: elementos.campoTimeDoUsuario.value.trim(),
-      cargoDoUsuario: elementos.campoCargoDoUsuario.value.trim(),
-      emailDoUsuario: elementos.campoEmailDoUsuario.value.trim(),
-    });
-    elementos.modalConfiguracao.close();
-    if (acessosMudaram(salva)) {
-      recarregarPainelPorMudancaDeAcessos();
-      return;
+      exibirAviso('Configurações salvas.');
+      definirExecucaoAutomatica(Number(elementos.campoIntervaloDeExecucaoAutomatica.value));
+
+      /* A resposta traz os ids gerados: é dela que a barra passa a viver. */
+      estado.atalhos = salva.atalhos ?? [];
+      estado.ideConfigurada = Boolean(salva.caminhoDoExecutavelDaIde);
+      estado.assistenteDoRepositorio = salva.assistenteDoRepositorio?.assistente ?? 'auto';
+      renderizarListaDeAtalhos();
+    } catch (erro) {
+      exibirErro(elementos.erroConfiguracao, erro.message);
     }
-
-    exibirAviso('Configurações salvas.');
-    definirExecucaoAutomatica(Number(elementos.campoIntervaloDeExecucaoAutomatica.value));
-
-    /* A resposta traz os ids gerados: é dela que a barra passa a viver. */
-    estado.atalhos = salva.atalhos ?? [];
-    estado.ideConfigurada = Boolean(salva.caminhoDoExecutavelDaIde);
-    estado.assistenteDoRepositorio = salva.assistenteDoRepositorio?.assistente ?? 'auto';
-    renderizarListaDeAtalhos();
-  } catch (erro) {
-    exibirErro(elementos.erroConfiguracao, erro.message);
-  } finally {
-    elementos.botaoSalvarConfiguracao.disabled = false;
-  }
+  });
 }
 
 /* ------------------------ assistentes de IA da aba IA ---------------------- */
@@ -8233,9 +8510,21 @@ function preencherGitlabDaConfiguracao(situacao) {
     ? 'Token gravado: digite outro para trocar'
     : 'Cole o Personal Access Token';
   definirVisibilidadeDoCampo(elementos.campoGitlabToken, elementos.botaoVerTokenGitlab, false);
-  elementos.situacaoTokenGitlab.textContent = situacao.tokenDefinido
-    ? 'Há um token gravado nas variáveis de ambiente do usuário.'
-    : 'Nenhum token gravado.';
+  // O HUB não testa o token: o selo diz só que ele está gravado, não que vale.
+  const selo = criarSeloDeEstado('neutro', situacao.tokenDefinido ? 'Token gravado' : 'Sem token');
+  selo.title = situacao.tokenDefinido
+    ? 'A validade não é testada aqui: um token vencido só aparece quando o GitLab recusar.'
+    : '';
+  elementos.situacaoTokenGitlab.replaceChildren(
+    selo,
+    criarElemento(
+      'span',
+      'texto-auxiliar',
+      situacao.tokenDefinido
+        ? 'Nas variáveis de ambiente do usuário. A validade só é conferida quando o GitLab é usado.'
+        : 'Cole o Personal Access Token abaixo.',
+    ),
+  );
   elementos.botaoRemoverTokenGitlab.hidden = !situacao.tokenDefinido;
 }
 
@@ -8848,28 +9137,26 @@ function removerPastaDaVarredura(pasta) {
 /** Uma pasta por vez: o diálogo do sistema não faz seleção múltipla. */
 async function adicionarPastaDaVarredura() {
   limparErro(elementos.erroImportacao);
-  elementos.botaoAdicionarPastaVarrida.disabled = true;
+  await comBotaoOcupado(elementos.botaoAdicionarPastaVarrida, 'Adicionando…', async () => {
+    try {
+      const escolha = await api.selecionarPasta();
+      // Sem resposta o usuário cancelou o diálogo: nada a acrescentar.
+      if (!escolha?.caminho) {
+        return;
+      }
 
-  try {
-    const escolha = await api.selecionarPasta();
-    // Sem resposta o usuário cancelou o diálogo: nada a acrescentar.
-    if (!escolha?.caminho) {
-      return;
+      const { pastasVarridas } = estado.importacao.repositoriosLocais;
+      if (pastasVarridas.includes(escolha.caminho)) {
+        exibirAviso('Esta pasta já está na lista.');
+        return;
+      }
+
+      estado.importacao.repositoriosLocais.pastasVarridas = [...pastasVarridas, escolha.caminho];
+      renderizarPastasDaVarredura();
+    } catch (erro) {
+      exibirErro(elementos.erroImportacao, erro.message);
     }
-
-    const { pastasVarridas } = estado.importacao.repositoriosLocais;
-    if (pastasVarridas.includes(escolha.caminho)) {
-      exibirAviso('Esta pasta já está na lista.');
-      return;
-    }
-
-    estado.importacao.repositoriosLocais.pastasVarridas = [...pastasVarridas, escolha.caminho];
-    renderizarPastasDaVarredura();
-  } catch (erro) {
-    exibirErro(elementos.erroImportacao, erro.message);
-  } finally {
-    elementos.botaoAdicionarPastaVarrida.disabled = false;
-  }
+  });
 }
 
 /**
@@ -9200,26 +9487,24 @@ async function concluirImportacaoDeRepositorios() {
   }
 
   limparErro(elementos.erroImportacao);
-  elementos.botaoConcluirImportacao.disabled = true;
-
   const repositorios = repositoriosSelecionadosParaImportacao().map((selecionado) => ({
     nomeDoCliente: selecionado.nomeDoCliente.trim(),
     url: selecionado.url,
     caminhoLocal: selecionado.caminho,
   }));
 
-  try {
-    const resultado = await api.importarRepositorios(repositorios);
-    await recarregarClientes();
-    elementos.modalImportacao.close();
-    exibirAviso(
-      `${resultado.repositoriosImportados} repositório(s) importado(s), ${resultado.clientesCriados} cliente(s) criado(s).`,
-    );
-  } catch (erro) {
-    exibirErro(elementos.erroImportacao, erro.message);
-  } finally {
-    elementos.botaoConcluirImportacao.disabled = false;
-  }
+  await comBotaoOcupado(elementos.botaoConcluirImportacao, 'Importando…', async () => {
+    try {
+      const resultado = await api.importarRepositorios(repositorios);
+      await recarregarClientes();
+      elementos.modalImportacao.close();
+      exibirAviso(
+        `${resultado.repositoriosImportados} repositório(s) importado(s), ${resultado.clientesCriados} cliente(s) criado(s).`,
+      );
+    } catch (erro) {
+      exibirErro(elementos.erroImportacao, erro.message);
+    }
+  });
 }
 
 function criarNoDeFavorito(favorito) {
@@ -9478,8 +9763,6 @@ async function concluirImportacao(evento) {
   }
 
   limparErro(elementos.erroImportacao);
-  elementos.botaoConcluirImportacao.disabled = true;
-
   const bases = estado.importacao.linhas.map((linha) => ({
     nomeDoCliente: linha.nome.trim(),
     url: linha.url.trim(),
@@ -9488,18 +9771,18 @@ async function concluirImportacao(evento) {
     senha: linha.senha,
   }));
 
-  try {
-    const resultado = await api.importarFavoritos(bases);
-    await recarregarClientes();
-    elementos.modalImportacao.close();
-    exibirAviso(
-      `${resultado.basesImportadas} base(s) importada(s), ${resultado.clientesCriados} cliente(s) criado(s).`,
-    );
-  } catch (erro) {
-    exibirErro(elementos.erroImportacao, erro.message);
-  } finally {
-    elementos.botaoConcluirImportacao.disabled = false;
-  }
+  await comBotaoOcupado(elementos.botaoConcluirImportacao, 'Importando…', async () => {
+    try {
+      const resultado = await api.importarFavoritos(bases);
+      await recarregarClientes();
+      elementos.modalImportacao.close();
+      exibirAviso(
+        `${resultado.basesImportadas} base(s) importada(s), ${resultado.clientesCriados} cliente(s) criado(s).`,
+      );
+    } catch (erro) {
+      exibirErro(elementos.erroImportacao, erro.message);
+    }
+  });
 }
 
 /* ------------------ importação do arquivo de cadastros -------------------- */
@@ -9825,18 +10108,16 @@ async function concluirImportacaoDeCadastros() {
   }));
 
   limparErro(elementos.erroImportacao);
-  elementos.botaoConcluirImportacao.disabled = true;
-
-  try {
-    const resultado = await api.importarCadastros(paraImportar);
-    await recarregarClientes();
-    elementos.modalImportacao.close();
-    exibirAviso(mensagemDaImportacaoDeCadastros(resultado));
-  } catch (erro) {
-    exibirErro(elementos.erroImportacao, erro.message);
-  } finally {
-    elementos.botaoConcluirImportacao.disabled = false;
-  }
+  await comBotaoOcupado(elementos.botaoConcluirImportacao, 'Importando…', async () => {
+    try {
+      const resultado = await api.importarCadastros(paraImportar);
+      await recarregarClientes();
+      elementos.modalImportacao.close();
+      exibirAviso(mensagemDaImportacaoDeCadastros(resultado));
+    } catch (erro) {
+      exibirErro(elementos.erroImportacao, erro.message);
+    }
+  });
 }
 
 /* ------------------------- exportação de bases ---------------------------- */
@@ -10482,21 +10763,20 @@ async function confirmarExclusao() {
     return;
   }
 
-  elementos.botaoConfirmarExclusao.disabled = true;
-
-  try {
-    await pendente.executar(
-      !elementos.grupoRemoverContainer.hidden && elementos.campoRemoverContainer.checked,
-    );
-    await pendente.recarregar();
-    elementos.modalExclusao.close();
-    exibirAviso(pendente.mensagemDeSucesso);
-  } catch (erro) {
-    exibirAviso(erro.message, 'erro');
-  } finally {
-    elementos.botaoConfirmarExclusao.disabled = false;
-    estado.exclusaoPendente = null;
-  }
+  // Só o sucesso consome a exclusão: na falha o modal fica aberto e Excluir tenta de novo.
+  await comBotaoOcupado(elementos.botaoConfirmarExclusao, 'Excluindo…', async () => {
+    try {
+      await pendente.executar(
+        !elementos.grupoRemoverContainer.hidden && elementos.campoRemoverContainer.checked,
+      );
+      estado.exclusaoPendente = null;
+      await pendente.recarregar();
+      elementos.modalExclusao.close();
+      exibirAviso(pendente.mensagemDeSucesso);
+    } catch (erro) {
+      exibirAviso(erro.message, 'erro');
+    }
+  });
 }
 
 /* ------------------------------ notificações ------------------------------ */
@@ -10628,6 +10908,12 @@ function criarCabecalhoDaNotificacao(notificacao) {
       tag,
     ),
   );
+  // Não lida não se distingue só pela cor do cartão: leva o ponto e a palavra.
+  if (!notificacao.lida) {
+    const marca = criarElemento('span', 'marca-nao-lida');
+    marca.append(criarPontoDeSituacao('info'), 'Nova');
+    cabecalho.append(marca);
+  }
   cabecalho.append(
     criarElemento('time', 'notificacao-quando', formatarDataEHora(notificacao.criadaEm)),
   );
@@ -10839,19 +11125,28 @@ async function enviarCobrancaDaAgenda(evento) {
   }
 
   limparErro(elementos.erroCobrancaAgenda);
-  elementos.botaoEnviarCobrancaAgenda.disabled = true;
-  try {
-    const { mensagem } = await api.enviarCobrancaDaAgenda(estado.notificacaoEmCobranca.id, {
-      contatoIds,
-      observacao: elementos.campoObservacaoCobrancaAgenda.value.trim(),
-    });
-    elementos.modalCobrancaAgenda.close();
-    exibirAviso(mensagem);
-  } catch (erro) {
-    exibirErroComConfiguracao(elementos.erroCobrancaAgenda, erro);
-  } finally {
-    elementos.botaoEnviarCobrancaAgenda.disabled = false;
-  }
+  await comBotaoOcupado(elementos.botaoEnviarCobrancaAgenda, 'Enviando…', () =>
+    comModalTravado(
+      elementos.modalCobrancaAgenda,
+      elementos.botaoCancelarCobrancaAgenda,
+      async () => {
+        try {
+          const { mensagem } = await api.enviarCobrancaDaAgenda(estado.notificacaoEmCobranca.id, {
+            contatoIds,
+            observacao: elementos.campoObservacaoCobrancaAgenda.value.trim(),
+          });
+          elementos.modalCobrancaAgenda.close();
+          exibirAviso(mensagem);
+        } catch (erro) {
+          if (elementos.modalCobrancaAgenda.open) {
+            exibirErroComConfiguracao(elementos.erroCobrancaAgenda, erro);
+          } else {
+            exibirAviso(erro.message, 'erro', criarLinkDaConfiguracaoDoErro(erro));
+          }
+        }
+      },
+    ),
+  );
 }
 
 function registrarEventosDaCobrancaDaAgenda() {
@@ -11013,14 +11308,18 @@ async function marcarTodasAsNotificacoesComoLidas() {
   }
 }
 
-async function limparNotificacoes() {
-  try {
-    await api.limparNotificacoes();
-    estado.notificacoes = [];
-    renderizarNotificacoes();
-  } catch (erro) {
-    exibirAviso(`Não foi possível limpar as notificações: ${erro.message}`, 'erro');
-  }
+/* Apagar todas não tem volta: passa pela mesma confirmação das exclusões. */
+function limparNotificacoes() {
+  pedirExclusao(
+    'Limpar notificações',
+    'Apagar todas as notificações, lidas e não lidas? Esta ação não pode ser desfeita.',
+    async () => {
+      await api.limparNotificacoes();
+      estado.notificacoes = [];
+    },
+    'Notificações apagadas.',
+    async () => renderizarNotificacoes(),
+  );
 }
 
 function registrarEventosDasNotificacoes() {
@@ -11137,16 +11436,15 @@ function exibirResultadoDoTesteDoSmtp(resultado) {
  * aviso: o erro do SMTP é longo e precisa ficar na tela enquanto o usuário corrige o campo.
  */
 async function testarSmtp() {
-  exibirResultadoDoTesteDoSmtp({ sucesso: null, mensagem: 'Enviando o e-mail de teste…' });
-  elementos.botaoTestarSmtp.disabled = true;
-  try {
-    const resposta = await api.enviarEmailDeTeste(lerSmtpDaConfiguracao());
-    exibirResultadoDoTesteDoSmtp({ sucesso: true, mensagem: resposta.mensagem });
-  } catch (erro) {
-    exibirResultadoDoTesteDoSmtp({ sucesso: false, mensagem: erro.message });
-  } finally {
-    elementos.botaoTestarSmtp.disabled = false;
-  }
+  await comBotaoOcupado(elementos.botaoTestarSmtp, 'Testando…', async () => {
+    exibirResultadoDoTesteDoSmtp({ sucesso: null, mensagem: 'Enviando o e-mail de teste…' });
+    try {
+      const resposta = await api.enviarEmailDeTeste(lerSmtpDaConfiguracao());
+      exibirResultadoDoTesteDoSmtp({ sucesso: true, mensagem: resposta.mensagem });
+    } catch (erro) {
+      exibirResultadoDoTesteDoSmtp({ sucesso: false, mensagem: erro.message });
+    }
+  });
 }
 
 /* -------------------------------- lembretes ------------------------------- */
@@ -11443,22 +11741,21 @@ async function salvarLembrete(evento) {
   }
 
   limparErro(elementos.erroLembrete);
-  elementos.botaoSalvarLembrete.disabled = true;
-  try {
-    const emEdicao = estado.lembreteEmEdicao;
-    if (emEdicao) {
-      await api.atualizarLembrete(emEdicao.id, dados);
-    } else {
-      await api.criarLembrete(dados);
+  await comBotaoOcupado(elementos.botaoSalvarLembrete, 'Salvando…', async () => {
+    try {
+      const emEdicao = estado.lembreteEmEdicao;
+      if (emEdicao) {
+        await api.atualizarLembrete(emEdicao.id, dados);
+      } else {
+        await api.criarLembrete(dados);
+      }
+      elementos.modalLembrete.close();
+      exibirAviso(emEdicao ? 'Lembrete atualizado.' : 'Lembrete cadastrado.');
+      await recarregarLembretes();
+    } catch (erro) {
+      exibirErro(elementos.erroLembrete, erro.message);
     }
-    elementos.modalLembrete.close();
-    exibirAviso(emEdicao ? 'Lembrete atualizado.' : 'Lembrete cadastrado.');
-    await recarregarLembretes();
-  } catch (erro) {
-    exibirErro(elementos.erroLembrete, erro.message);
-  } finally {
-    elementos.botaoSalvarLembrete.disabled = false;
-  }
+  });
 }
 
 function pedirExclusaoDeLembrete(lembrete) {
@@ -11977,24 +12274,23 @@ async function salvarContato(evento) {
   }
 
   limparErro(elementos.erroContato);
-  elementos.botaoSalvarContato.disabled = true;
-  try {
-    const emEdicao = estado.contatoEmEdicao;
-    const salvo = emEdicao
-      ? await api.atualizarContato(emEdicao.id, dados)
-      : await api.criarContato(dados);
-    elementos.modalContato.close();
-    exibirAviso(emEdicao ? 'Contato atualizado.' : 'Contato cadastrado.');
-    await recarregarContatosNasTelas();
-    if (estado.contatoParaOLembrete && elementos.modalLembrete.open) {
-      incluirContatoNovoNoLembrete(salvo);
+  await comBotaoOcupado(elementos.botaoSalvarContato, 'Salvando…', async () => {
+    try {
+      const emEdicao = estado.contatoEmEdicao;
+      const salvo = emEdicao
+        ? await api.atualizarContato(emEdicao.id, dados)
+        : await api.criarContato(dados);
+      elementos.modalContato.close();
+      exibirAviso(emEdicao ? 'Contato atualizado.' : 'Contato cadastrado.');
+      await recarregarContatosNasTelas();
+      if (estado.contatoParaOLembrete && elementos.modalLembrete.open) {
+        incluirContatoNovoNoLembrete(salvo);
+      }
+      estado.aoCadastrarContato?.(salvo);
+    } catch (erro) {
+      exibirErro(elementos.erroContato, erro.message);
     }
-    estado.aoCadastrarContato?.(salvo);
-  } catch (erro) {
-    exibirErro(elementos.erroContato, erro.message);
-  } finally {
-    elementos.botaoSalvarContato.disabled = false;
-  }
+  });
 }
 
 function pedirExclusaoDeContato(contato) {
@@ -12520,6 +12816,7 @@ let cronometroDeExecucaoAutomatica = null;
  * comandos `docker` que ninguém vai ver.
  */
 function definirExecucaoAutomatica(intervaloSegundos) {
+  estado.intervaloDeExecucaoAutomaticaS = intervaloSegundos;
   if (cronometroDeExecucaoAutomatica !== null) {
     clearInterval(cronometroDeExecucaoAutomatica);
     cronometroDeExecucaoAutomatica = null;
@@ -13107,7 +13404,7 @@ function criarSecaoDeEstadoDoAutosync(visao) {
   if (visao.horarios.length > 0 && visao.tarefas.length === 0) {
     selos.append(criarSeloDoAutosync('erro', 'Horário configurado, tarefa não instalada'));
   } else if (visao.tarefas.length === 0) {
-    selos.append(criarSeloDoAutosync('desconhecido', 'Sem tarefa no Agendador'));
+    selos.append(criarSeloDoAutosync('neutro', 'Sem tarefa no Agendador'));
   }
   for (const tarefa of visao.tarefas) {
     selos.append(
@@ -13335,7 +13632,7 @@ function descreverOrigemNoAutosync(repositorio) {
       ? criarSeloDoAutosync('ok', `Ativo pela pasta ${nomeDaPasta(repositorio.alvo)}`)
       : criarSeloDoAutosync('atencao', `Excluído da pasta ${nomeDaPasta(repositorio.alvo)}`);
   }
-  return criarSeloDoAutosync('desconhecido', 'Fora do Git AutoSync');
+  return criarSeloDoAutosync('neutro', 'Fora do Git AutoSync');
 }
 
 function criarLinhaDoAutosyncGeral(repositorio) {
@@ -14160,6 +14457,10 @@ function registrarEventos() {
   });
 
   elementos.botaoSalvarCodusu.addEventListener('click', salvarCodusuSankhyaOm);
+  // O painel barra o envio do formulário pelo Enter; aqui o Enter grava o próprio campo.
+  elementos.campoConfigSankhyaOmCodUsu.addEventListener('keydown', (evento) => {
+    if (evento.key === 'Enter') void salvarCodusuSankhyaOm();
+  });
   registrarEventosDoSankhyaId(elementosDoSankhyaId());
 
   elementos.botaoConfiguracao.append(criarIcone(ICONES.engrenagem));
@@ -14211,6 +14512,22 @@ function registrarEventos() {
     ),
   );
   elementos.botaoTestarSmtp.addEventListener('click', testarSmtp);
+  // O resultado do teste vale para os campos testados: mudou um, ele some.
+  for (const campo of [
+    elementos.campoSmtpHost,
+    elementos.campoSmtpPorta,
+    elementos.campoSmtpSeguranca,
+    elementos.campoSmtpUsuario,
+    elementos.campoSmtpSenha,
+    elementos.campoSmtpRemetente,
+    elementos.campoSmtpDestinatario,
+  ]) {
+    campo.addEventListener('input', () => {
+      if (elementos.botaoTestarSmtp.getAttribute('aria-busy') !== 'true') {
+        exibirResultadoDoTesteDoSmtp(null);
+      }
+    });
+  }
   elementos.abaConfiguracaoKanban.addEventListener('click', () =>
     selecionarAbaDaConfiguracao(elementos.abaConfiguracaoKanban),
   );
@@ -14360,6 +14677,7 @@ function registrarEventos() {
   elementos.formularioContainerLocal.addEventListener('submit', criarEmContainer);
   elementos.campoCriarWildfly.addEventListener('change', atualizarCamposDaCriacaoEmContainer);
   elementos.campoCriarBanco.addEventListener('change', atualizarCamposDaCriacaoEmContainer);
+  elementos.modalContainerLocal.addEventListener('close', cancelarReconexaoDaCriacaoEmContainer);
   elementos.botaoCancelarContainerLocal.addEventListener('click', () =>
     elementos.modalContainerLocal.close(),
   );
