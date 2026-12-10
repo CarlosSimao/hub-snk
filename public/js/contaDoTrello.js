@@ -4,6 +4,26 @@
  * pessoa cola aqui. A publicação em si se liga em cada kanban, no cabeçalho do quadro.
  */
 
+import { comBotaoOcupado } from './situacao.js';
+
+/** Selo ponto + texto (padrão .selo-situacao) e a explicação logo abaixo. */
+function criarSituacao(classe, textoDoSelo, explicacao) {
+  const selo = document.createElement('span');
+  selo.className = `selo-situacao ${classe}`;
+  // Só o selo é anunciado; a explicação embaixo não muda o estado.
+  selo.setAttribute('role', 'status');
+  const ponto = document.createElement('span');
+  ponto.className = `ponto-situacao ${classe}`;
+  ponto.setAttribute('aria-hidden', 'true');
+  const texto = document.createElement('span');
+  texto.textContent = textoDoSelo;
+  selo.append(ponto, texto);
+  const paragrafo = document.createElement('span');
+  paragrafo.className = 'texto-auxiliar';
+  paragrafo.textContent = explicacao;
+  return [selo, paragrafo];
+}
+
 export function iniciarContaDoTrello({ requisitar, exibirAviso }) {
   const el = (id) => document.getElementById(id);
   const elementos = {
@@ -19,42 +39,60 @@ export function iniciarContaDoTrello({ requisitar, exibirAviso }) {
     elementos.blocoToken.hidden = !configurado || conectado;
     elementos.botaoDesconectar.hidden = !conectado;
     if (!configurado) {
-      elementos.situacao.textContent =
-        'Indisponível nesta versão: o HUB SNK foi gerado sem a chave da API do Trello.';
+      elementos.situacao.replaceChildren(
+        ...criarSituacao(
+          'neutro',
+          'Indisponível',
+          'Esta versão do HUB SNK foi gerada sem a chave da API do Trello.',
+        ),
+      );
       return;
     }
-    elementos.situacao.textContent = conectado
-      ? `Conectado como @${usuario}. Ligue a publicação no cabeçalho de cada kanban.`
-      : 'Publica os kanbans dos clientes no Trello, só para leitura. Gere o token no Trello, cole abaixo e conecte.';
+    elementos.situacao.replaceChildren(
+      ...(conectado
+        ? criarSituacao(
+            'ok',
+            `Conectado como @${usuario}`,
+            'Ligue a publicação no cabeçalho de cada kanban.',
+          )
+        : criarSituacao(
+            'neutro',
+            'Desconectado',
+            'Publica os kanbans dos clientes no Trello, só para leitura. Gere o token no Trello, cole abaixo e conecte.',
+          )),
+    );
   }
 
   async function carregar() {
     try {
       desenhar(await requisitar('/api/trello'));
     } catch (erro) {
-      elementos.situacao.textContent = `Não foi possível ler a conta do Trello: ${erro.message}`;
+      elementos.situacao.replaceChildren(
+        ...criarSituacao(
+          'neutro',
+          'Não foi possível verificar',
+          `Não foi possível ler a conta do Trello: ${erro.message}`,
+        ),
+      );
     }
   }
 
-  async function executar(botao, acao) {
-    botao.disabled = true;
+  async function executar(botao, rotuloEmAndamento, acao) {
     try {
-      await acao();
+      await comBotaoOcupado(botao, rotuloEmAndamento, acao);
     } catch (erro) {
       exibirAviso(erro.message, 'erro');
-    } finally {
-      botao.disabled = false;
     }
   }
 
   elementos.botaoAutorizar.addEventListener('click', () =>
-    executar(elementos.botaoAutorizar, async () => {
+    executar(elementos.botaoAutorizar, 'Abrindo…', async () => {
       await requisitar('/api/trello/autorizar', { metodo: 'POST' });
       elementos.campoToken.focus();
     }),
   );
   elementos.botaoConectar.addEventListener('click', () =>
-    executar(elementos.botaoConectar, async () => {
+    executar(elementos.botaoConectar, 'Conectando…', async () => {
       const situacao = await requisitar('/api/trello', {
         metodo: 'PUT',
         corpo: { token: elementos.campoToken.value },
@@ -65,8 +103,9 @@ export function iniciarContaDoTrello({ requisitar, exibirAviso }) {
     }),
   );
   elementos.botaoDesconectar.addEventListener('click', () =>
-    executar(elementos.botaoDesconectar, async () => {
+    executar(elementos.botaoDesconectar, 'Desconectando…', async () => {
       desenhar(await requisitar('/api/trello', { metodo: 'DELETE' }));
+      exibirAviso('Trello desconectado.');
     }),
   );
 
