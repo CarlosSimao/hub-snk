@@ -119,4 +119,44 @@ export async function roteiro({ painel, print }) {
   await painel.waitForSelector('.aviso');
   await print('copiar-01-host', { destacando: [copiarHost] });
   await painel.click('#btn-cancelar-banco');
+  await fecharAvisos();
+
+  // Buscar o banco no Vault: o Vault é respondido por rota, e o login real não é capturado.
+  await painel.route('**/api/sankhya/shell', (rota) =>
+    rota.fulfill({ json: { disponivel: true } }),
+  );
+  await painel.route('**/api/vault/pastas', (rota) =>
+    rota.fulfill({ json: { pastas: PASTAS_DO_VAULT, sugerida: PASTAS_DO_VAULT[1] } }),
+  );
+  await painel.route('**/api/vault/banco', (rota) => rota.fulfill({ json: BANCO_DO_VAULT }));
+  await botaoDaLinha(URL_TESTE, 'Vincular banco de dados').click();
+  await painel.waitForSelector('#btn-buscar-no-vault:not([hidden])');
+  await soltarFoco();
+  await print('vault-01-botao', { destacando: ['#btn-buscar-no-vault'] });
+  await painel.click('#btn-buscar-no-vault');
+  await painel.waitForSelector('#grupo-vault:not([hidden])');
+  await soltarFoco();
+  await print('vault-02-pasta', {
+    destacando: ['#campo-pasta-vault', '#campo-ambiente-vault', '#btn-preencher-do-vault'],
+  });
+  await painel.click('#btn-preencher-do-vault');
+  await painel.waitForSelector('.aviso');
+  await soltarFoco();
+  await print('vault-03-preenchido', { destacando: ['#btn-salvar-banco'] });
+  await painel.click('#btn-cancelar-banco');
 }
+
+/** Pastas de cliente do Vault fictício: a do cliente do roteiro vem sugerida. */
+const PASTAS_DO_VAULT = ['construtorahorizonte', 'industriaalfa', 'laticiniosserraazul'].map(
+  (pasta) => ({ mount: 'seu.usuario', pasta }),
+);
+
+const BANCO_DO_VAULT = {
+  sgbd: 'oracle',
+  identificadorOracle: 'service-name',
+  host: 'alfa-db.example',
+  porta: 1521,
+  nomeDoServico: 'ALFATST',
+  usuario: 'SANKHYA',
+  senha: 'senha-ficticia',
+};

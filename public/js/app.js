@@ -63,6 +63,8 @@ const SEM_VALOR = '—';
 const NOME_DO_ARQUIVO_MCP = '.sankhya-mcp.env';
 const PORTA_PADRAO_DO_BANCO = 1521;
 const PORTAS_PADRAO_POR_SGBD = { oracle: 1521, sqlserver: 1433 };
+/* Pasta do segredo no Vault conforme o tipo da base; `outro` fica para a pessoa escolher. */
+const AMBIENTE_DO_VAULT_POR_TIPO_DE_BASE = { producao: 'prd', teste: 'tst' };
 const ROTULOS_DE_SGBD = { oracle: 'Oracle', sqlserver: 'SQL Server' };
 const ROTULOS_DE_IDENTIFICADOR_ORACLE = { 'service-name': 'Service Name', sid: 'SID' };
 const ROTULO_DO_DATABASE = 'Database';
@@ -288,6 +290,10 @@ const estado = {
   projetoEmEdicao: null,
   clienteDoBancoEmEdicao: null,
   baseDoBancoEmEdicao: null,
+  /* `{ mount, pasta }` listadas pelo Vault; o valor de cada opção é o índice aqui. */
+  pastasDoVault: [],
+  /* Conta as aberturas do modal do banco, para descartar resposta do Vault de outra. */
+  aberturaDoModalDeBanco: 0,
   /* Alvo do modal do MCP: repositório de cliente ou base local. */
   alvoDoMcp: null,
   /* 'clientes' ou 'local': qual das duas telas está visível. */
@@ -854,6 +860,11 @@ const elementos = {
   botaoSalvarBanco: document.getElementById('btn-salvar-banco'),
   botaoCancelarBanco: document.getElementById('btn-cancelar-banco'),
   botaoDesvincularBanco: document.getElementById('btn-desvincular-banco'),
+  botaoBuscarNoVault: document.getElementById('btn-buscar-no-vault'),
+  grupoVault: document.getElementById('grupo-vault'),
+  campoPastaVault: document.getElementById('campo-pasta-vault'),
+  campoAmbienteVault: document.getElementById('campo-ambiente-vault'),
+  botaoPreencherDoVault: document.getElementById('btn-preencher-do-vault'),
 
   modalMcp: document.getElementById('modal-mcp'),
   formularioMcp: document.getElementById('formulario-mcp'),
@@ -1035,6 +1046,9 @@ const api = {
     requisitar('/api/sankhya/navegador/google/sankhya-erp', { metodo: 'POST' }),
   autoLoginSankhya: (sistema) =>
     requisitar(`/api/sankhya/navegador/autologin/${sistema}`, { metodo: 'POST' }),
+  listarPastasDoVault: (cliente) =>
+    requisitar('/api/vault/pastas', { metodo: 'POST', corpo: { cliente } }),
+  lerBancoDoVault: (escolha) => requisitar('/api/vault/banco', { metodo: 'POST', corpo: escolha }),
   estadoAgenda: () => requisitar('/api/agenda/estado'),
   salvarNomesCompletos: (id, nomesCompletos) =>
     requisitar(`${CAMINHO_DA_API}/${id}/nomes-completos`, {
@@ -5853,6 +5867,18 @@ function abrirModalDeBanco(cliente, base) {
     ? 'Editar banco de dados'
     : 'Vincular banco de dados';
   elementos.modalBancoSubtitulo.textContent = `Base: ${base.url}`;
+  preencherFormularioDeBanco(banco);
+  elementos.botaoDesvincularBanco.hidden = !banco;
+
+  definirVisibilidadeDaSenhaDoBanco(false);
+  limparErro(elementos.erroBanco);
+  void prepararBuscaNoVault();
+  elementos.modalBanco.showModal();
+  elementos.campoHost.focus();
+}
+
+/* Sem banco, os valores padrão do vínculo novo. */
+function preencherFormularioDeBanco(banco) {
   elementos.campoSgbd.value = banco?.sgbd ?? 'oracle';
   elementos.campoIdentificadorOracle.value = banco?.identificadorOracle ?? 'service-name';
   elementos.campoHost.value = banco?.host ?? '';
@@ -5860,13 +5886,123 @@ function abrirModalDeBanco(cliente, base) {
   elementos.campoServico.value = banco?.nomeDoServico ?? '';
   elementos.campoUsuarioBanco.value = banco?.usuario ?? '';
   elementos.campoSenhaBanco.value = banco?.senha ?? '';
-  elementos.botaoDesvincularBanco.hidden = !banco;
-
   atualizarCamposDoSgbd();
-  definirVisibilidadeDaSenhaDoBanco(false);
+}
+
+/*
+ * O login e a leitura do Vault são do app desktop: fora dele o botão não aparece. Com
+ * Terceiro também não, pela mesma regra das funcionalidades que dependem do Sankhya.
+ */
+async function prepararBuscaNoVault() {
+  estado.aberturaDoModalDeBanco += 1;
+  const abertura = estado.aberturaDoModalDeBanco;
+  elementos.grupoVault.hidden = true;
+  restaurarBotaoBuscarNoVault();
+  elementos.botaoBuscarNoVault.hidden = true;
+  if (estado.terceiro) {
+    return;
+  }
+  try {
+    const { disponivel } = await api.shellSankhya();
+    if (aindaNaMesmaAberturaDoModalDeBanco(abertura)) {
+      elementos.botaoBuscarNoVault.hidden = !disponivel;
+    }
+  } catch {
+    // Backend fora do ar: o próprio Salvar vai mostrar o erro; o botão só fica escondido.
+  }
+}
+
+function restaurarBotaoBuscarNoVault() {
+  elementos.botaoBuscarNoVault.disabled = false;
+  elementos.botaoBuscarNoVault.textContent = 'Buscar no Vault';
+  elementos.botaoPreencherDoVault.disabled = false;
+}
+
+/*
+ * O login do Vault pode levar minutos: a resposta que chega com o modal fechado, ou já
+ * aberto para outra base, é descartada em vez de preencher o banco errado.
+ */
+function aindaNaMesmaAberturaDoModalDeBanco(abertura) {
+  return abertura === estado.aberturaDoModalDeBanco && elementos.modalBanco.open;
+}
+
+/* Abre o login do Vault no app desktop, se preciso, e espera a pessoa terminar nele. */
+async function buscarNoVault() {
+  const abertura = estado.aberturaDoModalDeBanco;
   limparErro(elementos.erroBanco);
-  elementos.modalBanco.showModal();
-  elementos.campoHost.focus();
+  elementos.botaoBuscarNoVault.disabled = true;
+  elementos.botaoBuscarNoVault.textContent = 'Aguardando o Vault…';
+  try {
+    const { pastas, sugerida } = await api.listarPastasDoVault(estado.clienteDoBancoEmEdicao.nome);
+    if (!aindaNaMesmaAberturaDoModalDeBanco(abertura)) {
+      return;
+    }
+    if (!pastas.length) {
+      exibirErro(elementos.erroBanco, 'Nenhuma pasta de cliente encontrada no seu Vault.');
+      return;
+    }
+    mostrarEscolhaDoVault(pastas, sugerida);
+  } catch (erro) {
+    if (aindaNaMesmaAberturaDoModalDeBanco(abertura)) {
+      exibirErro(elementos.erroBanco, erro.message);
+    }
+  } finally {
+    if (abertura === estado.aberturaDoModalDeBanco) {
+      restaurarBotaoBuscarNoVault();
+    }
+  }
+}
+
+/* A pasta parecida com o cliente e o ambiente do tipo da base já vêm escolhidos. */
+function mostrarEscolhaDoVault(pastas, sugerida) {
+  estado.pastasDoVault = pastas;
+  // Com um mount só, o nome dele repetido em toda opção só atrapalha a leitura.
+  const variosMounts = new Set(pastas.map((pasta) => pasta.mount)).size > 1;
+  elementos.campoPastaVault.replaceChildren(
+    new Option('Escolha a pasta', ''),
+    ...pastas.map(
+      (pasta, indice) =>
+        new Option(variosMounts ? `${pasta.mount}/${pasta.pasta}` : pasta.pasta, String(indice)),
+    ),
+  );
+  const indiceSugerido = pastas.findIndex(
+    (pasta) => pasta.mount === sugerida?.mount && pasta.pasta === sugerida?.pasta,
+  );
+  elementos.campoPastaVault.value = indiceSugerido >= 0 ? String(indiceSugerido) : '';
+  elementos.campoAmbienteVault.value =
+    AMBIENTE_DO_VAULT_POR_TIPO_DE_BASE[estado.baseDoBancoEmEdicao.tipo] ?? '';
+  elementos.grupoVault.hidden = false;
+  elementos.campoPastaVault.focus();
+}
+
+/* Só preenche: quem grava é o Salvar, depois de a pessoa conferir. */
+async function preencherComOVault() {
+  const pasta = estado.pastasDoVault[elementos.campoPastaVault.value];
+  const ambiente = elementos.campoAmbienteVault.value;
+  if (!pasta || !ambiente) {
+    exibirErro(elementos.erroBanco, 'Escolha a pasta e o ambiente do Vault.');
+    return;
+  }
+
+  const abertura = estado.aberturaDoModalDeBanco;
+  limparErro(elementos.erroBanco);
+  elementos.botaoPreencherDoVault.disabled = true;
+  try {
+    const banco = await api.lerBancoDoVault({ ...pasta, ambiente });
+    if (!aindaNaMesmaAberturaDoModalDeBanco(abertura)) {
+      return;
+    }
+    preencherFormularioDeBanco(banco);
+    exibirAviso('Campos preenchidos com o Vault. Confira e salve.');
+  } catch (erro) {
+    if (aindaNaMesmaAberturaDoModalDeBanco(abertura)) {
+      exibirErro(elementos.erroBanco, erro.message);
+    }
+  } finally {
+    if (abertura === estado.aberturaDoModalDeBanco) {
+      elementos.botaoPreencherDoVault.disabled = false;
+    }
+  }
 }
 
 function lerFormularioDeBanco() {
@@ -14027,6 +14163,8 @@ function registrarEventos() {
   elementos.formularioBanco.addEventListener('submit', salvarBanco);
   elementos.botaoCancelarBanco.addEventListener('click', () => elementos.modalBanco.close());
   elementos.botaoDesvincularBanco.addEventListener('click', desvincularBanco);
+  elementos.botaoBuscarNoVault.addEventListener('click', buscarNoVault);
+  elementos.botaoPreencherDoVault.addEventListener('click', preencherComOVault);
   elementos.botaoVerSenhaBanco.addEventListener('click', () => {
     definirVisibilidadeDaSenhaDoBanco(elementos.campoSenhaBanco.type === 'password');
   });

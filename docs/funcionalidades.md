@@ -24,6 +24,37 @@ No cadastro de uma base nova, digitar uma URL com `teste` (em qualquer caixa)
 já troca o tipo para Teste. Apagar a palavra não volta o tipo, e na edição de
 uma base existente o tipo nunca muda sozinho.
 
+## Banco da base buscado no Vault
+
+No formulário do banco de uma base, **Buscar no Vault** lê a credencial do banco no
+Vault da Sankhya (`vault-external.sankhyacloud.com.br`) e preenche os campos. Nada é
+gravado nessa hora: a pessoa confere e clica em **Salvar**, e a credencial fica no
+cadastro como qualquer outra.
+
+- **Login.** Sem sessão do Vault, o aplicativo abre uma janela com a tela de login do
+  próprio Vault, e a pessoa entra com o Google ali (senha e 2FA ficam com ela). Quando a
+  tela do Vault guarda o token, o aplicativo o lê e confere no Vault. Em qualquer desfecho
+  (login, janela fechada ou prazo de 5 minutos esgotado), a janela e o pop-up do Google
+  fecham e o storage da janela é apagado. A janela só navega no Vault e no login do
+  Google, e o pop-up só abre nesses dois. A partição é só em memória: nem o token nem o
+  `localStorage` do Vault vão para o disco.
+- **Token.** Fica só na memória do aplicativo desktop enquanto ele está aberto: nunca em
+  disco, log, backup, exportação ou URL. Fechar o HUB SNK pede o login de novo. Token
+  recusado pelo Vault (vencido ou revogado) é esquecido, e o próximo **Buscar no Vault**
+  abre o login.
+- **Pastas.** Cada pessoa tem um secrets engine KV v2 próprio, com uma pasta por cliente e,
+  dentro dela, `prd` e `tst`. A lista junta as pastas de todos os KV v2 que o token
+  enxerga. Já vem escolhida a mais parecida com o nome do cliente no HUB SNK, comparando
+  sem acento, espaço, pontuação nem maiúsculas: a igual, senão uma contida na outra (com 4
+  letras ou mais), senão a mais semelhante; nada parecido fica sem escolha.
+- **Ambiente.** Base de produção lê `prd`; de teste, `tst`; outro tipo, a pessoa escolhe.
+- **Campos.** `hostname`, `port`, `servicename`, `username` e `password` viram host,
+  porta, service name, usuário e senha, com SGBD Oracle por service name (o Vault não diz o
+  SGBD). Segredo inexistente ou sem algum desses campos mostra o erro no formulário e não
+  preenche nada.
+- **Quem vê o botão.** Só no aplicativo desktop (o login e as chamadas ao Vault são dele,
+  sem CORS) e nunca com **Terceiro** marcado em Acessos, a mesma regra da Agenda e das OS.
+
 ## Onde os links abrem
 
 Na aba **Geral** das configurações, o campo **Abrir os links em** diz onde abre
@@ -713,7 +744,8 @@ marcada, oculta tudo o que depende das credenciais Sankhya:
 - o grupo **Agenda do dia sem OS lançada** de **Configurações › Avisos**, e a
   verificação a cada 15 minutos deixa de rodar mesmo com o alerta ligado;
 - as guias **SankhyaOm** e **Experience** do aplicativo: saem da barra, do menu
-  **Guias**, e o aplicativo deixa de logar sozinho nelas.
+  **Guias**, e o aplicativo deixa de logar sozinho nelas;
+- o botão **Buscar no Vault** do formulário do banco da base.
 
 Terceiro não altera as caixas gravadas: desmarcá-lo devolve a tela ao que era.
 

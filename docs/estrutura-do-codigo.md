@@ -33,6 +33,7 @@ src/                                        backend (Fastify), sem build: o Node
     rotasLocal.ts                           bases e bancos da máquina
     rotasSistema.ts                         versão, sonda de vida, encerramento, seletores do SO e varredura
     rotasSankhya.ts                         credenciais, guias do Sankhya e sessão empurrada pelo shell
+    rotasVault.ts                           pastas do Vault e o banco lido de uma delas, para o formulário do banco
     rotasAgenda.ts                          Agenda de Recursos e situação do dia no Experience
     rotasOs.ts                              OS do Experience, geral e por cliente, consultadas ao vivo
     rotasNotificacoes.ts                    painel de notificações, fluxo SSE e e-mail de teste
@@ -75,6 +76,7 @@ src/                                        backend (Fastify), sem build: o Node
     consultasDaAgenda.ts                    importar um período da agenda e a situação do dia do parceiro
     negociacoes.ts                          FAPs de um parceiro, a partir das negociações do ERP
     experience.ts                           leitura da API do Experience com o JWT da guia
+    vault.ts                                pasta do Vault sugerida para o cliente e o segredo traduzido em banco da base
 
   notificacoes/
     centralDeNotificacoes.ts                repetida descartada, e-mail, gravação e aviso ao painel
@@ -181,6 +183,7 @@ desktop/                                    shell Electron: o aplicativo que o u
       janelaAgendaOculta.ts                 janela oculta que loga no ERP e consulta a Agenda de Recursos e as negociações
       janelaExperienceOculta.ts             janela oculta que loga no Experience e mantém o JWT para o backend
       autofill.ts                           preenche o login da guia de uma base de cliente
+      vault.ts                              login no Vault pela janela da interface dele, token em memória e leitura dos segredos
     interface/
       tabs.ts                               guias fixas, por base e avulsas, política de pop-up e de links
       menu.ts                               menu da janela e das guias

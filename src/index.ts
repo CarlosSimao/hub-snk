@@ -71,6 +71,7 @@ import { registrarRotasDeNotificacoes } from './rotas/rotasNotificacoes.ts';
 import { registrarRotasDeOs } from './rotas/rotasOs.ts';
 import { registrarRotasDeSankhya } from './rotas/rotasSankhya.ts';
 import { registrarRotasDeSistema } from './rotas/rotasSistema.ts';
+import { registrarRotasDoVault } from './rotas/rotasVault.ts';
 import { registrarRotasDeWebConnection } from './rotas/rotasWebConnection.ts';
 import { analisarEscopo } from './kanban/ia/analiseDeEscopo.ts';
 import { ArquivoDeTarefas } from './kanban/arquivoDeTarefas.ts';
@@ -83,6 +84,7 @@ import { Credenciais } from './sankhya/credenciais.ts';
 import { Experience } from './sankhya/experience.ts';
 import { PonteDoDesktop } from './sankhya/ponteDoDesktop.ts';
 import { SessaoDoDesktop } from './sankhya/sessaoDoDesktop.ts';
+import { Vault } from './sankhya/vault.ts';
 import { abrirNoNavegadorPadrao } from './sistema/processos/abrirNoNavegador.ts';
 import { abrirShellNaPasta } from './sistema/processos/abrirShell.ts';
 import { selecionarArquivoNoSistema, TIPO_BACKUP } from './sistema/processos/selecionarArquivo.ts';
@@ -415,6 +417,7 @@ async function iniciarServidor(): Promise<void> {
     experience,
     repositorioDeConfiguracao,
   );
+  registrarRotasDoVault(servidor, new Vault(ponteDoDesktop));
   registrarRotasDeAgenda(
     servidor,
     agendaDeRecursos,

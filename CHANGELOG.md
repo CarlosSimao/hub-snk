@@ -9,6 +9,17 @@ número significa aqui.
 
 ## [Não publicado]
 
+### Adicionado
+
+- **Buscar o banco da base no Vault**: na janela do banco de dados de uma base, **Buscar no
+  Vault** lê a credencial no Vault da Sankhya e preenche host, porta, service name, usuário e
+  senha (Oracle por service name). Na primeira vez desde que o HUB SNK abriu, uma janela
+  mostra o login do próprio Vault para você entrar com o Google. A pasta do cliente já vem
+  escolhida pela semelhança com o nome dele, e o ambiente pelo tipo da base (`prd` para
+  produção, `tst` para teste). Nada é gravado até o **Salvar**; o acesso ao Vault fica só na
+  memória do aplicativo enquanto ele está aberto. Só no aplicativo desktop, e some com
+  **Terceiro** marcado.
+
 ## [2.34.0] - 2026-12-09
 
 ### Adicionado
