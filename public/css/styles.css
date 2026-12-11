@@ -7,6 +7,18 @@
   --marca: #66cb66;
   --perigo: #ef4444;
   --aviso: #f59e0b;
+  /*
+   * Cores de estado por uso: "-texto" para letra (contraste >= 4,5:1) e "-ponto" para
+   * bolinha, barra e ícone (>= 3:1). No escuro derivam das cores base; o tema claro troca
+   * por tons mais escuros (contas no bloco [data-theme='light']).
+   */
+  --marca-texto: color-mix(in srgb, var(--marca) 75%, var(--text));
+  --aviso-texto: color-mix(in srgb, var(--aviso) 75%, var(--text));
+  --perigo-texto: color-mix(in srgb, var(--perigo) 75%, var(--text));
+  --accent-texto: var(--accent);
+  --accent-ponto: var(--accent);
+  --marca-ponto: var(--marca);
+  --aviso-ponto: var(--aviso);
 
   --bg: #070b14;
   --bg-soft: #0d1425;
@@ -16,7 +28,8 @@
   --border-strong: rgba(148, 163, 184, 0.26);
   --text: #e8eefc;
   --text-dim: #97a5c0;
-  --text-faint: #64748b;
+  /* 5,6:1 sobre --bg e 4,9:1 sobre --surface-solid (o #64748b dava 4,1 e 3,6). */
+  --text-faint: #7c8aa0;
   --accent: #60a5fa;
 
   /* Espaços fixos ao redor da coluna lateral, usados no cálculo da altura dela. */
@@ -38,7 +51,22 @@
   --border-strong: rgba(15, 23, 42, 0.18);
   --text: #0f172a;
   --text-dim: #475569;
-  --text-faint: #94a3b8;
+  /*
+   * Contraste WCAG medido sobre branco / --bg / --bg-soft: text-faint 5,9 / 5,4 / 5,1
+   * (o #94a3b8 dava 2,6); marca-texto 5,9 / 5,4 / 5,1 (4,6 sobre o verde 16% do selo);
+   * aviso-texto 7,1 / 6,5 / 6,1; perigo-texto 6,5 / 5,9 / 5,6; accent-texto 6,7 / 6,1 / 5,8.
+   * Bolinha e barra: marca-ponto 4,0 / 3,6 / 3,4; aviso-ponto 3,8 / 3,4 / 3,2;
+   * accent-ponto 5,2 / 4,7 / 4,4 (o --accent #60a5fa dava 2,5).
+   * --marca segue a mesma nos botões e no logo.
+   */
+  --text-faint: #56657a;
+  --marca-texto: #2a722a;
+  --aviso-texto: #92400e;
+  --perigo-texto: #b91c1c;
+  --accent-texto: #1d4ed8;
+  --accent-ponto: #2563eb;
+  --marca-ponto: #3a913a;
+  --aviso-ponto: #c76c05;
   --shadow: 0 18px 40px -28px rgba(15, 23, 42, 0.5);
 }
 
@@ -199,21 +227,19 @@ body {
 
 /* Verde fica aceso e parado: só o que exige ação pisca. */
 .indicador-git-global.ok::after {
-  background: var(--marca);
-  box-shadow: 0 0 6px var(--marca);
+  background: var(--marca-ponto);
+  box-shadow: 0 0 6px var(--marca-ponto);
 }
 
 /*
- * O `!important` é a única exceção deliberada ao `prefers-reduced-motion` desta
- * folha: a regra global do fim do arquivo zera a duração de toda animação, e
- * sem a piscada o indicador vira só uma bolinha colorida — quem não distingue
- * amarelo de verde perde o aviso. A especificidade do seletor (0,2,1) vence o
- * `*` da regra global, então a ordem no arquivo não importa. Todo o resto da
- * interface continua respeitando a preferência.
+ * O `!important` faz a piscada vencer o `*` da regra global de `prefers-reduced-motion`
+ * no fim do arquivo. Com a animação desligada no sistema, o bloco dessa media query
+ * para a piscada e troca por um anel parado em volta da bolinha: quem não distingue
+ * amarelo de verde continua vendo o aviso.
  */
 .indicador-git-global.atencao::after {
-  background: var(--aviso);
-  box-shadow: 0 0 6px var(--aviso);
+  background: var(--aviso-ponto);
+  box-shadow: 0 0 6px var(--aviso-ponto);
   animation: piscar-indicador-git 1.8s ease-in-out infinite !important;
 }
 
@@ -257,16 +283,20 @@ body {
 }
 
 .btn.indicador-web-connection.ligado {
-  color: var(--marca);
+  color: var(--marca-ponto);
+}
+
+/* Sem resposta da verificação: letra riscada, para não se passar pelo cinza de "parado". */
+.btn.indicador-web-connection.desconhecido {
+  text-decoration: line-through;
 }
 
 /*
- * Mesma exceção ao `prefers-reduced-motion` do indicador do Git: sem piscar, o amarelo
- * se confunde com o verde para quem não distingue as duas cores. Só a opacidade: a
- * escala da piscada do Git faria o botão inteiro pulsar.
+ * Pisca como o indicador do Git (com a animação desligada no sistema, vira letra
+ * sublinhada). Só a opacidade: a escala da piscada do Git faria o botão inteiro pulsar.
  */
 .btn.indicador-web-connection.iniciando {
-  color: var(--aviso);
+  color: var(--aviso-ponto);
   animation: piscar-letra-web-connection 1.2s ease-in-out infinite !important;
 }
 
@@ -281,9 +311,8 @@ body {
 }
 
 /*
- * Botão do topo que leva à configuração que falta: pisca antes de ela abrir. Mesma
- * exceção ao `prefers-reduced-motion` do indicador do Git: sem a piscada, o contorno
- * parado some no meio dos outros botões e a pessoa não vê onde a configuração fica.
+ * Botão do topo que leva à configuração que falta: pisca antes de ela abrir. Com a
+ * animação desligada no sistema fica só o contorno, parado.
  */
 .destaque-configuracao {
   outline: 2px solid var(--marca);
@@ -309,7 +338,7 @@ body {
   background: none;
   font: inherit;
   font-weight: 600;
-  color: var(--marca);
+  color: var(--marca-texto);
   text-decoration: underline;
   cursor: pointer;
 }
@@ -342,17 +371,31 @@ body {
   white-space: nowrap;
 }
 
-.btn:hover:not(:disabled) {
+.btn:hover:not(:disabled, [aria-disabled='true']) {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 12%, var(--surface-solid));
 }
 
-.btn:active:not(:disabled) {
+.btn:active:not(:disabled, [aria-disabled='true']) {
   transform: translateY(1px);
 }
 
 .btn:disabled {
   opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/*
+ * Bloqueado sem `disabled` (que tira o foco no Chromium): mesmo visual do desabilitado.
+ * O clique é barrado no JS (comBotaoOcupado, bloquearBotao).
+ */
+.btn[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Botão ocupado por uma ação em curso (comBotaoOcupado): espera, não proibição. */
+.btn[aria-busy='true'] {
   cursor: progress;
 }
 
@@ -370,12 +413,12 @@ body {
   background: color-mix(in srgb, var(--marca) 16%, var(--surface-solid));
 }
 
-.btn.primario:hover:not(:disabled) {
+.btn.primario:hover:not(:disabled, [aria-disabled='true']) {
   border-color: var(--marca);
   background: color-mix(in srgb, var(--marca) 26%, var(--surface-solid));
 }
 
-.btn.danger:hover:not(:disabled) {
+.btn.danger:hover:not(:disabled, [aria-disabled='true']) {
   border-color: var(--perigo);
   background: color-mix(in srgb, var(--perigo) 16%, transparent);
 }
@@ -420,12 +463,12 @@ a.btn {
 }
 
 .btn.danger.botao-icone {
-  color: color-mix(in srgb, var(--perigo) 70%, var(--text));
+  color: var(--perigo-texto);
 }
 
 /* Sinaliza que a base já tem banco vinculado sem precisar abrir o formulário. */
 .btn.vinculado {
-  color: var(--marca);
+  color: var(--marca-ponto);
   border-color: color-mix(in srgb, var(--marca) 45%, transparent);
   background: color-mix(in srgb, var(--marca) 12%, transparent);
 }
@@ -454,7 +497,7 @@ a.btn {
 
 /* Evento com decisão de cobrança (não cobrar, só no HUB, com ou sem gestor): sino em âmbar. */
 .btn.sem-cobranca {
-  color: var(--aviso);
+  color: var(--aviso-ponto);
   border-color: color-mix(in srgb, var(--aviso) 45%, transparent);
   background: color-mix(in srgb, var(--aviso) 12%, transparent);
 }
@@ -541,7 +584,7 @@ a.btn {
 }
 
 .painel-vinculo-opcao.atual {
-  color: var(--marca);
+  color: var(--marca-texto);
   background: color-mix(in srgb, var(--marca) 12%, transparent);
 }
 
@@ -1148,7 +1191,8 @@ main {
   padding: 5px 10px;
   font: inherit;
   font-size: 12px;
-  color: color-mix(in srgb, var(--cor-do-status) 75%, var(--text));
+  /* A cor do status fica no ponto: texto colorido não passa de 4,5:1 no tema claro. */
+  color: var(--text);
   background: color-mix(in srgb, var(--cor-do-status) 8%, transparent);
   border: 1px solid color-mix(in srgb, var(--cor-do-status) 30%, transparent);
   border-radius: 999px;
@@ -1178,7 +1222,7 @@ main {
 }
 
 .selo-situacao.selo-status-os {
-  color: color-mix(in srgb, var(--cor-do-status) 70%, var(--text));
+  color: var(--text);
   border-color: color-mix(in srgb, var(--cor-do-status) 35%, transparent);
   background: color-mix(in srgb, var(--cor-do-status) 8%, transparent);
 }
@@ -1232,11 +1276,11 @@ main {
 }
 
 .barra-uptime.ok {
-  background: var(--marca);
+  background: var(--marca-ponto);
 }
 
 .barra-uptime.atencao {
-  background: var(--aviso);
+  background: var(--aviso-ponto);
 }
 
 .barra-uptime.erro {
@@ -1385,13 +1429,13 @@ a.recurso-nome:hover {
 }
 
 .selo-tipo.producao {
-  color: color-mix(in srgb, var(--perigo) 75%, var(--text));
+  color: var(--perigo-texto);
   border-color: color-mix(in srgb, var(--perigo) 40%, transparent);
   background: color-mix(in srgb, var(--perigo) 12%, transparent);
 }
 
 .selo-tipo.teste {
-  color: color-mix(in srgb, var(--marca) 75%, var(--text));
+  color: var(--marca-texto);
   border-color: color-mix(in srgb, var(--marca) 40%, transparent);
   background: color-mix(in srgb, var(--marca) 12%, transparent);
 }
@@ -1420,11 +1464,11 @@ a.recurso-nome:hover {
 }
 
 .ponto-situacao.atencao {
-  background: var(--aviso);
+  background: var(--aviso-ponto);
 }
 
 .ponto-situacao.ok {
-  background: var(--marca);
+  background: var(--marca-ponto);
 }
 
 /* Sem repositório cadastrado: círculo vazado, para não se confundir com o cinza do "não verificado". */
@@ -1469,21 +1513,48 @@ button.selo-situacao:focus-visible {
 }
 
 .selo-situacao.erro {
-  color: color-mix(in srgb, var(--perigo) 70%, var(--text));
+  color: var(--perigo-texto);
   border-color: color-mix(in srgb, var(--perigo) 40%, transparent);
   background: color-mix(in srgb, var(--perigo) 10%, transparent);
 }
 
 .selo-situacao.atencao {
-  color: color-mix(in srgb, var(--aviso) 70%, var(--text));
+  color: var(--aviso-texto);
   border-color: color-mix(in srgb, var(--aviso) 40%, transparent);
   background: color-mix(in srgb, var(--aviso) 10%, transparent);
 }
 
 .selo-situacao.ok {
-  color: color-mix(in srgb, var(--marca) 70%, var(--text));
+  color: var(--marca-texto);
   border-color: color-mix(in srgb, var(--marca) 35%, transparent);
   background: color-mix(in srgb, var(--marca) 8%, transparent);
+}
+
+/* Em andamento ou informativo (Iniciando…, Aguardando autorização): azul. */
+.selo-situacao.info {
+  color: var(--accent-texto);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.ponto-situacao.info {
+  background: var(--accent-ponto);
+}
+
+/* Desconhecido, inativo ou sem verificação: cinza, o mesmo do selo sem classe. */
+.ponto-situacao.neutro {
+  background: var(--text-faint);
+}
+
+/*
+ * Verificando…: no lugar do ponto, um anel pequeno do .indicador-carregando. Sem animação
+ * (prefers-reduced-motion) o anel parado ainda se distingue da bolinha cheia.
+ */
+.ponto-situacao.verificando {
+  background: transparent;
+  border: 2px solid color-mix(in srgb, var(--text-faint) 35%, transparent);
+  border-top-color: var(--text-dim);
+  animation: girar-indicador-carregando 0.9s linear infinite;
 }
 
 /* Texto de "Tarefas Realizadas": vem com quebra de linha de verdade (etapa,
@@ -1865,7 +1936,7 @@ button.selo-situacao:focus-visible {
   padding: 10px 12px;
   border-radius: 8px;
   font-size: 12.5px;
-  color: color-mix(in srgb, var(--perigo) 70%, var(--text));
+  color: var(--perigo-texto);
   border: 1px solid color-mix(in srgb, var(--perigo) 40%, transparent);
   background: color-mix(in srgb, var(--perigo) 10%, transparent);
 }
@@ -1969,7 +2040,7 @@ button.selo-situacao:focus-visible {
 }
 
 .aba.ativa {
-  color: var(--marca);
+  color: var(--marca-texto);
   border-bottom-color: var(--marca);
   background: color-mix(in srgb, var(--marca) 12%, transparent);
 }
@@ -2281,10 +2352,38 @@ button.selo-situacao:focus-visible {
   font-style: italic;
 }
 
+/* Resumo: carregando com o anel girando, erro em texto de erro; o vazio segue esmaecido. */
+.secao-vazia.carregando {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.secao-vazia.erro {
+  color: var(--perigo-texto);
+}
+
+/* Conta externa (Trello): selo do estado e, embaixo, o que fazer. */
+.situacao-de-conta {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+/* Situação de um andamento que falhou (criação em container): texto de erro no lugar. */
+.texto-auxiliar.erro {
+  color: var(--perigo-texto);
+}
+
+/* Campo apontado pelo erro do formulário (exibirErro com campo). */
+[aria-invalid='true'] {
+  border-color: var(--perigo) !important;
+}
+
 .erro-formulario {
   margin: 0;
   font-size: 11.5px;
-  color: color-mix(in srgb, var(--perigo) 80%, var(--text));
+  color: var(--perigo-texto);
 }
 
 .erro-formulario[hidden] {
@@ -2416,7 +2515,7 @@ button.selo-situacao:focus-visible {
 .area-de-arquivo-selecionado {
   margin: 6px 0 0;
   font-size: 11.5px;
-  color: var(--marca);
+  color: var(--marca-texto);
   word-break: break-all;
 }
 
@@ -2847,7 +2946,7 @@ button.selo-situacao:focus-visible {
   padding: 0 5px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--aviso) 22%, transparent);
-  color: var(--aviso);
+  color: var(--aviso-texto);
   font-size: 10.5px;
 }
 
@@ -3113,7 +3212,7 @@ button.selo-situacao:focus-visible {
  * destacar do resto do rodapé sem virar banner: é um recado, não um alerta.
  */
 .rodape-atualizacao {
-  color: var(--marca);
+  color: var(--marca-texto);
   text-decoration: none;
   border: 1px solid var(--border-strong);
   border-radius: 999px;
@@ -3147,8 +3246,17 @@ button.selo-situacao:focus-visible {
   overflow: visible;
   position: fixed;
   display: grid;
-  gap: 8px;
   max-width: min(360px, calc(100vw - 32px));
+}
+
+/* Regiões de erro e de sucesso: o espaço entre elas só existe quando as duas têm aviso. */
+.grupo-de-avisos {
+  display: grid;
+  gap: 8px;
+}
+
+.grupo-de-avisos:not(:empty) + .grupo-de-avisos:not(:empty) {
+  margin-top: 8px;
 }
 
 /* Mesmo motivo do `.campo[hidden]`: o `display: grid` venceria o popover fechado. */
@@ -3157,6 +3265,9 @@ button.selo-situacao:focus-visible {
 }
 
 .aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   padding: 10px 13px;
   border-radius: var(--radius-sm);
   font-size: 12.5px;
@@ -3164,6 +3275,21 @@ button.selo-situacao:focus-visible {
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow);
   animation: surgir 0.16s ease-out;
+}
+
+.texto-do-aviso {
+  flex: 1;
+  min-width: 0;
+}
+
+.aviso .fechar-aviso {
+  flex: none;
+  margin: -4px -6px -4px 0;
+  padding: 0 6px;
+  font-size: 15px;
+  line-height: 1.4;
+  border: none;
+  background: transparent;
 }
 
 .aviso.erro {
@@ -3191,6 +3317,38 @@ button.selo-situacao:focus-visible {
   * {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+
+  /*
+   * Nada pisca com a animação desligada no sistema. O que a piscada dizia passa a vir de
+   * um sinal parado que não depende só da cor: anel em volta da bolinha do Git, letra W
+   * sublinhada ao iniciar, fundo do sino aceso (o contador já mostra o número).
+   */
+  .indicador-git-global.atencao::after,
+  .indicador-git-global.erro::after,
+  .btn.indicador-web-connection.iniciando,
+  .botao-notificacoes.piscando,
+  .destaque-configuracao {
+    animation: none !important;
+  }
+
+  .indicador-git-global.atencao::after {
+    outline: 2px solid var(--aviso-ponto);
+    outline-offset: 2px;
+  }
+
+  .indicador-git-global.erro::after {
+    outline: 2px solid var(--perigo);
+    outline-offset: 2px;
+  }
+
+  .btn.indicador-web-connection.iniciando {
+    text-decoration: underline dotted;
+  }
+
+  .botao-notificacoes.piscando {
+    background: color-mix(in srgb, var(--perigo) 22%, transparent);
+    color: var(--perigo-texto);
   }
 }
 
@@ -3270,8 +3428,7 @@ button.selo-situacao:focus-visible {
 
 /*
  * Não lida esperando: o sino pisca até o painel abrir, como o botão do WhatsApp na barra
- * do shell. Mesma exceção ao `prefers-reduced-motion` do indicador do Git: com o Windows
- * sem animações, a piscada pedida sumiria sem aviso nenhum.
+ * do shell. Com a animação desligada no sistema, o fundo fica aceso sem piscar.
  */
 .botao-notificacoes.piscando {
   animation: piscar-sino 1s ease-in-out infinite !important;
@@ -3280,7 +3437,7 @@ button.selo-situacao:focus-visible {
 @keyframes piscar-sino {
   50% {
     background: color-mix(in srgb, var(--perigo) 22%, transparent);
-    color: var(--perigo);
+    color: var(--perigo-texto);
   }
 }
 
@@ -3377,8 +3534,23 @@ button.selo-situacao:focus-visible {
 
 .item-notificacao.nao-lida {
   border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  border-left: 3px solid var(--accent-ponto);
   background: color-mix(in srgb, var(--accent) 9%, transparent);
   cursor: pointer;
+}
+
+/* Lida fica com o título mais leve: a não lida se destaca também pelo peso da letra. */
+.item-notificacao:not(.nao-lida) .notificacao-titulo {
+  font-weight: 500;
+}
+
+.marca-nao-lida {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent-texto);
 }
 
 /* O Atualizar agora é irmão do cartão (botão não entra em botão), posto no canto de baixo. */
@@ -3431,11 +3603,11 @@ button.selo-situacao:focus-visible {
 }
 
 .notificacao-tag.tag-os {
-  color: var(--aviso);
+  color: var(--aviso-texto);
 }
 
 .notificacao-tag.tag-atualizacao {
-  color: var(--accent);
+  color: var(--accent-texto);
 }
 
 /* O resumo do lembrete é o destaque do cartão; a mensagem vem abaixo, mais discreta. */
@@ -3458,7 +3630,7 @@ button.selo-situacao:focus-visible {
 .notificacao-erro-email {
   margin: 0;
   font-size: 11.5px;
-  color: color-mix(in srgb, var(--perigo) 80%, var(--text));
+  color: var(--perigo-texto);
 }
 
 /* -------------------------------- lembretes ------------------------------- */
@@ -3549,7 +3721,7 @@ button.selo-situacao:focus-visible {
   padding: 1px 7px;
   border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
-  color: var(--accent);
+  color: var(--accent-texto);
   font-size: 9.5px;
   font-weight: 600;
   letter-spacing: 0.05em;
@@ -3765,7 +3937,7 @@ button.selo-situacao:focus-visible {
 }
 
 .editor-de-email a {
-  color: var(--accent);
+  color: var(--accent-texto);
 }
 
 .editor-de-email ul,
@@ -4079,7 +4251,7 @@ button.selo-situacao:focus-visible {
 .andamento-do-autosync {
   margin: 0;
   font-size: 11.5px;
-  color: var(--accent);
+  color: var(--accent-texto);
 }
 
 /* Saída do CLI sem reescrever: quebra de linha de verdade e rolagem se for longa. */
@@ -4093,7 +4265,7 @@ button.selo-situacao:focus-visible {
   font-size: 11px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  color: color-mix(in srgb, var(--perigo) 75%, var(--text));
+  color: var(--perigo-texto);
   border: 1px solid color-mix(in srgb, var(--perigo) 40%, transparent);
   background: color-mix(in srgb, var(--perigo) 8%, transparent);
 }
@@ -4137,9 +4309,9 @@ button.selo-situacao:focus-visible {
   padding: 2px 2px 2px 10px;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  border: 1px solid color-mix(in srgb, var(--marca) 40%, transparent);
+  border: 1px solid var(--border-strong);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--marca) 10%, transparent);
+  background: color-mix(in srgb, var(--text-faint) 10%, transparent);
 }
 
 .chip-do-autosync .btn.tiny {
@@ -4173,7 +4345,7 @@ button.selo-situacao:focus-visible {
   margin-bottom: 8px;
   padding: 9px 12px;
   font-size: 12px;
-  color: color-mix(in srgb, var(--accent) 70%, var(--text));
+  color: var(--accent-texto);
   border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--accent) 8%, transparent);
@@ -4224,7 +4396,7 @@ button.selo-situacao:focus-visible {
 
 .historico-do-autosync code {
   font-size: 11px;
-  color: var(--accent);
+  color: var(--accent-texto);
 }
 
 /* Situação do token e o botão de remover, na mesma linha, nas configurações do Git AutoSync. */
@@ -4256,7 +4428,7 @@ button.selo-situacao:focus-visible {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: color-mix(in srgb, var(--aviso) 75%, var(--text));
+  color: var(--aviso-texto);
 }
 
 .sugestao-de-correcao {
@@ -4330,7 +4502,7 @@ button.selo-situacao:focus-visible {
 }
 
 .link-kanban:hover {
-  color: var(--accent);
+  color: var(--accent-texto);
 }
 
 .link-kanban:focus-visible {
@@ -4349,7 +4521,7 @@ button.selo-situacao:focus-visible {
 .erro-kanban {
   margin: 0;
   font-size: 11.5px;
-  color: color-mix(in srgb, var(--perigo) 70%, var(--text));
+  color: var(--perigo-texto);
 }
 
 /* Fora da janela as colunas crescem com os cartões; a altura limitada rola cada coluna. */
@@ -4522,7 +4694,7 @@ button.selo-situacao:focus-visible {
 }
 
 .situacao-trello-kanban a {
-  color: var(--accent);
+  color: var(--accent-texto);
   text-decoration: none;
 }
 
@@ -4631,7 +4803,7 @@ button.selo-situacao:focus-visible {
 
 .cartao-kanban-demanda {
   font-size: 10.5px;
-  color: var(--accent);
+  color: var(--accent-texto);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -4660,7 +4832,7 @@ button.selo-situacao:focus-visible {
 }
 
 .selo-kanban.prioridade-alta {
-  color: color-mix(in srgb, var(--perigo) 70%, var(--text));
+  color: var(--perigo-texto);
   border-color: color-mix(in srgb, var(--perigo) 40%, transparent);
 }
 
@@ -4788,7 +4960,7 @@ button.selo-situacao:focus-visible {
 }
 
 .selo-kanban.lista-completa {
-  color: color-mix(in srgb, var(--marca) 70%, var(--text));
+  color: var(--marca-texto);
   border-color: color-mix(in srgb, var(--marca) 40%, transparent);
 }
 
@@ -4932,7 +5104,7 @@ button.selo-situacao:focus-visible {
   flex: 1;
   min-width: 0;
   font-size: 12px;
-  color: color-mix(in srgb, var(--perigo) 70%, var(--text));
+  color: var(--perigo-texto);
 }
 
 .campo-numerico-inline {

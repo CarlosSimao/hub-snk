@@ -371,8 +371,9 @@ export async function roteiro({ painel, print }) {
   const esperarSituacoes = async () => {
     await painel.waitForFunction(
       () =>
-        ![...document.querySelectorAll('.selo-situacao')].some((selo) =>
-          selo.textContent.startsWith('Verificando'),
+        // Só os visíveis: o selo do Trello, nas Configurações, nasce "Verificando…" escondido.
+        ![...document.querySelectorAll('.selo-situacao')].some(
+          (selo) => selo.checkVisibility() && selo.textContent.startsWith('Verificando'),
         ),
     );
     await painel.mouse.move(0, 0);

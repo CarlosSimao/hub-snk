@@ -29,9 +29,9 @@ export const ROTULOS_DAS_PRIORIDADES = { alta: 'Alta', media: 'Média', baixa: '
 
 /* `classe` é a do `.selo-situacao`: a cor sempre vem acompanhada do texto. */
 export const SITUACOES = {
-  'sem-documento': { rotulo: 'Sem documento', classe: '' },
-  enviado: { rotulo: 'Documento enviado', classe: 'atencao' },
-  analisando: { rotulo: 'Analisando com a IA…', classe: 'atencao' },
+  'sem-documento': { rotulo: 'Sem documento', classe: 'neutro' },
+  enviado: { rotulo: 'Documento enviado', classe: 'info' },
+  analisando: { rotulo: 'Analisando com a IA…', classe: 'info' },
   analisado: { rotulo: 'Tarefas geradas', classe: 'ok' },
   falhou: { rotulo: 'Análise falhou', classe: 'erro' },
 };
@@ -451,9 +451,19 @@ export function iniciarKanban(dependencias) {
 
   // --- seção do projeto e aba Kanban do cliente --------------------------------------
 
+  /** Selo ponto + texto do padrão `.selo-situacao`; `analisando` gira o ponto. */
+  function criarSelo(classe, texto, ponto = classe) {
+    const selo = criarElemento('span', `selo-situacao ${classe}`.trim());
+    const elementoDoPonto = criarElemento('span', `ponto-situacao ${ponto}`.trim());
+    elementoDoPonto.setAttribute('aria-hidden', 'true');
+    selo.append(elementoDoPonto, criarElemento('span', null, texto));
+    return selo;
+  }
+
   function criarSeloDeSituacao(demanda) {
     const situacao = SITUACOES[demanda.situacao] ?? SITUACOES['sem-documento'];
-    const selo = criarElemento('span', `selo-situacao ${situacao.classe}`.trim(), situacao.rotulo);
+    const ponto = demanda.situacao === 'analisando' ? 'verificando' : situacao.classe;
+    const selo = criarSelo(situacao.classe, situacao.rotulo, ponto);
     if (demanda.situacao === 'falhou' && demanda.erro) {
       selo.title = demanda.erro;
     }
@@ -483,13 +493,14 @@ export function iniciarKanban(dependencias) {
     const detalhes = criarElemento('div', 'detalhes-kanban');
     detalhes.append(criarSeloDeSituacao(demanda));
     if (demanda.mcp) {
-      const selo = criarElemento('span', 'selo-situacao ok', 'MCP');
+      // Disponibilidade, não estado: selo neutro, sem o verde de "ok".
+      const selo = criarSelo('neutro', 'MCP');
       selo.title = 'Disponível para agentes de IA pelo servidor MCP do HUB SNK';
       detalhes.append(selo);
     }
     if (demanda.pasta) {
       const comErro = Boolean(demanda.arquivo?.erro);
-      const selo = criarElemento('span', `selo-situacao ${comErro ? 'erro' : 'ok'}`, 'Arquivo');
+      const selo = criarSelo(comErro ? 'erro' : 'ok', comErro ? 'Arquivo com erro' : 'Arquivo');
       selo.title = descreverArquivo(demanda.arquivo) || `Pasta: ${demanda.pasta}`;
       detalhes.append(selo);
     }
@@ -1156,20 +1167,14 @@ export function iniciarKanban(dependencias) {
       partes.push(link);
     }
     if (situacao.enviando) {
-      partes.push(criarElemento('span', 'texto-auxiliar', 'publicando…'));
+      partes.push(criarSelo('info', 'Publicando…', 'verificando'));
     } else if (situacao.enviadoEm && !situacao.erro) {
-      partes.push(
-        criarElemento('span', 'texto-auxiliar', `publicado às ${horario(situacao.enviadoEm)}`),
-      );
+      partes.push(criarSelo('ok', `Publicado às ${horario(situacao.enviadoEm)}`));
     }
     if (situacao.erro) {
-      partes.push(
-        criarElemento(
-          'span',
-          'erro-kanban',
-          situacao.pausada ? `${situacao.erro} (publicação pausada)` : situacao.erro,
-        ),
-      );
+      const selo = criarSelo('erro', situacao.pausada ? 'Publicação pausada' : 'Falha ao publicar');
+      selo.title = situacao.erro;
+      partes.push(selo, criarElemento('span', 'erro-kanban', situacao.erro));
     }
     partes.push(
       criarBotao('btn tiny ghost', 'Publicar agora', (evento) =>

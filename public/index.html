@@ -2308,7 +2308,12 @@
             <!-- Conta do Trello; a lógica fica no contaDoTrello.js. -->
             <fieldset class="grupo-de-acessos">
               <legend>Trello</legend>
-              <p class="texto-auxiliar" id="situacao-trello">Carregando…</p>
+              <div class="situacao-de-conta" id="situacao-trello">
+                <span class="selo-situacao" role="status"
+                  ><span class="ponto-situacao verificando" aria-hidden="true"></span
+                  ><span>Verificando…</span></span
+                >
+              </div>
               <div class="edicao-kanban-cadastro" id="bloco-trello-token" hidden>
                 <button class="btn tiny" type="button" id="btn-trello-autorizar">
                   Gerar token no Trello
@@ -3011,7 +3016,7 @@
         </div>
 
         <div class="modal-corpo" id="etapa-progresso-container" hidden>
-          <p class="texto-auxiliar" id="situacao-container-local">Criando...</p>
+          <p class="texto-auxiliar" id="situacao-container-local" role="status">Criando…</p>
           <pre class="saida-container-local" id="saida-container-local"></pre>
           <!-- Montado pelo app.js quando a criação termina. -->
           <div id="resultado-container-local" hidden></div>
@@ -3984,7 +3989,7 @@
             </div>
 
             <div class="linha-do-token-gitlab">
-              <p class="texto-auxiliar" id="situacao-token-gitlab"></p>
+              <div class="situacao-de-conta" id="situacao-token-gitlab"></div>
               <button class="btn tiny danger" type="button" id="btn-remover-token-gitlab">
                 Remover token
               </button>
@@ -4099,7 +4104,11 @@
     </dialog>
 
     <!-- Popover para subir à camada superior junto com os modais: ver `exibirAviso`. -->
-    <div class="avisos" id="avisos" aria-live="polite" popover="manual"></div>
+    <div class="avisos" id="avisos" popover="manual">
+      <!-- Duas regiões: erro é anunciado na hora (alert), sucesso quando o leitor puder. -->
+      <div class="grupo-de-avisos" id="avisos-de-erro" role="alert" aria-atomic="false"></div>
+      <div class="grupo-de-avisos" id="avisos-de-sucesso" aria-live="polite"></div>
+    </div>
 
     <dialog class="modal largo" id="modal-relato">
       <form method="dialog" id="formulario-relato" novalidate>

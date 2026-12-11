@@ -159,6 +159,7 @@ public/                                     painel, sem framework e sem build
     leitorDeFavoritos.js                    lê o arquivo de favoritos de qualquer navegador suportado
     leitorDeArquivoDeCadastros.js           lê o .txt de cadastros gerado pelo Exportar e pelo Compartilhar
     tipoDeBaseNoNome.js                     tira Produção/Teste do nome do favorito
+    situacao.js                             botão ocupado durante a ação e "verificado às"/"desatualizado desde"
     log.js                                  script do log.html
 
 desktop/                                    shell Electron: o aplicativo que o usuário instala

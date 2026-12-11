@@ -4,6 +4,38 @@ O que cada recurso do HUB SNK faz, com as regras que valem por baixo: qual
 programa é chamado em cada sistema, que formato de arquivo é aceito, o que
 dispara cada cor. O [README](../README.md) traz o resumo; aqui está o detalhe.
 
+## Selos de situação
+
+Todo selo de estado do painel é ponto + texto (`.selo-situacao`), e só cinco estados têm cor:
+verde = ok, âmbar = atenção, vermelho = erro, azul = em andamento ou informativo, cinza =
+neutro (desconhecido, verificando, inativo). Contagens, tipos e categorias (como os status
+de OS fora de Concluído e Gerado) não usam verde, âmbar nem vermelho; a exceção é o selo
+**Produção** de uma base, vermelho por ser risco.
+
+- **Textos:** conexão diz _Conectado_, _Desconectado_, _Aguardando autorização_ ou _Sessão
+  vencida_ (o selo do Sankhya mantém _Conectado até…_, _Pede código_ e _Vencida_); serviço
+  diz _Operacional_, _Parado_, _Não responde_ ou _Não foi possível verificar_; carga diz
+  _Verificando…_; ação em curso vai no gerúndio (_Salvando…_, _Iniciando…_).
+- **Atualidade:** o selo de base e banco guarda a hora da conferência (no `title`). Passados
+  dois intervalos da execução automática (5 minutos com ela desligada) sem conferência
+  nova, mostra _desatualizado desde HH:MM_. Conferência que falha não apaga o estado: o selo
+  diz _Não foi possível verificar_, com **Tentar de novo**, e o último estado e o histórico
+  de uptime continuam.
+- **Botões:** a ação em curso marca o botão como ocupado (`aria-busy` e `aria-disabled`,
+  sem `disabled`, que tiraria o foco do teclado), troca o texto pelo gerúndio e barra o
+  segundo clique (`comBotaoOcupado`, em `public/js/situacao.js`). Iniciar, Parar e
+  Reiniciar de base e banco locais ficam ocupados mesmo com o redesenho do tique, e o selo
+  diz _Iniciando…_ até o processo subir (ou parar); daí em diante mostra o estado real,
+  _Não responde_ inclusive. A espera vai até 10 minutos, o fim sai num aviso e **Parar**
+  continua livre durante Iniciar e Reiniciar, cancelando a espera. Botão bloqueado pelo
+  estado leva o motivo no `title`; sem nenhuma conferência bem-sucedida, nada é bloqueado.
+- **Avisos:** o de sucesso some em 4 s, na região `aria-live=polite`; o de erro fica 10 s,
+  na região `role=alert`, e não some com o mouse ou o foco em cima. Os dois têm botão de
+  fechar. Erro de modal aberto fica só no formulário (`role=alert`, campo marcado com
+  `aria-invalid` e com o foco), sem repetir no aviso.
+- **Movimento:** com as animações do Windows desligadas, nada pisca: o indicador do Git ganha
+  um anel, o W fica sublinhado ao iniciar e o sino fica aceso.
+
 ## Cadastro de clientes
 
 Cada cliente reúne **bases** (a URL do ERP, com usuário, senha e o banco de dados
@@ -516,7 +548,9 @@ O sino no topo do painel abre o **painel de notificações**, à direita, com a
 contagem das não lidas. Cada notificação nova chega na hora (o servidor a empurra
 pela conexão aberta com a tela), aumenta o contador do sino e toca um som curto; a
 janela que aparece é o aviso do Windows, abaixo. Clicar numa notificação a marca
-como lida; os botões do painel marcam todas ou limpam a lista.
+como lida; os botões do painel marcam todas ou limpam a lista (**Limpar** pede
+confirmação). A não lida leva a marca **Nova**, a borda azul à esquerda e o título em
+negrito, e não só a cor do cartão.
 
 No lembrete, a notificação não diz "Lembrete": o **resumo** vem em destaque e, abaixo,
 mais discretos, o texto e o cliente › projeto. O alerta da agenda e os avisos do
@@ -841,7 +875,10 @@ base modelo do Sankhya dentro da imagem. A criação roda no servidor e continua
 fechado; o fim sai no sino. Quando os dois são criados juntos, ficam numa rede própria e o
 WildFly acha o banco pelo apelido (`oracle` ou `sqlserver`); só o WildFly usa
 `host.docker.internal` para um banco da máquina. A instalação do Sankhya OM continua manual,
-pelo WPM, com os dados que o modal mostra no fim. A senha do SYS do Oracle é gerada e
+pelo WPM, com os dados que o modal mostra no fim. Se a conexão com o andamento cair, o
+modal reconecta sozinho (o servidor reenvia o andamento inteiro); depois de cinco tentativas,
+diz que perdeu o acompanhamento e oferece **Tentar de novo**. O fim, com sucesso ou falha,
+também sai num aviso, e a falha aparece em texto de erro com **Tentar de novo**. A senha do SYS do Oracle é gerada e
 mostrada uma vez; a do SA do SQL Server vem fixa na imagem. Bloqueado no Mac: as imagens são
 só amd64.
 
@@ -1068,6 +1105,9 @@ Request. Os dois vão para as variáveis de ambiente do seu usuário do Windows,
 `configuracao.json`, que pode estar sincronizado com a nuvem. É delas que o Git
 AutoSync lê, na bandeja, na tarefa agendada e no CLI, e ele só usa o token quando o
 host casa com o do remoto.
+
+O selo diz **Token gravado** ou **Sem token**, em cinza: o HUB SNK não testa o token, e um
+token vencido só aparece quando o GitLab o recusar.
 
 O token gravado nunca volta para a tela: deixar o campo em branco mantém o atual, e
 **Remover token** apaga o token e mantém o host. A bandeja do Git AutoSync que já
