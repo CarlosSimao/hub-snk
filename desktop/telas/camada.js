@@ -26,7 +26,7 @@ function textoDaSituacao(d) {
       : `${formatarTamanho(d.recebidos)} baixados`;
   }
   if (d.estado === 'cancelado') return 'Cancelado';
-  if (d.estado === 'interrompido') return 'Falhou';
+  if (d.estado === 'interrompido') return `Falhou. ${d.motivo}`;
   if (d.sumiu) return 'Arquivo removido ou movido';
   return `${d.total > 0 ? formatarTamanho(d.total) : formatarTamanho(d.recebidos)} · clique para abrir`;
 }
@@ -99,6 +99,15 @@ function criarLinha(d) {
     pasta.addEventListener('click', () => window.camadaHub.mostrarNaPasta(d.id));
     linha.appendChild(pasta);
   }
+  if (d.estado === 'interrompido' && d.podeTentarDeNovo) {
+    const tentar = document.createElement('button');
+    tentar.type = 'button';
+    tentar.className = 'tentar';
+    tentar.textContent = 'Tentar de novo';
+    tentar.setAttribute('aria-label', `Tentar de novo: ${d.nome}`);
+    tentar.addEventListener('click', () => window.camadaHub.tentarDeNovo(d.id));
+    linha.appendChild(tentar);
+  }
   return linha;
 }
 
@@ -130,6 +139,7 @@ function mostrar({ modo, downloads, aviso: conteudoDoAviso, x, y }) {
     lista.scrollTop = rolagem;
     posicionarPainel(x, y);
   } else if (conteudoDoAviso) {
+    aviso.classList.toggle('perigo', conteudoDoAviso.tipo === 'perigo');
     document.getElementById('aviso-titulo').textContent = conteudoDoAviso.titulo;
     document.getElementById('aviso-texto').textContent = conteudoDoAviso.texto;
   }
@@ -138,6 +148,7 @@ function mostrar({ modo, downloads, aviso: conteudoDoAviso, x, y }) {
 window.camadaHub.aoMostrar(mostrar);
 document.getElementById('limpar').addEventListener('click', () => window.camadaHub.limpar());
 fundo.addEventListener('mousedown', () => window.camadaHub.fechar());
+document.getElementById('fechar-aviso').addEventListener('click', () => window.camadaHub.fechar());
 document.addEventListener('keydown', (evento) => {
   if (evento.key === 'Escape') window.camadaHub.fechar();
 });

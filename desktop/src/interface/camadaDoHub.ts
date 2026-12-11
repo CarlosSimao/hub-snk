@@ -13,19 +13,12 @@ import { existsSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
 import { app, BrowserWindow, shell, WebContents, WebContentsView } from 'electron';
 import { logEvento } from '../log';
-
-type EstadoDoDownload = 'baixando' | 'concluido' | 'cancelado' | 'interrompido';
-
-interface Download {
-  id: number;
-  nome: string;
-  caminho: string;
-  recebidos: number;
-  total: number;
-  estado: EstadoDoDownload;
-  /** O arquivo foi apagado ou movido depois de baixado. */
-  sumiu: boolean;
-}
+import {
+  estadoDoDownloadTerminado,
+  motivoDaFalhaDoDownload,
+  podeTentarDeNovo,
+  type EstadoDoDownload,
+} from './situacaoDoDownload';
 
 /** O que a barra e a camada recebem de cada download — sem o caminho. */
 export interface DownloadVisivel {
@@ -34,8 +27,22 @@ export interface DownloadVisivel {
   recebidos: number;
   total: number;
   estado: EstadoDoDownload;
+  /** Por que falhou; vazio fora do estado `interrompido`. */
+  motivo: string;
+  /** O arquivo foi apagado ou movido depois de baixado. */
   sumiu: boolean;
+  /** Se falhar, dá para baixar de novo: só o que veio de um GET http(s). */
+  podeTentarDeNovo: boolean;
 }
+
+interface Download extends DownloadVisivel {
+  caminho: string;
+  /** Endereço e sessão de onde veio: é por eles que o "Tentar de novo" baixa outra vez. */
+  url: string;
+  sessao: Electron.Session;
+}
+
+export type TipoDoAviso = 'info' | 'perigo';
 
 const LIMITE_DA_LISTA = 30;
 const FUNDO_TRANSPARENTE = '#00000000';
@@ -61,7 +68,7 @@ export class CamadaDoHub {
   #camada: WebContentsView | null = null;
   #modo: 'downloads' | 'aviso' | null = null;
   #ancora = { x: 0, y: 0 };
-  #avisoAtual: { titulo: string; texto: string } | null = null;
+  #avisoAtual: { titulo: string; texto: string; tipo: TipoDoAviso } | null = null;
   #temporizadorDoAviso: NodeJS.Timeout | null = null;
   #aoMudarDownloads: ((lista: DownloadVisivel[]) => void) | null = null;
 
@@ -78,11 +85,13 @@ export class CamadaDoHub {
   }
 
   listaDeDownloads(): DownloadVisivel[] {
-    return this.#downloads.map(({ caminho: _caminho, ...visivel }) => visivel);
+    return this.#downloads.map(
+      ({ caminho: _caminho, url: _url, sessao: _sessao, ...visivel }) => visivel,
+    );
   }
 
   /** Chamado no `will-download` de qualquer sessão: define o destino e acompanha. */
-  acompanhar(item: Electron.DownloadItem): void {
+  acompanhar(item: Electron.DownloadItem, sessao: Electron.Session, veioDeEnvio: boolean): void {
     const pasta = app.getPath('downloads');
     const caminho = nomeLivre(pasta, item.getFilename(), existsSync);
     item.setSavePath(caminho);
@@ -93,27 +102,68 @@ export class CamadaDoHub {
       recebidos: 0,
       total: item.getTotalBytes(),
       estado: 'baixando',
+      motivo: '',
       sumiu: false,
+      podeTentarDeNovo: podeTentarDeNovo(item.getURL(), veioDeEnvio),
+      url: item.getURL(),
+      sessao,
     };
     this.#downloads.unshift(download);
     this.#downloads.length = Math.min(this.#downloads.length, LIMITE_DA_LISTA);
+    // Interrompido no `updated` fica parado sem nunca chegar ao `done`: já é a falha. Se o
+    // Chromium retomar sozinho, volta a baixar.
     item.on('updated', (_e, estado) => {
       download.recebidos = item.getReceivedBytes();
       download.total = item.getTotalBytes();
-      if (estado === 'interrupted') download.estado = 'interrompido';
+      if (estado === 'interrupted') {
+        this.#marcarFalha(download);
+      } else if (download.estado === 'interrompido') {
+        download.estado = 'baixando';
+        download.motivo = '';
+      }
       this.#publicar();
     });
     item.once('done', (_e, estado) => {
       download.recebidos = item.getReceivedBytes();
-      download.estado =
-        estado === 'completed'
-          ? 'concluido'
-          : estado === 'cancelled'
-            ? 'cancelado'
-            : 'interrompido';
+      const final = estadoDoDownloadTerminado(estado);
+      if (final === 'interrompido') this.#marcarFalha(download);
+      else download.estado = final;
       this.#publicar();
     });
     this.#publicar();
+  }
+
+  /**
+   * A falha aparece fora da lista: o motivo fica na linha, e o aviso de canto chama para ela
+   * (a lista aberta já mostra a linha, então o aviso não a cobre).
+   */
+  #marcarFalha(download: Download): void {
+    if (download.estado === 'interrompido') return;
+    download.estado = 'interrompido';
+    download.motivo = motivoDaFalhaDoDownload(download.recebidos, download.total);
+    logEvento('download-falhou', { nome: download.nome, recebidos: download.recebidos });
+    if (this.#modo === 'downloads') return;
+    this.mostrarAviso(
+      'O download falhou',
+      download.podeTentarDeNovo
+        ? `${download.nome}. Abra os downloads para tentar de novo.`
+        : `${download.nome}. Baixe de novo pela página de onde ele veio.`,
+      'perigo',
+    );
+  }
+
+  /** Baixa de novo, da mesma sessão, o arquivo de um download que falhou. */
+  tentarDeNovo(id: number): boolean {
+    const indice = this.#downloads.findIndex(
+      (d) => d.id === id && d.estado === 'interrompido' && d.podeTentarDeNovo,
+    );
+    const download = this.#downloads[indice];
+    if (!download) return false;
+    this.#downloads.splice(indice, 1);
+    this.#publicar();
+    download.sessao.downloadURL(download.url);
+    logEvento('download-tentado-de-novo', { nome: download.nome });
+    return true;
   }
 
   /** Abre o arquivo no programa padrão; `false` se ele já não existe. */
@@ -161,10 +211,10 @@ export class CamadaDoHub {
   }
 
   /** Aviso de canto, sem pegar clique fora do cartão: a view só tem o tamanho dele. */
-  mostrarAviso(titulo: string, texto: string): void {
+  mostrarAviso(titulo: string, texto: string, tipo: TipoDoAviso = 'info'): void {
     this.#cancelarAviso();
     this.#modo = 'aviso';
-    this.#avisoAtual = { titulo, texto };
+    this.#avisoAtual = { titulo, texto, tipo };
     const [largura] = this.#janela.getContentSize();
     this.#exibir({
       x: Math.max(0, largura - LARGURA_DO_AVISO - MARGEM),
@@ -187,7 +237,8 @@ export class CamadaDoHub {
   reposicionar(): void {
     if (this.#modo === 'downloads') this.fechar();
     else if (this.#modo === 'aviso' && this.#avisoAtual) {
-      this.mostrarAviso(this.#avisoAtual.titulo, this.#avisoAtual.texto);
+      const { titulo, texto, tipo } = this.#avisoAtual;
+      this.mostrarAviso(titulo, texto, tipo);
     }
   }
 
