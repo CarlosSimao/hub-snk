@@ -47,6 +47,8 @@
             <li><a href="#onde-os-links-abrem">Guia do HUB ou navegador padrão</a></li>
             <li><a href="#nova-guia">Nova guia, endereço e voltar</a></li>
             <li><a href="#fechar-e-recarregar">Fechar e recarregar guias</a></li>
+            <li><a href="#guia-que-nao-carrega">Guia que não carrega</a></li>
+            <li><a href="#hub-parou">Quando o HUB SNK para de responder</a></li>
             <li><a href="#mostrar-e-esconder-guias">Mostrar e esconder guias</a></li>
             <li><a href="#menu-do-aplicativo">Menu ☰</a></li>
             <li><a href="#pop-ups-e-sso">Pop-ups e login com Microsoft/Google</a></li>
@@ -66,6 +68,15 @@
             <strong>Experience</strong> abre a Sankhya Experience, as duas já logadas com o seu
             Sankhya ID.
           </p>
+          <p>
+            Ao lado do nome, a guia mostra o que está acontecendo nela: um anel girando enquanto
+            carrega, um <strong>!</strong> vermelho quando a página não carregou (<a
+              href="#guia-que-nao-carrega"
+              >Guia que não carrega</a
+            >) e, no SankhyaOm ou no Experience, um ponto âmbar quando o Sankhya pede o login de
+            novo (<a href="sankhya-id.html#quando-o-login-pede-voce">Quando o login pede você</a>).
+            A barra segue o tema claro ou escuro escolhido no Painel.
+          </p>
 
           <h3>Passo a passo</h3>
           <ol class="passos">
@@ -83,6 +94,12 @@
                   loading="lazy"
                 />
               </figure>
+            </li>
+            <li>
+              Pelo teclado, <kbd>Tab</kbd> chega à guia que está na tela, as setas <kbd>←</kbd> e
+              <kbd>→</kbd> (e <kbd>Home</kbd>/<kbd>End</kbd>) andam entre as guias e
+              <kbd>Enter</kbd> abre a guia escolhida. Numa guia de base, de link ou nova,
+              <kbd>Delete</kbd> a fecha.
             </li>
             <li>
               Na guia SankhyaOm ou Experience, com a sessão válida, a tela inicial abre sozinha; sem
@@ -274,7 +291,8 @@
               Para fechar, clique no <strong>×</strong> da guia. Para recarregar a guia na tela,
               clique nas setas circulares no canto direito da barra, ou tecle
               <kbd>Ctrl</kbd>+<kbd>R</kbd>. Sem cache: <kbd>Shift</kbd>+clique nas setas,
-              <kbd>Ctrl</kbd>+<kbd>F5</kbd> ou <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>.
+              <kbd>Ctrl</kbd>+<kbd>F5</kbd> ou <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>. As
+              setas giram enquanto a guia na tela carrega e param quando ela termina.
               <figure>
                 <img
                   src="img/guias-e-navegacao/fechar-e-recarregar-01-botoes.webp"
@@ -315,6 +333,81 @@
           <h3>Depende de</h3>
           <ul>
             <li><a href="#menu-do-aplicativo">Menu ☰</a></li>
+          </ul>
+        </section>
+
+        <section class="funcionalidade" id="guia-que-nao-carrega">
+          <h2>Guia que não carrega</h2>
+          <p>
+            Quando o endereço não responde (VPN desconectada, servidor da base fora do ar, sem
+            internet) ou a página trava, a guia mostra a página do HUB SNK com o motivo em
+            português, no lugar da tela de erro do navegador ou de uma tela branca. Vale para as
+            guias fixas, as de base e de link, as guias novas e os serviços da barra de comunicação.
+          </p>
+
+          <h3>Passo a passo</h3>
+          <ol class="passos">
+            <li>
+              A guia ganha o <strong>!</strong> vermelho ao lado do nome. Leia o motivo, resolva o
+              que ele aponta (conectar a VPN, por exemplo) e clique em
+              <strong>Tentar de novo</strong>, que volta ao endereço que falhou. O botão Recarregar
+              da barra faz o mesmo.
+              <figure>
+                <img
+                  src="img/guias-e-navegacao/guia-que-nao-carrega-01-pagina.webp"
+                  alt="Guia com o ponto de erro e a página Não foi possível carregar, com o botão Tentar de novo destacado"
+                  width="1264"
+                  height="821"
+                  loading="lazy"
+                />
+              </figure>
+            </li>
+          </ol>
+
+          <h3>Configurações que dependem ou alteram</h3>
+          <p>Nenhuma.</p>
+
+          <h3>Depende de</h3>
+          <ul>
+            <li><a href="#fechar-e-recarregar">Recarregar</a></li>
+          </ul>
+        </section>
+
+        <section class="funcionalidade" id="hub-parou">
+          <h2>Quando o HUB SNK para de responder</h2>
+          <p>
+            Se o serviço do HUB SNK que guarda o cadastro fechar sozinho, a guia Painel avisa
+            <strong>O HUB SNK parou de responder</strong>, um aviso do Windows sai uma vez e o ícone
+            da bandeja passa a dizer o mesmo ao parar o mouse em cima. O que já estava gravado
+            continua salvo. Fechar o HUB SNK pelo <strong>Sair</strong> não mostra nada disso.
+          </p>
+
+          <h3>Passo a passo</h3>
+          <ol class="passos">
+            <li>
+              Na guia Painel, clique em <strong>Reiniciar o HUB</strong> (ou no aviso do Windows,
+              que leva até ela). A página mostra <strong>Reiniciando o HUB SNK…</strong> e o Painel
+              volta sozinho em alguns segundos. Se ele não voltar, a página diz o motivo e oferece
+              reiniciar de novo.
+              <figure>
+                <img
+                  src="img/guias-e-navegacao/hub-parado-01-pagina.webp"
+                  alt="Guia Painel com o ponto de erro e a página O HUB SNK parou de responder, com o botão Reiniciar o HUB destacado"
+                  width="1264"
+                  height="821"
+                  loading="lazy"
+                />
+              </figure>
+              <!-- print-pendente: sistema: aviso do Windows "O HUB SNK parou de responder" -->
+            </li>
+          </ol>
+
+          <h3>Configurações que dependem ou alteram</h3>
+          <p>Nenhuma.</p>
+
+          <h3>Depende de</h3>
+          <ul>
+            <li><a href="bandeja.html#segundo-plano">O que continua rodando</a></li>
           </ul>
         </section>
 
@@ -402,7 +495,9 @@
             </li>
             <li>
               Clique no item. Caixas de marcar deixam o menu aberto; os outros itens o fecham.
-              <kbd>Esc</kbd> ou um clique fora fecha sem escolher.
+              <kbd>Esc</kbd> ou um clique fora fecha sem escolher. Pelo teclado, <kbd>Enter</kbd> no
+              <strong>☰</strong> abre o menu já no primeiro item; as setas andam e
+              <kbd>Enter</kbd> escolhe.
               <figure>
                 <img
                   src="img/guias-e-navegacao/menu-do-aplicativo-02-menu.webp"
@@ -492,7 +587,8 @@
             <strong>Downloads</strong> na barra, que se mexe enquanto baixa. Ao terminar, o aviso
             <strong>Download concluído</strong> do sistema mostra o nome do arquivo; clicar nele
             abre a pasta. É o sinal de que o anexo do SankhyaOm baixou, já que a janela que ele abre
-            fecha na hora.
+            fecha na hora. Um download que falha também aparece com a lista fechada: o botão ganha
+            um ponto vermelho e um aviso no canto diz qual arquivo falhou.
           </p>
 
           <h3>Passo a passo</h3>
@@ -525,6 +621,33 @@
                 />
               </figure>
               <!-- print-pendente: sistema: Explorador de arquivos com o arquivo baixado selecionado -->
+            </li>
+            <li>
+              Se um download falhar, o aviso <strong>O download falhou</strong> aparece no canto com
+              o nome do arquivo, e o botão <strong>Downloads</strong> fica com o ponto vermelho até
+              você abrir a lista.
+              <figure>
+                <img
+                  src="img/guias-e-navegacao/downloads-03-falhou.webp"
+                  alt="Botão Downloads com o ponto vermelho e o aviso O download falhou destacados"
+                  width="1264"
+                  height="821"
+                  loading="lazy"
+                />
+              </figure>
+            </li>
+            <li>
+              Na lista, a linha do arquivo diz até onde ele chegou. Clique em
+              <strong>Tentar de novo</strong> para baixar outra vez.
+              <figure>
+                <img
+                  src="img/guias-e-navegacao/downloads-04-tentar-de-novo.webp"
+                  alt="Lista de downloads com o arquivo que falhou e o botão Tentar de novo destacados"
+                  width="1264"
+                  height="821"
+                  loading="lazy"
+                />
+              </figure>
             </li>
           </ol>
 
