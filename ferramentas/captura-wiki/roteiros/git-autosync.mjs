@@ -32,7 +32,15 @@ const CLONES_EXISTENTES = new Set(
   ].map((nome) => `${PASTA_DOS_CLONES}\\${nome}`.toLowerCase()),
 );
 
+/** Pastas que existem sem Git: como no HUB SNK, ficam fora da seção AutoSync do cliente. */
+const PASTAS_SEM_GIT = new Set();
+
 const noWorkspace = (nome) => `${PASTA_DOS_CLONES}\\${nome}`;
+
+/** Para o roteiro que cadastra uma pasta sem Git em `C:\Workspace` (o vídeo de Diretórios). */
+export function marcarPastaSemGit(nome) {
+  PASTAS_SEM_GIT.add(noWorkspace(nome).toLowerCase());
+}
 const normalizar = (caminho) => caminho.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
 const pai = (caminho) => caminho.slice(0, caminho.replace(/[\\/]+$/, '').search(/[\\/][^\\/]*$/));
 
@@ -218,7 +226,8 @@ function repositoriosDosClientes(estado, clientes) {
           (alvo) => alvo.type === 'repo' && normalizar(alvo.path) === normalizar(caminho),
         );
         const cobertura = raizQueCobre(estado, caminho);
-        if (!CLONES_EXISTENTES.has(caminho.toLowerCase())) situacao = 'pasta-ausente';
+        if (PASTAS_SEM_GIT.has(caminho.toLowerCase())) situacao = 'nao-e-repositorio';
+        else if (!CLONES_EXISTENTES.has(caminho.toLowerCase())) situacao = 'pasta-ausente';
         else if (proprio) situacao = proprio.enabled === false ? 'desligado' : 'ativo';
         else if (cobertura) {
           raiz = cobertura.path;
