@@ -15,7 +15,8 @@ import { fileURLToPath } from 'node:url';
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const PAGINA = readFileSync(join(AQUI, 'comunicacao-ficticia.html'), 'utf8');
 const PARTICOES = ['persist:hub-whatsapp', 'persist:hub-google'];
-const HOSTS = [
+/** Hosts respondidos pelas telas fictícias (os vídeos do site não os borram). */
+export const HOSTS_DA_COMUNICACAO_FICTICIA = [
   'web.whatsapp.com',
   'mail.google.com',
   'chat.google.com',
@@ -44,6 +45,6 @@ export async function servirComunicacaoFicticia(aplicativo) {
         });
       }
     },
-    [PARTICOES, HOSTS, PAGINA, FEED_DO_GMAIL],
+    [PARTICOES, HOSTS_DA_COMUNICACAO_FICTICIA, PAGINA, FEED_DO_GMAIL],
   );
 }
