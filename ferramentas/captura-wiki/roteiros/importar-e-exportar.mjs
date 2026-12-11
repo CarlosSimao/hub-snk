@@ -18,7 +18,7 @@ const PASTA_DE_DOWNLOADS = join(
 );
 
 /** Arquivo `Bookmarks` do Chrome, com uma pasta de clientes e outra de ferramentas. */
-function favoritosDoChrome() {
+export function favoritosDoChrome() {
   let id = 1;
   const favorito = (name, url) => ({ id: String(id++), type: 'url', name, url });
   const pasta = (name, children) => ({ id: String(id++), type: 'folder', name, children });
