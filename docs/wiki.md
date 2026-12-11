@@ -22,9 +22,9 @@ publicada junto da página do projeto, em https://carlossimao.github.io/hub-snk/
 As funcionalidades de `site/index.html` ficam em abas (padrão de tabs da WAI-ARIA), e a aba
 aberta vai no endereço: `index.html#<slug>` dá link direto. Cada aba tem um vídeo
 `site/videos/<slug>.mp4` com o poster `site/videos/<slug>.jpg`, e o vídeo de abertura é o
-`overview`. Enquanto o `.mp4` de uma aba não existe, o poster é um print da wiki e, se alguém
-der play, o painel mostra _Vídeo em gravação_ no lugar do player. Gravado o vídeo, basta
-colocar o `.mp4` e trocar o `.jpg`: o HTML não muda.
+`overview`. Se o `.mp4` de uma aba faltar, o poster fica e, ao dar play, o painel mostra
+_Vídeo em gravação_ no lugar do player. Para trocar um vídeo, basta sobrescrever o `.mp4` e
+o `.jpg`: o HTML não muda.
 
 As abas ficam em dois grupos, nesta ordem:
 
@@ -33,6 +33,32 @@ As abas ficam em dois grupos, nesta ordem:
   `contatos-e-comunicacao`, `navegacao-e-atalhos` e `do-seu-jeito`.
 - **Para quem trabalha na Sankhya** (sempre por último): `sankhya-no-hub`, `agenda-e-os` e
   `cobranca`.
+
+### Regravar os vídeos (`ferramentas/captura-videos`)
+
+Os vídeos saem do HUB SNK desktop de verdade, isolado e sobre os mesmos dados fictícios da
+[captura da wiki](#capturador-ferramentascaptura-wiki). Cada aba é um roteiro em
+`roteiros/<slug>.mjs`; o `overview` é montado com trechos dos vídeos já gravados. As telas do
+SankhyaOm e do Experience saem borradas (`borrao.mjs`).
+
+Pré-requisitos: os mesmos da captura da wiki, mais o `ffmpeg` no PATH e o ffmpeg do
+Playwright (`npx playwright-core install ffmpeg` em `ferramentas/captura-wiki`).
+
+```bash
+cd ferramentas/captura-videos
+CAPTURA_INSTANCIA=3 node gravar.mjs inspetor cobranca   # grava e copia para site/videos/
+CAPTURA_INSTANCIA=3 node gravar.mjs --so-compor inspetor # refaz só o ffmpeg da última gravação
+CAPTURA_INSTANCIA=3 node gravar.mjs overview             # depois de regravar as abas
+```
+
+- **Roteiros com o Experience** (`usaSessaoDoExperience`, como `agenda-e-os`): antes, rode
+  `node gravar.mjs --entrar`. O aplicativo abre visível num perfil novo; entre na guia
+  Experience com o seu código e feche. A sessão fica guardada no temporário e serve às
+  gravações seguintes enquanto valer. Ao terminar, `node gravar.mjs --apagar-sessao`.
+- **Conferir o borrão antes de publicar:** a folha de contato de cada vídeo vai para
+  `VIDEOS_PASTA_DAS_FOLHAS` (fora do repo; padrão no topo de `gravar.mjs`). Olhe todas as cenas com tela de terceiros; nenhum
+  dado de cliente pode ficar legível.
+- A pasta de trabalho (gravações brutas) fica no temporário e nunca entra no repositório.
 
 ## Onde ficam os prints
 
