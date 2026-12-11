@@ -22,6 +22,7 @@
       :root {
         --marca: #66cb66;
         --marca-forte: #4fb84f;
+        --rotulo-de-grupo: var(--marca-forte);
         --aviso: #f59e0b;
         --bg: #070b14;
         --bg-soft: #0d1425;
@@ -40,6 +41,8 @@
       /* O tema vem do tema.js: escuro, até o usuário escolher o claro no botão. */
       :root[data-theme='light'] {
         --marca-forte: #2f8f2f;
+        /* O verde da marca não chega a 4,5:1 sobre o fundo claro em letra pequena. */
+        --rotulo-de-grupo: #227022;
         --bg: #f1f5f9;
         --bg-soft: #e8eef7;
         --surface: #ffffff;
@@ -253,7 +256,7 @@
       /* Rótulo do grupo: quem trabalha com o Sankhya e quem trabalha na Sankhya. */
       .grupo-de-abas,
       .grupo-atual {
-        color: var(--marca-forte);
+        color: var(--rotulo-de-grupo);
         font-size: 0.78rem;
         font-weight: 700;
         letter-spacing: 0.06em;
@@ -297,8 +300,7 @@
         box-shadow: inset 3px 0 0 var(--marca);
       }
 
-      .lista-de-abas [role='tab']:focus-visible,
-      .painel-de-aba:focus-visible {
+      .lista-de-abas [role='tab']:focus-visible {
         outline: 2px solid var(--marca-forte);
         outline-offset: 2px;
       }
@@ -517,7 +519,8 @@
           flex-direction: row;
           position: static;
           overflow-x: auto;
-          padding-bottom: 6px;
+          /* Espaço para o contorno de foco, que o overflow cortaria. */
+          padding: 4px 4px 8px;
           scroll-snap-type: x proximity;
         }
 
@@ -684,7 +687,7 @@
         </p>
         <div class="abas">
           <div class="lista-de-abas" role="tablist" aria-label="Funcionalidades do HUB SNK">
-            <div class="grupo-de-abas" role="none" id="grupo-com-sankhya">
+            <div class="grupo-de-abas" aria-hidden="true" id="grupo-com-sankhya">
               Para quem trabalha com Sankhya
             </div>
             <button
@@ -796,7 +799,7 @@
             >
               Seu HUB do seu jeito
             </button>
-            <div class="grupo-de-abas" role="none" id="grupo-na-sankhya">
+            <div class="grupo-de-abas" aria-hidden="true" id="grupo-na-sankhya">
               Para quem trabalha na Sankhya
             </div>
             <button
@@ -840,7 +843,6 @@
             role="tabpanel"
             id="painel-clientes-e-bases"
             aria-labelledby="aba-clientes-e-bases"
-            tabindex="0"
           >
             <h3>Clientes e bases</h3>
             <p>
@@ -881,7 +883,6 @@
             role="tabpanel"
             id="painel-inspetor"
             aria-labelledby="aba-inspetor"
-            tabindex="0"
             hidden
           >
             <h3>Inspetor de campos</h3>
@@ -922,16 +923,16 @@
             role="tabpanel"
             id="painel-flash-e-web-connection"
             aria-labelledby="aba-flash-e-web-connection"
-            tabindex="0"
             hidden
           >
             <h3>Telas legadas e Web Connection</h3>
             <p>
               As telas antigas do SankhyaOm feitas em Flash abrem dentro do HUB SNK pelo Ruffle, um
-              emulador de Flash, sem o Flash Player. A letra W, no topo do Painel, mostra se o
-              Sankhya Web Connection está ligado e, desligado, o inicia com um clique. É o programa
-              que as telas do SankhyaOm usam para imprimir, ler o certificado digital e acessar
-              arquivos locais.
+              emulador de Flash, sem o Flash Player. O Ruffle vem desligado: ligue em ☰ › Hub ›
+              Compatibilidade com Flash (Ruffle). A letra W, no topo do Painel, mostra se o Sankhya
+              Web Connection está ligado e, desligado, o inicia com um clique. É o programa que as
+              telas do SankhyaOm usam para imprimir, ler o certificado digital e acessar arquivos
+              locais.
             </p>
             <ul>
               <li>Telas Flash pelo Ruffle</li>
@@ -962,7 +963,6 @@
             role="tabpanel"
             id="painel-projetos-e-kanban"
             aria-labelledby="aba-projetos-e-kanban"
-            tabindex="0"
             hidden
           >
             <h3>Projetos e kanban</h3>
@@ -1003,7 +1003,6 @@
             role="tabpanel"
             id="painel-diretorios-e-git"
             aria-labelledby="aba-diretorios-e-git"
-            tabindex="0"
             hidden
           >
             <h3>Diretórios e Git</h3>
@@ -1047,7 +1046,6 @@
             role="tabpanel"
             id="painel-ambiente-local"
             aria-labelledby="aba-ambiente-local"
-            tabindex="0"
             hidden
           >
             <h3>Ambiente local</h3>
@@ -1087,7 +1085,6 @@
             role="tabpanel"
             id="painel-seu-dia"
             aria-labelledby="aba-seu-dia"
-            tabindex="0"
             hidden
           >
             <h3>Seu dia e seus avisos</h3>
@@ -1127,7 +1124,6 @@
             role="tabpanel"
             id="painel-contatos-e-comunicacao"
             aria-labelledby="aba-contatos-e-comunicacao"
-            tabindex="0"
             hidden
           >
             <h3>Contatos e comunicação</h3>
@@ -1165,7 +1161,6 @@
             role="tabpanel"
             id="painel-navegacao-e-atalhos"
             aria-labelledby="aba-navegacao-e-atalhos"
-            tabindex="0"
             hidden
           >
             <h3>Navegação e atalhos</h3>
@@ -1209,7 +1204,6 @@
             role="tabpanel"
             id="painel-do-seu-jeito"
             aria-labelledby="aba-do-seu-jeito"
-            tabindex="0"
             hidden
           >
             <h3>Seu HUB do seu jeito</h3>
@@ -1254,16 +1248,15 @@
             role="tabpanel"
             id="painel-sankhya-no-hub"
             aria-labelledby="aba-sankhya-no-hub"
-            tabindex="0"
             hidden
           >
             <h3>SankhyaOm e Experience no HUB</h3>
             <p>
               O SankhyaOm e o Experience ficam em guias fixas do HUB SNK, já logados com o seu
               Sankhya ID. No SankhyaOm, o Entrar com Google faz o login com a sua conta Google, pelo
-              Sankhya Pass; a senha salva, cifrada pelo sistema, vale só para o Experience. Quando a
-              sessão vence, o HUB SNK entra de novo sozinho; se pedirem um código, é você quem
-              digita.
+              Sankhya Pass; a senha salva, cifrada pelo sistema, vale só para o Experience. Enquanto
+              a sessão vale, as guias chegam logadas; quando vence, o sino avisa e você entra com o
+              código, que o HUB SNK nunca preenche.
             </p>
             <ul>
               <li>Guias SankhyaOm e Experience</li>
@@ -1295,7 +1288,6 @@
             role="tabpanel"
             id="painel-agenda-e-os"
             aria-labelledby="aba-agenda-e-os"
-            tabindex="0"
             hidden
           >
             <h3>Agenda e OS</h3>
@@ -1336,7 +1328,6 @@
             role="tabpanel"
             id="painel-cobranca"
             aria-labelledby="aba-cobranca"
-            tabindex="0"
             hidden
           >
             <h3>Cobrança de tarefa</h3>
@@ -1379,8 +1370,11 @@
         <div class="bloco-de-texto">
           <p>
             O cadastro fica no seu computador, sem conta, sem servidor e sem banco de dados para
-            instalar. Ele só sai dali se você ligar a cópia no seu próprio Google Drive, e o arquivo
-            leva as senhas do cadastro: não compartilhe a pasta do HUB SNK no Drive.
+            instalar. Nada sai dali sem você ligar: a cópia no seu próprio Google Drive (o arquivo
+            leva as senhas do cadastro, então não compartilhe a pasta do HUB SNK no Drive), a
+            publicação do kanban no Trello, os e-mails de lembrete e de cobrança, enviados pelo seu
+            servidor de e-mail, e o documento de escopo lido pelo assistente de IA que você instalou
+            para gerar as tarefas.
           </p>
           <p>
             O Sankhya ID fica cifrado pelo cofre do sistema operacional, nunca em texto puro, e só é
@@ -1447,8 +1441,9 @@
             href="https://github.com/CarlosSimao/hub-snk/releases/latest/download/hub-snk-amd64.deb"
             >pacote .deb</a
           >, instale com <code>sudo apt install ./hub-snk-amd64.deb</code> e abra o HUB SNK pelo
-          menu de aplicativos. A partir daí, os passos são os mesmos. O Git AutoSync é só do
-          Windows.
+          menu de aplicativos. A partir daí, os passos são os mesmos. O
+          <a href="wiki/git-autosync.html">Git AutoSync</a>, programa opcional que faz commit e push
+          automáticos dos seus repositórios nos horários agendados, existe só no Windows.
         </div>
         <div class="aviso">
           <strong>No Mac</strong> (Apple Silicon): baixe o
@@ -1481,8 +1476,8 @@
           <article class="funcionalidade">
             <h3>Recursos opcionais</h3>
             <p>
-              O Git precisa estar instalado para os recursos de repositório e para o Git AutoSync, e
-              o Docker, para o banco local.
+              O Git precisa estar instalado para os recursos de repositório e para o Git AutoSync
+              (commit e push automáticos, só no Windows), e o Docker, para o banco local.
             </p>
           </article>
           <article class="funcionalidade">
@@ -1575,6 +1570,8 @@
       }
 
       function teclaNaListaDeAbas(evento) {
+        // Alt+seta é o voltar do navegador: tecla com modificador não é da lista de abas.
+        if (evento.altKey || evento.ctrlKey || evento.metaKey) return;
         const atual = abas.indexOf(evento.target);
         let destino;
         if (evento.key in PASSO_DA_TECLA) {
