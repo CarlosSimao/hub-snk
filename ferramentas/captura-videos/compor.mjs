@@ -225,6 +225,53 @@ export function removerTrechos({ video, trechos, transicaoS, pasta, saida }) {
   );
 }
 
+/**
+ * Junta trechos de vídeos diferentes (`{ video, de, duracao }`, em segundos), na ordem, com
+ * transição suave entre eles.
+ */
+export function juntarTrechos({ trechos, transicaoS, pasta, saida }) {
+  const filtros = trechos.map(
+    (_, i) =>
+      `[${i}:v]fps=${QUADROS_POR_SEGUNDO},format=yuv420p,setsar=1,setpts=PTS-STARTPTS[t${i}]`,
+  );
+  let anterior = '[t0]';
+  let fimDoAnterior = trechos[0].duracao;
+  for (let i = 1; i < trechos.length; i++) {
+    const rotulo = i === trechos.length - 1 ? '[saida]' : `[x${i}]`;
+    filtros.push(
+      `${anterior}[t${i}]xfade=transition=fade:duration=${transicaoS}:offset=${(fimDoAnterior - transicaoS).toFixed(3)}${rotulo}`,
+    );
+    fimDoAnterior += trechos[i].duracao - transicaoS;
+    anterior = rotulo;
+  }
+  const roteiroDoFiltro = join(pasta, 'trechos.txt');
+  writeFileSync(roteiroDoFiltro, filtros.join(';\n'));
+  ffmpeg(
+    [
+      ...trechos.flatMap(({ video, de, duracao: segundos }) => [
+        '-ss',
+        de.toFixed(3),
+        '-t',
+        String(segundos),
+        '-i',
+        video,
+      ]),
+      '-/filter_complex',
+      roteiroDoFiltro,
+      '-map',
+      '[saida]',
+      '-c:v',
+      'libx264',
+      '-preset',
+      'veryfast',
+      '-crf',
+      String(CRF_DO_INTERMEDIARIO),
+      saida,
+    ],
+    pasta,
+  );
+}
+
 /** Onde o segundo `t` da gravação cai depois de `removerTrechos`. */
 export function tempoDepoisDosCortes(t, trechos, transicaoS) {
   return trechos

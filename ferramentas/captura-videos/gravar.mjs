@@ -20,7 +20,9 @@
  *   - `semear(pastaDeDados)`, opcional, como na wiki;
  *   - `usaSessaoDoExperience`, opcional: grava com a sessão do `--entrar`;
  *   - `preparar(cena)`, opcional: o que roda antes de a gravação valer (login, carga);
- *   - `roteiro(cena)`, que atua na tela com o cursor e as legendas de `cena.mjs`.
+ *   - `roteiro(cena)`, que atua na tela com o cursor e as legendas de `cena.mjs`;
+ *   - ou, no lugar de `roteiro`, `trechosDosVideos` (lista de slugs): o vídeo é montado com
+ *     um trecho de cada vídeo já gravado, como o overview.
  *
  * Como funciona: o Playwright grava cada página do aplicativo (`recordVideo`), enquanto
  * uma amostragem no processo principal anota quais guias estão visíveis e onde. O
@@ -59,6 +61,7 @@ import {
   duracao,
   removerTrechos,
   tempoDepoisDosCortes,
+  juntarTrechos,
 } from './compor.mjs';
 
 // Instância própria da captura (portas e pastas), para não brigar com a captura da wiki.
@@ -104,6 +107,9 @@ const CARTAO_S = 4;
 const TRANSICAO_S = 0.8;
 const TAMANHO_MAXIMO_BYTES = 8 * 1024 * 1024;
 const ARQUIVO_DA_GRAVACAO = 'gravacao.json';
+/** Trecho de cada vídeo no overview: começa um pouco antes do pôster. */
+const DURACAO_DO_TRECHO_S = 7;
+const ANTES_DO_POSTER_S = 2;
 const RODAPE_DO_ENCERRAMENTO = 'carlossimao.github.io/hub-snk';
 
 /** Anota, no processo principal, cada mudança nas guias visíveis da janela. */
@@ -286,6 +292,76 @@ async function entrar() {
   console.log(`Sessão guardada em ${PASTA_DA_SESSAO}.`);
 }
 
+/** Cartões de abertura e de encerramento do vídeo, em `pasta`. */
+async function renderizarCartoes(aplicativo, modulo, pasta) {
+  await renderizarCartao(
+    aplicativo,
+    {
+      titulo: modulo.titulo,
+      texto: modulo.texto ?? '',
+      topicos: (modulo.topicos ?? []).join('|'),
+    },
+    join(pasta, 'abertura.png'),
+  );
+  await renderizarCartao(
+    aplicativo,
+    {
+      titulo: modulo.encerramento ?? 'Grátis, para quem trabalha com a Sankhya',
+      texto:
+        modulo.textoDoEncerramento ??
+        'Instale e veja o passo a passo de cada funcionalidade na wiki.',
+      rodape: RODAPE_DO_ENCERRAMENTO,
+    },
+    join(pasta, 'encerramento.png'),
+  );
+}
+
+/**
+ * Vídeo feito de trechos dos vídeos já gravados (o overview): `trechosDosVideos` é a lista
+ * de slugs, e de cada um entra o trecho em volta do pôster. Nada é gravado de novo, então
+ * as telas de terceiros são as mesmas já conferidas em cada vídeo.
+ */
+async function montarDeTrechos(slug, modulo) {
+  const pasta = join(PASTA_DE_TRABALHO, slug);
+  rmSync(pasta, { recursive: true, force: true });
+  mkdirSync(pasta, { recursive: true });
+  console.log(`${slug}: montando com trechos de ${modulo.trechosDosVideos.length} vídeos`);
+  const { aplicativo } = await abrirAplicativo('dark', [], {
+    argumentos: ARGUMENTOS_DO_ELECTRON,
+    largura: LARGURA_DA_JANELA,
+    altura: ALTURA_DA_JANELA,
+  });
+  try {
+    await renderizarCartoes(aplicativo, modulo, pasta);
+  } finally {
+    await fecharAplicativo(aplicativo);
+    apagarPastaDaCaptura();
+  }
+  const trechos = modulo.trechosDosVideos.map(trechoEmVoltaDoPoster);
+  const composto = join(pasta, 'composto.mp4');
+  juntarTrechos({ trechos, transicaoS: TRANSICAO_S, pasta, saida: composto });
+  finalizar(slug, pasta, composto, CARTAO_S + DURACAO_DO_TRECHO_S / 2);
+}
+
+/** O mp4 mais novo do slug: o da pasta de trabalho, se houver, senão o do site. */
+function videoDoSlug(slug) {
+  const daPasta = join(PASTA_DE_TRABALHO, slug, `${slug}.mp4`);
+  return existsSync(daPasta) ? daPasta : join(PASTA_DOS_VIDEOS, `${slug}.mp4`);
+}
+
+function trechoEmVoltaDoPoster(slug) {
+  const video = videoDoSlug(slug);
+  const gravacao = JSON.parse(
+    readFileSync(join(PASTA_DE_TRABALHO, slug, ARQUIVO_DA_GRAVACAO), 'utf8'),
+  );
+  const ultimoInicio = duracao(video) - CARTAO_S - DURACAO_DO_TRECHO_S;
+  const de = Math.min(
+    ultimoInicio,
+    Math.max(CARTAO_S, segundoDoPosterNoVideo(gravacao) - ANTES_DO_POSTER_S),
+  );
+  return { video, de, duracao: DURACAO_DO_TRECHO_S };
+}
+
 async function gravar(slug) {
   const modulo = await import(`./roteiros/${slug}.mjs`);
   const semeadores = modulo.usaSessaoDoExperience
@@ -321,26 +397,7 @@ async function gravar(slug) {
         .setPosition(x, y);
     }, POSICAO_FORA_DA_TELA);
     await borrarTerceiros(aplicativo.context());
-    await renderizarCartao(
-      aplicativo,
-      {
-        titulo: modulo.titulo,
-        texto: modulo.texto ?? '',
-        topicos: (modulo.topicos ?? []).join('|'),
-      },
-      join(pasta, 'abertura.png'),
-    );
-    await renderizarCartao(
-      aplicativo,
-      {
-        titulo: modulo.encerramento ?? 'Grátis, para quem trabalha com a Sankhya',
-        texto:
-          modulo.textoDoEncerramento ??
-          'Instale e veja o passo a passo de cada funcionalidade na wiki.',
-        rodape: RODAPE_DO_ENCERRAMENTO,
-      },
-      join(pasta, 'encerramento.png'),
-    );
+    await renderizarCartoes(aplicativo, modulo, pasta);
 
     const localizar = criarLocalizador(aplicativo);
     const cena = criarCena({
@@ -417,7 +474,6 @@ function publicarNoSite(pasta, slug) {
 function compor(slug) {
   const pasta = join(PASTA_DE_TRABALHO, slug);
   const gravacao = JSON.parse(readFileSync(join(pasta, ARQUIVO_DA_GRAVACAO), 'utf8'));
-  const { inicioMs, fimMs, marcas, esperas = [] } = gravacao;
   console.log(`${slug}: compondo`);
   const gravado = join(pasta, 'gravado.mp4');
   comporGravacao({
@@ -427,18 +483,39 @@ function compor(slug) {
     pasta,
     saida: gravado,
   });
-  const trechosRemovidos = esperas.map(({ de, ate }) => [
-    (de - inicioMs) / 1000 + FOLGA_DA_ESPERA_S,
-    (ate - inicioMs) / 1000 - FOLGA_DA_ESPERA_S,
-  ]);
   const composto = join(pasta, 'composto.mp4');
   removerTrechos({
     video: gravado,
-    trechos: trechosRemovidos,
+    trechos: trechosDasEsperas(gravacao),
     transicaoS: TRANSICAO_S,
     pasta,
     saida: composto,
   });
+  finalizar(slug, pasta, composto, segundoDoPosterNoVideo(gravacao));
+}
+
+/** Segundo do pôster no vídeo final (com o cartão de abertura e sem as esperas). */
+function segundoDoPosterNoVideo({ inicioMs, fimMs, marcas, esperas = [] }) {
+  return (
+    CARTAO_S -
+    TRANSICAO_S +
+    tempoDepoisDosCortes(
+      ((marcas.poster ?? (inicioMs + fimMs) / 2) - inicioMs) / 1000,
+      trechosDasEsperas({ inicioMs, esperas }),
+      TRANSICAO_S,
+    )
+  );
+}
+
+function trechosDasEsperas({ inicioMs, esperas = [] }) {
+  return esperas.map(({ de, ate }) => [
+    (de - inicioMs) / 1000 + FOLGA_DA_ESPERA_S,
+    (ate - inicioMs) / 1000 - FOLGA_DA_ESPERA_S,
+  ]);
+}
+
+/** Cartões, codificação do mp4, pôster, folha de contato e cópia para o site. */
+function finalizar(slug, pasta, composto, segundoDoPoster) {
   const video = join(pasta, `${slug}.mp4`);
   const { duracaoS, kbps } = montarVideoFinal({
     composto,
@@ -450,14 +527,6 @@ function compor(slug) {
     pasta,
     saida: video,
   });
-  const segundoDoPoster =
-    CARTAO_S -
-    TRANSICAO_S +
-    tempoDepoisDosCortes(
-      ((marcas.poster ?? (inicioMs + fimMs) / 2) - inicioMs) / 1000,
-      trechosRemovidos,
-      TRANSICAO_S,
-    );
   extrairPoster(video, segundoDoPoster, join(pasta, `${slug}.jpg`));
   mkdirSync(PASTA_DAS_FOLHAS, { recursive: true });
   folhaDeContato(video, join(PASTA_DAS_FOLHAS, `${slug}-folha-de-contato.jpg`), pasta);
@@ -475,6 +544,11 @@ if (process.argv.includes('--apagar-sessao')) {
   console.log(`Sessão apagada: ${PASTA_DA_SESSAO}`);
 }
 for (const slug of process.argv.slice(2).filter((argumento) => !argumento.startsWith('--'))) {
+  const modulo = await import(`./roteiros/${slug}.mjs`);
+  if (modulo.trechosDosVideos) {
+    await montarDeTrechos(slug, modulo);
+    continue;
+  }
   if (!soCompor) await gravar(slug);
   compor(slug);
 }
