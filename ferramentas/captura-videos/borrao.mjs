@@ -136,8 +136,19 @@ export function instalarBorrao({ hosts, estrutura, paginasSoDeEstrutura, cssText
     return raiz;
   };
 
+  /** Sombras criadas antes desta instalação (documento já aberto): o patch não as viu. */
+  function borrarSombrasExistentes(raiz) {
+    for (const elemento of raiz.querySelectorAll('*')) {
+      if (!elemento.shadowRoot || elemento.tagName.startsWith(PREFIXO_DO_HUB)) continue;
+      aplicarEstilo(elemento.shadowRoot);
+      if (!soEstrutura) observar(elemento.shadowRoot);
+      borrarSombrasExistentes(elemento.shadowRoot);
+    }
+  }
+
   aplicarEstilo(document);
   if (!soEstrutura) observar(document);
+  borrarSombrasExistentes(document);
 }
 
 /** Argumento de `instalarBorrao` com a configuração deste módulo. */
@@ -218,8 +229,31 @@ export async function borrarTerceiros(contexto) {
   contexto.on('page', (pagina) => interceptarDocumentos(contexto, pagina).catch(() => {}));
   for (const pagina of contexto.pages()) {
     await interceptarDocumentos(contexto, pagina);
+    // Documento de terceiro carregado antes do borrão: recarregado, nasce já borrado. Só
+    // instalar no documento aberto não basta (a lista do Experience saiu legível assim).
+    if (ehDeTerceiro(pagina.url())) await pagina.reload().catch(() => {});
     for (const frame of pagina.frames()) {
       await frame.evaluate(instalarBorrao, CONFIGURACAO_DO_BORRAO).catch(() => {});
     }
   }
+}
+
+function ehDeTerceiro(url) {
+  return URL.canParse(url) && HOSTS_DE_TERCEIROS.includes(new URL(url).hostname);
+}
+
+/** Endereços (sem a query) dos frames de terceiros abertos que estão sem o borrão. */
+export async function framesSemBorrao(contexto) {
+  const faltando = [];
+  for (const pagina of contexto.pages()) {
+    for (const frame of pagina.frames()) {
+      if (!ehDeTerceiro(frame.url())) continue;
+      const borrado = await frame
+        .evaluate(() => document.__hubSnkBorrao === true)
+        .catch(() => null);
+      // `null`: o frame saiu no meio da leitura, não há documento para conferir.
+      if (borrado === false) faltando.push(frame.url().split('?')[0]);
+    }
+  }
+  return faltando;
 }

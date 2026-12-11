@@ -49,7 +49,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { borrarTerceiros } from './borrao.mjs';
+import { borrarTerceiros, framesSemBorrao } from './borrao.mjs';
 import { criarCena } from './cena.mjs';
 import {
   comporGravacao,
@@ -228,6 +228,17 @@ function apagarPastaDaCaptura() {
   }
 }
 
+/**
+ * Página de terceiro sem o borrão invalida a gravação: nada é composto, e o vídeo não
+ * chega ao site. A conferência quadro a quadro continua obrigatória; esta é a rede de baixo.
+ */
+async function exigirBorrao(contexto, momento) {
+  const faltando = await framesSemBorrao(contexto);
+  if (faltando.length) {
+    throw new Error(`Sem borrão ${momento}: ${faltando.join(', ')}`);
+  }
+}
+
 /** Perfil da gravação a partir da sessão guardada: um `semear` que roda antes do do roteiro. */
 function semearSessaoDoExperience(pastaDeDados) {
   if (!existsSync(PASTA_DA_SESSAO)) {
@@ -343,10 +354,12 @@ async function gravar(slug) {
     });
     // O que demora e não precisa aparecer (login, carga de telas) fica fora do vídeo.
     await modulo.preparar?.(cena);
+    await exigirBorrao(aplicativo.context(), 'antes da gravação');
     await iniciarLinhaDoTempo(aplicativo, AMOSTRAGEM_DAS_GUIAS_MS);
     inicioMs = Date.now();
     await modulo.roteiro(cena);
     fimMs = Date.now();
+    await exigirBorrao(aplicativo.context(), 'no fim da gravação');
     linhaDoTempo = await encerrarLinhaDoTempo(aplicativo);
 
     // Toda página que apareceu na linha do tempo precisa da gravação dela.
