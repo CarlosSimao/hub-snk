@@ -216,6 +216,18 @@ async function fecharAplicativo(aplicativo) {
   }
 }
 
+/**
+ * Apaga a pasta da captura (o login copiado da base local e as sessões do perfil). Logo
+ * depois de um encerramento forçado, os processos filhos ainda soltam os arquivos.
+ */
+function apagarPastaDaCaptura() {
+  try {
+    rmSync(PASTA_DA_CAPTURA, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 });
+  } catch (erro) {
+    console.error(`  não deu para apagar ${PASTA_DA_CAPTURA} (${erro.code}): apague à mão.`);
+  }
+}
+
 /** Perfil da gravação a partir da sessão guardada: um `semear` que roda antes do do roteiro. */
 function semearSessaoDoExperience(pastaDeDados) {
   if (!existsSync(PASTA_DA_SESSAO)) {
@@ -355,7 +367,7 @@ async function gravar(slug) {
   } finally {
     await fecharAplicativo(aplicativo);
     // A pasta da captura guarda o login copiado da base local e as sessões do perfil.
-    rmSync(PASTA_DA_CAPTURA, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+    apagarPastaDaCaptura();
   }
   writeFileSync(
     join(pasta, ARQUIVO_DA_GRAVACAO),
