@@ -1,0 +1,125 @@
+<!doctype html>
+<!--
+  Cartão de abertura e de encerramento dos vídeos do site, na identidade do HUB SNK.
+  Parâmetros na query: icone (URL do ícone), titulo, texto, topicos (separados por "|") e
+  rodape. Renderizado numa janela escondida e capturado como imagem por `gravar.mjs`.
+-->
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        background: #070b14;
+        color: #e8eefc;
+        font-family: 'Segoe UI', Arial, sans-serif;
+        overflow: hidden;
+      }
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background:
+          radial-gradient(ellipse at 20% 0%, rgba(102, 203, 102, 0.16), transparent 55%),
+          radial-gradient(ellipse at 100% 100%, rgba(59, 130, 246, 0.12), transparent 50%), #070b14;
+      }
+      .cartao {
+        width: 860px;
+        padding: 44px 52px 46px;
+        background: #131c30;
+        border: 1px solid rgba(148, 163, 184, 0.14);
+        border-radius: 22px;
+        box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+      }
+      .marca {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        font-size: 26px;
+        letter-spacing: 0.5px;
+      }
+      .marca img {
+        width: 44px;
+        height: 44px;
+      }
+      .marca b {
+        font-weight: 800;
+      }
+      .marca span {
+        font-weight: 300;
+      }
+      h1 {
+        margin: 30px 0 10px;
+        font-size: 44px;
+        line-height: 1.15;
+        font-weight: 700;
+      }
+      h1::after {
+        content: '';
+        display: block;
+        width: 72px;
+        height: 5px;
+        margin-top: 18px;
+        border-radius: 3px;
+        background: #66cb66;
+      }
+      p {
+        margin: 18px 0 0;
+        font-size: 20px;
+        line-height: 1.5;
+        color: #c9d4e5;
+      }
+      ul {
+        margin: 22px 0 0;
+        padding: 0;
+        list-style: none;
+      }
+      li {
+        position: relative;
+        padding-left: 26px;
+        margin: 10px 0;
+        font-size: 19px;
+        color: #dbe4f3;
+      }
+      li::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 10px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #66cb66;
+      }
+      .rodape {
+        margin-top: 30px;
+        font-size: 16px;
+        color: #8a9ab5;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="cartao">
+      <div class="marca"><img id="icone" alt="" /><b>HUB</b><span>SNK</span></div>
+      <h1 id="titulo"></h1>
+      <p id="texto"></p>
+      <ul id="topicos"></ul>
+      <div class="rodape" id="rodape"></div>
+    </div>
+    <script>
+      const parametros = new URLSearchParams(location.search);
+      document.getElementById('icone').src = parametros.get('icone') ?? '';
+      document.getElementById('titulo').textContent = parametros.get('titulo') ?? '';
+      document.getElementById('texto').textContent = parametros.get('texto') ?? '';
+      document.getElementById('rodape').textContent = parametros.get('rodape') ?? '';
+      for (const topico of (parametros.get('topicos') ?? '').split('|').filter(Boolean)) {
+        const item = document.createElement('li');
+        item.textContent = topico;
+        document.getElementById('topicos').appendChild(item);
+      }
+    </script>
+  </body>
+</html>
