@@ -9,6 +9,8 @@ número significa aqui.
 
 ## [Não publicado]
 
+## [2.38.0] - 2026-12-11
+
 ### Adicionado
 
 - **Guia que não carrega explica o motivo**: com a VPN desconectada, o servidor fora do ar
@@ -1566,7 +1568,8 @@ Primeira versão distribuída ao time.
   `HUB_PERMITIR_REDE=1`, dito de propósito. A instalação mostra o que a
   exposição significa antes de gravar.
 
-[não publicado]: https://github.com/CarlosSimao/hub-snk/compare/v2.37.0...HEAD
+[não publicado]: https://github.com/CarlosSimao/hub-snk/compare/v2.38.0...HEAD
+[2.38.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.37.0...v2.38.0
 [2.37.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.36.0...v2.37.0
 [2.36.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.35.0...v2.36.0
 [2.35.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.34.0...v2.35.0
