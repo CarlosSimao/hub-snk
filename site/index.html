@@ -233,12 +233,117 @@
         max-width: 720px;
       }
 
-      .funcionalidades {
+      /* Abas das funcionalidades: lista vertical ao lado do painel; em tela estreita, uma faixa
+         rolável acima dele (ver @media). */
+      .abas {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
-        gap: 16px;
+        grid-template-columns: 250px minmax(0, 1fr);
+        gap: 24px;
+        align-items: start;
       }
 
+      .lista-de-abas {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        position: sticky;
+        top: 16px;
+      }
+
+      .lista-de-abas [role='tab'] {
+        padding: 9px 14px;
+        border: 1px solid transparent;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: var(--text-dim);
+        font: inherit;
+        font-size: 0.95rem;
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .lista-de-abas [role='tab']:hover {
+        background: var(--bg-soft);
+        color: var(--text);
+      }
+
+      .lista-de-abas [role='tab'][aria-selected='true'] {
+        border-color: var(--border-strong);
+        background: var(--surface);
+        color: var(--text);
+        font-weight: 600;
+        box-shadow: inset 3px 0 0 var(--marca);
+      }
+
+      .lista-de-abas [role='tab']:focus-visible,
+      .painel-de-aba:focus-visible {
+        outline: 2px solid var(--marca-forte);
+        outline-offset: 2px;
+      }
+
+      .painel-de-aba {
+        padding: 24px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--surface);
+      }
+
+      .painel-de-aba h3 {
+        margin: 0 0 8px;
+        font-size: 1.3rem;
+      }
+
+      .painel-de-aba p,
+      .painel-de-aba ul {
+        margin: 0 0 14px;
+        color: var(--text-dim);
+      }
+
+      .painel-de-aba ul {
+        padding-left: 20px;
+      }
+
+      .painel-de-aba p.na-wiki {
+        font-size: 0.95rem;
+      }
+
+      .midia {
+        position: relative;
+      }
+
+      .midia video {
+        display: block;
+        width: 100%;
+        height: auto;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-sm);
+        background: var(--bg-soft);
+      }
+
+      /* Vídeo que ainda não foi publicado: fica o poster, com o aviso no lugar do player. */
+      .midia.video-pendente::after {
+        content: 'Vídeo em gravação';
+        position: absolute;
+        left: 50%;
+        bottom: 16px;
+        transform: translateX(-50%);
+        padding: 6px 14px;
+        border-radius: 999px;
+        background: rgba(0, 0, 0, 0.75);
+        color: #fff;
+        font-size: 0.9rem;
+      }
+
+      .bloco-de-texto {
+        max-width: 760px;
+        color: var(--text-dim);
+      }
+
+      .bloco-de-texto p {
+        margin: 0 0 12px;
+      }
+
+      .painel-de-aba code,
       .funcionalidade code,
       .aviso code {
         padding: 1px 6px;
@@ -380,6 +485,35 @@
         cursor: pointer;
       }
 
+      @media (max-width: 860px) {
+        .abas {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 12px;
+        }
+
+        .lista-de-abas {
+          flex-direction: row;
+          position: static;
+          overflow-x: auto;
+          padding-bottom: 6px;
+          scroll-snap-type: x proximity;
+        }
+
+        .lista-de-abas [role='tab'] {
+          flex: none;
+          white-space: nowrap;
+          scroll-snap-align: start;
+        }
+
+        .lista-de-abas [role='tab'][aria-selected='true'] {
+          box-shadow: inset 0 -3px 0 var(--marca);
+        }
+
+        .painel-de-aba {
+          padding: 18px;
+        }
+      }
+
       @media (max-width: 600px) {
         nav.links {
           display: none;
@@ -508,129 +642,686 @@
           O que aparece no painel depende do seu perfil, escolhido no primeiro uso e ajustável
           depois em Configurações › Acessos.
         </p>
-        <div class="funcionalidades">
-          <article class="funcionalidade">
-            <h3>Cadastro de clientes e projetos</h3>
+        <div class="abas">
+          <div class="lista-de-abas" role="tablist" aria-label="Funcionalidades do HUB SNK">
+            <button
+              type="button"
+              role="tab"
+              id="aba-clientes-e-bases"
+              aria-controls="painel-clientes-e-bases"
+              aria-selected="true"
+            >
+              Clientes e bases
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="aba-sankhya-no-hub"
+              aria-controls="painel-sankhya-no-hub"
+              aria-selected="false"
+              tabindex="-1"
+            >
+              Sankhya dentro do HUB
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="aba-inspetor"
+              aria-controls="painel-inspetor"
+              aria-selected="false"
+              tabindex="-1"
+            >
+              Inspetor de campos
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="aba-flash-e-web-connection"
+              aria-controls="painel-flash-e-web-connection"
+              aria-selected="false"
+              tabindex="-1"
+            >
+              Telas Flash e Web Connection
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="aba-agenda-e-os"
+              aria-controls="painel-agenda-e-os"
+              aria-selected="false"
+              tabindex="-1"
+            >
+              Agenda e OS
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="aba-cobranca"
+              aria-controls="painel-cobranca"
+              aria-selected="false"
+              tabindex="-1"
+            >
+              Cobrança de tarefa
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="aba-seu-dia"
+              aria-controls="painel-seu-dia"
+              aria-selected="false"
+              tabindex="-1"
+            >
+              Seu dia e seus avisos
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="aba-contatos-e-comunicacao"
+              aria-controls="painel-contatos-e-comunicacao"
+              aria-selected="false"
+              tabindex="-1"
+            >
+              Contatos e comunicação
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="aba-projetos-e-kanban"
+              aria-controls="painel-projetos-e-kanban"
+              aria-selected="false"
+              tabindex="-1"
+            >
+              Projetos e kanban
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="aba-diretorios-e-git"
+              aria-controls="painel-diretorios-e-git"
+              aria-selected="false"
+              tabindex="-1"
+            >
+              Diretórios e Git
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="aba-ambiente-local"
+              aria-controls="painel-ambiente-local"
+              aria-selected="false"
+              tabindex="-1"
+            >
+              Ambiente local
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="aba-atalhos"
+              aria-controls="painel-atalhos"
+              aria-selected="false"
+              tabindex="-1"
+            >
+              Atalhos
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="aba-do-seu-jeito"
+              aria-controls="painel-do-seu-jeito"
+              aria-selected="false"
+              tabindex="-1"
+            >
+              Seu HUB do seu jeito
+            </button>
+          </div>
+
+          <div
+            class="painel-de-aba"
+            role="tabpanel"
+            id="painel-clientes-e-bases"
+            aria-labelledby="aba-clientes-e-bases"
+            tabindex="0"
+          >
+            <h3>Clientes e bases</h3>
             <p>
-              Bases de Produção e Teste com usuário, senha e credenciais do banco (trazidas do Vault
-              com um clique), diretórios, links, contatos e anotações de cada cliente. E controle
-              por projeto também: cada projeto do cliente com anotações, links e lembretes próprios.
+              Cada cliente reúne as bases de Produção e Teste, com a URL, o usuário e a senha, e o
+              banco de dados de cada base, Oracle ou SQL Server, com os dados de conexão trazidos do
+              Vault com um clique. Com o usuário e a senha salvos, a base abre já logada. Os acessos
+              das bases saem num texto pronto para mandar a alguém, no mesmo formato que a
+              importação lê do outro lado.
             </p>
-          </article>
-          <article class="funcionalidade">
-            <h3>Kanban</h3>
+            <ul>
+              <li>Cadastro de clientes</li>
+              <li>Bases de Produção e Teste</li>
+              <li>Banco de dados vinculado à base</li>
+              <li>Compartilhar as bases do cliente</li>
+            </ul>
+            <p class="na-wiki">
+              Passo a passo na wiki: <a href="wiki/clientes.html">Clientes</a> ·
+              <a href="wiki/bases.html">Bases</a>
+            </p>
+            <div class="midia">
+              <video
+                src="videos/clientes-e-bases.mp4"
+                poster="videos/clientes-e-bases.jpg"
+                width="1920"
+                height="1080"
+                controls
+                playsinline
+                preload="none"
+                muted
+                aria-label="Vídeo: clientes e bases no HUB SNK"
+              ></video>
+            </div>
+          </div>
+
+          <div
+            class="painel-de-aba"
+            role="tabpanel"
+            id="painel-sankhya-no-hub"
+            aria-labelledby="aba-sankhya-no-hub"
+            tabindex="0"
+            hidden
+          >
+            <h3>Sankhya dentro do HUB</h3>
             <p>
-              Quadros por projeto, por cliente e um geral. A IA gera as tarefas a partir do
-              documento de escopo, e o quadro pode ser publicado no Trello para o cliente
-              acompanhar.
+              O SankhyaOm e o Experience ficam em guias fixas do HUB SNK, e cada base do cliente
+              abre numa guia própria, já logada. O SankhyaOm entra com a sua conta Google, pelo
+              Sankhya Pass, e a senha salva, cifrada pelo sistema, vale só para o Experience. Quando
+              a sessão vence, o HUB SNK entra de novo sozinho; se pedirem um código, é você quem
+              digita. O menu ☰ reúne as ações do aplicativo, e a barra de guias tem os atalhos da
+              Wiki e da Ajuda.
             </p>
-          </article>
-          <article class="funcionalidade">
-            <h3>SankhyaOm e Experience em guias</h3>
+            <ul>
+              <li>SankhyaOm e Experience em guias</li>
+              <li>Abrir a base já logada</li>
+              <li>Login automático</li>
+              <li>Menu ☰ e os atalhos de Wiki e Ajuda</li>
+            </ul>
+            <p class="na-wiki">
+              Passo a passo na wiki: <a href="wiki/guias-e-navegacao.html">Guias e navegação</a> ·
+              <a href="wiki/sankhya-id.html">Sankhya ID</a>
+            </p>
+            <div class="midia">
+              <video
+                src="videos/sankhya-no-hub.mp4"
+                poster="videos/sankhya-no-hub.jpg"
+                width="1920"
+                height="1080"
+                controls
+                playsinline
+                preload="none"
+                muted
+                aria-label="Vídeo: o SankhyaOm e o Experience dentro do HUB SNK"
+              ></video>
+            </div>
+          </div>
+
+          <div
+            class="painel-de-aba"
+            role="tabpanel"
+            id="painel-inspetor"
+            aria-labelledby="aba-inspetor"
+            tabindex="0"
+            hidden
+          >
+            <h3>Inspetor de campos</h3>
             <p>
-              Os dois sistemas e as bases dos clientes abertos em guias do aplicativo, já logados.
+              Clique com o botão direito num campo das telas do SankhyaOm ou de addon e veja de qual
+              tabela e coluna ele vem, com o tipo, a referência e as opções, e
+              <code>TABELA.CAMPO</code> e um <code>CASE</code> prontos para copiar. O Raio-x mostra
+              o nome de todos os campos da tela de uma vez, e os Objetos do banco listam as triggers
+              e as dependências da tabela, no Oracle e no SQL Server. Só lê, com a sessão e as
+              permissões de quem está logado, e liga em ☰ › Hub.
             </p>
-          </article>
-          <article class="funcionalidade">
-            <h3>Inspetor de campos do Sankhya</h3>
+            <ul>
+              <li>Inspetor de campos do Sankhya</li>
+              <li>Raio-x dos campos</li>
+              <li>Objetos do banco no Inspetor</li>
+            </ul>
+            <p class="na-wiki">
+              Passo a passo na wiki:
+              <a href="wiki/guias-e-navegacao.html#inspetor-de-campos">Inspetor de campos</a>
+            </p>
+            <div class="midia">
+              <video
+                src="videos/inspetor.mp4"
+                poster="videos/inspetor.jpg"
+                width="1920"
+                height="1080"
+                controls
+                playsinline
+                preload="none"
+                muted
+                aria-label="Vídeo: o Inspetor de campos nas telas do Sankhya"
+              ></video>
+            </div>
+          </div>
+
+          <div
+            class="painel-de-aba"
+            role="tabpanel"
+            id="painel-flash-e-web-connection"
+            aria-labelledby="aba-flash-e-web-connection"
+            tabindex="0"
+            hidden
+          >
+            <h3>Telas Flash e Web Connection</h3>
             <p>
-              Clique direito num campo das telas do SankhyaOm ou de addon e veja a tabela, a coluna,
-              o tipo, a referência e as opções, com <code>TABELA.CAMPO</code> e um
-              <code>CASE</code> prontos para copiar. O Raio-x mostra o nome de todos os campos de
-              uma vez, e os Objetos do banco listam triggers e dependências da tabela. Liga em ☰ ›
-              Hub.
+              As telas antigas do SankhyaOm feitas em Flash abrem dentro do HUB SNK pelo Ruffle, um
+              emulador de Flash, sem o Flash Player. A letra W, no topo do Painel, mostra se o
+              Sankhya Web Connection está ligado e, desligado, o inicia com um clique. É o programa
+              que as telas do SankhyaOm usam para imprimir, ler o certificado digital e acessar
+              arquivos locais.
             </p>
-          </article>
-          <article class="funcionalidade">
-            <h3>Resumo do dia</h3>
+            <ul>
+              <li>Telas Flash pelo Ruffle</li>
+              <li>Indicador do Sankhya Web Connection (W)</li>
+            </ul>
+            <p class="na-wiki">
+              Passo a passo na wiki:
+              <a href="wiki/guias-e-navegacao.html#flash-ruffle">Telas Flash</a> ·
+              <a href="wiki/guias-e-navegacao.html#web-connection">Sankhya Web Connection</a>
+            </p>
+            <div class="midia">
+              <video
+                src="videos/flash-e-web-connection.mp4"
+                poster="videos/flash-e-web-connection.jpg"
+                width="1920"
+                height="1080"
+                controls
+                playsinline
+                preload="none"
+                muted
+                aria-label="Vídeo: telas Flash e o Sankhya Web Connection no HUB SNK"
+              ></video>
+            </div>
+          </div>
+
+          <div
+            class="painel-de-aba"
+            role="tabpanel"
+            id="painel-agenda-e-os"
+            aria-labelledby="aba-agenda-e-os"
+            tabindex="0"
+            hidden
+          >
+            <h3>Agenda e OS</h3>
             <p>
-              Agenda de hoje, lembretes, repositórios com pendência e OS em aberto numa tela só.
+              Seus eventos da Agenda de Recursos num calendário, sem abrir o SankhyaOm, só os do seu
+              código de usuário. Cada evento com parceiro mostra se o dia já tem tarefa ou OS no
+              Experience, e a OS do dia é lançada pelo próprio evento, com os horários já
+              preenchidos. Férias, folgas e atestados entram na agenda como ocorrência, direto no
+              SankhyaOm.
             </p>
-          </article>
-          <article class="funcionalidade">
-            <h3>Busca rápida e atalhos</h3>
+            <ul>
+              <li>Agenda de Recursos em calendário</li>
+              <li>Situação do evento no Experience</li>
+              <li>Lançar OS pelo evento</li>
+              <li>Lançar ocorrência (férias, folga, atestado)</li>
+            </ul>
+            <p class="na-wiki">
+              Passo a passo na wiki: <a href="wiki/agenda-de-recursos.html">Agenda de Recursos</a> ·
+              <a href="wiki/ordens-de-servico.html">Ordens de Serviço</a>
+            </p>
+            <div class="midia">
+              <video
+                src="videos/agenda-e-os.mp4"
+                poster="videos/agenda-e-os.jpg"
+                width="1920"
+                height="1080"
+                controls
+                playsinline
+                preload="none"
+                muted
+                aria-label="Vídeo: a Agenda de Recursos e as OS no HUB SNK"
+              ></video>
+            </div>
+          </div>
+
+          <div
+            class="painel-de-aba"
+            role="tabpanel"
+            id="painel-cobranca"
+            aria-labelledby="aba-cobranca"
+            tabindex="0"
+            hidden
+          >
+            <h3>Cobrança de tarefa</h3>
             <p>
-              <code>Ctrl+K</code> acha e abre qualquer cliente, base, projeto, repositório ou
-              contato.
+              Quando um dia da agenda fica sem tarefa no Experience, o alerta vai por e-mail pedindo
+              a abertura da tarefa, com o parceiro, o dia e o horário do evento e o bloco Cobrado
+              por com os seus dados; os contatos escolhidos vão em cópia, e quem responder fala com
+              você. No dia útil de atraso que você escolher, o e-mail daquele evento pausa e você
+              decide a cobrança: só no HUB, e-mail sem o gestor ou com o gestor do solicitante da DS
+              em cópia, confirmado antes de valer.
             </p>
-          </article>
-          <article class="funcionalidade">
-            <h3>WhatsApp, Gmail, Chat, Agenda e Meet</h3>
-            <p>Na barra lateral, cada um com o seu login salvo.</p>
-          </article>
-          <article class="funcionalidade">
-            <h3>Credenciais protegidas</h3>
+            <ul>
+              <li>Cobrar a tarefa por e-mail</li>
+              <li>Cobrança do evento, envolvendo a gerência</li>
+            </ul>
+            <p class="na-wiki">
+              Passo a passo na wiki:
+              <a href="wiki/lembretes-e-notificacoes.html#alerta-da-agenda">Alerta da agenda</a> ·
+              <a href="wiki/lembretes-e-notificacoes.html#cobrar-por-email">Cobrar por e-mail</a>
+            </p>
+            <div class="midia">
+              <video
+                src="videos/cobranca.mp4"
+                poster="videos/cobranca.jpg"
+                width="1920"
+                height="1080"
+                controls
+                playsinline
+                preload="none"
+                muted
+                aria-label="Vídeo: a cobrança de tarefa por e-mail no HUB SNK"
+              ></video>
+            </div>
+          </div>
+
+          <div
+            class="painel-de-aba"
+            role="tabpanel"
+            id="painel-seu-dia"
+            aria-labelledby="aba-seu-dia"
+            tabindex="0"
+            hidden
+          >
+            <h3>Seu dia e seus avisos</h3>
             <p>
-              O Sankhya ID fica cifrado no cofre do sistema e só é preenchido na página de login
-              certa.
+              O HUB SNK abre no Resumo do dia: a agenda de hoje, os lembretes, as OS não concluídas
+              e os repositórios com pendência numa tela só. O sino reúne as notificações, que chegam
+              na hora, com som. Os lembretes, únicos ou recorrentes e por cliente ou projeto, avisam
+              no sistema e no sino e, se você quiser, por e-mail, com os contatos em cópia.
             </p>
-          </article>
-          <article class="funcionalidade">
-            <h3>Agenda de Recursos</h3>
+            <ul>
+              <li>Resumo do dia</li>
+              <li>Painel de notificações (sino)</li>
+              <li>Lembretes únicos ou recorrentes</li>
+              <li>Lembrete por e-mail com os contatos em cópia</li>
+            </ul>
+            <p class="na-wiki">
+              Passo a passo na wiki: <a href="wiki/resumo-do-dia.html">Resumo do dia</a> ·
+              <a href="wiki/lembretes-e-notificacoes.html">Lembretes e notificações</a>
+            </p>
+            <div class="midia">
+              <video
+                src="videos/seu-dia.mp4"
+                poster="videos/seu-dia.jpg"
+                width="1920"
+                height="1080"
+                controls
+                playsinline
+                preload="none"
+                muted
+                aria-label="Vídeo: o Resumo do dia, as notificações e os lembretes"
+              ></video>
+            </div>
+          </div>
+
+          <div
+            class="painel-de-aba"
+            role="tabpanel"
+            id="painel-contatos-e-comunicacao"
+            aria-labelledby="aba-contatos-e-comunicacao"
+            tabindex="0"
+            hidden
+          >
+            <h3>Contatos e comunicação</h3>
             <p>
-              Seus eventos da agenda num calendário, sem abrir o SankhyaOm. A OS do dia, as férias e
-              as folgas são lançadas pelo próprio HUB, e a Solicitação de Serviços citada no evento
-              aparece com os dados e os anexos.
+              Os contatos de cada cliente, com cargo, telefone, e-mail, gestor e o selo de gerente,
+              filtrados por nome e por cliente. Do contato, você conversa no WhatsApp ou escreve um
+              e-mail. A barra de comunicação, na lateral, abre o WhatsApp Web, o Gmail, o Google
+              Chat, a Agenda e o Meet, cada um com o seu login salvo, e avisa das mensagens novas.
             </p>
-          </article>
-          <article class="funcionalidade">
-            <h3>Ordens de Serviço</h3>
+            <ul>
+              <li>Contatos</li>
+              <li>Barra de comunicação</li>
+            </ul>
+            <p class="na-wiki">
+              Passo a passo na wiki: <a href="wiki/contatos.html">Contatos</a> ·
+              <a href="wiki/comunicacao.html">WhatsApp, Gmail e Google</a>
+            </p>
+            <div class="midia">
+              <video
+                src="videos/contatos-e-comunicacao.mp4"
+                poster="videos/contatos-e-comunicacao.jpg"
+                width="1920"
+                height="1080"
+                controls
+                playsinline
+                preload="none"
+                muted
+                aria-label="Vídeo: os contatos e a barra de comunicação"
+              ></video>
+            </div>
+          </div>
+
+          <div
+            class="painel-de-aba"
+            role="tabpanel"
+            id="painel-projetos-e-kanban"
+            aria-labelledby="aba-projetos-e-kanban"
+            tabindex="0"
+            hidden
+          >
+            <h3>Projetos e kanban</h3>
             <p>
-              Suas OS do Experience mês a mês, com o total de horas, e um aviso quando um
-              atendimento fica sem OS.
+              Cada cliente tem os seus projetos, com anotações, links e um kanban próprio. A partir
+              do documento de escopo (.docx, .pdf, .md ou .txt), um assistente de IA instalado no
+              computador gera as tarefas, com tipo, prioridade, estimativa e critérios de aceite. O
+              kanban pode ser publicado num board do Trello, para o cliente e o gestor acompanharem
+              o projeto sem acesso ao HUB SNK.
             </p>
-          </article>
-          <article class="funcionalidade">
-            <h3>Lembretes e notificações</h3>
-            <p>
-              Lembretes únicos ou recorrentes, por cliente ou projeto, com aviso no sistema, no sino
-              e por e-mail.
+            <ul>
+              <li>Projetos do cliente</li>
+              <li>Kanban do projeto</li>
+              <li>Tarefas geradas por IA a partir do escopo</li>
+              <li>Publicar o kanban no Trello</li>
+            </ul>
+            <p class="na-wiki">
+              Passo a passo na wiki: <a href="wiki/projetos.html">Projetos</a> ·
+              <a href="wiki/kanban.html">Kanban</a>
             </p>
-          </article>
-          <article class="funcionalidade">
+            <div class="midia">
+              <video
+                src="videos/projetos-e-kanban.mp4"
+                poster="videos/projetos-e-kanban.jpg"
+                width="1920"
+                height="1080"
+                controls
+                playsinline
+                preload="none"
+                muted
+                aria-label="Vídeo: os projetos e o kanban no HUB SNK"
+              ></video>
+            </div>
+          </div>
+
+          <div
+            class="painel-de-aba"
+            role="tabpanel"
+            id="painel-diretorios-e-git"
+            aria-labelledby="aba-diretorios-e-git"
+            tabindex="0"
+            hidden
+          >
             <h3>Diretórios e Git</h3>
             <p>
-              As pastas de cada cliente, com ou sem Git, abertas com um clique. Nos repositórios
-              Git, terminal e IDE na pasta e um selo com a branch e o que está pendente.
+              As pastas de cada cliente, com ou sem Git, abertas com um clique: a pasta, o terminal,
+              a IDE ou o assistente de IA. Nos repositórios Git, um selo mostra a branch atual e a
+              pendência mais grave, com o comando que resolve, e as bolinhas na lista e no topo
+              resumem a situação de todos. Com a janela à vista, o HUB SNK refaz o diagnóstico
+              sozinho e, a cada 30 minutos, consulta o remoto dos repositórios que estão na branch
+              principal, avisando quando ela fica atrás.
             </p>
-          </article>
-          <article class="funcionalidade">
-            <h3>Git AutoSync (opcional, Windows)</h3>
-            <p>Commit e push automáticos dos seus repositórios, todo dia.</p>
-          </article>
-          <article class="funcionalidade">
-            <h3>Ambiente local e atalhos</h3>
+            <ul>
+              <li>Diretórios do cliente, com ou sem Git</li>
+              <li>Abrir a pasta, o terminal e a IDE</li>
+              <li>Diagnóstico dos repositórios Git</li>
+              <li>Bolinhas do Git no topo e na lista</li>
+              <li>Atualização automática da situação do Git</li>
+              <li>Branch principal e consulta ao remoto</li>
+            </ul>
+            <p class="na-wiki">
+              Passo a passo na wiki: <a href="wiki/repositorios-git.html">Diretórios</a> ·
+              <a href="wiki/clientes.html#situacao-do-git">Bolinhas do Git</a>
+            </p>
+            <div class="midia">
+              <video
+                src="videos/diretorios-e-git.mp4"
+                poster="videos/diretorios-e-git.jpg"
+                width="1920"
+                height="1080"
+                controls
+                playsinline
+                preload="none"
+                muted
+                aria-label="Vídeo: os diretórios do cliente e a situação do Git"
+              ></video>
+            </div>
+          </div>
+
+          <div
+            class="painel-de-aba"
+            role="tabpanel"
+            id="painel-ambiente-local"
+            aria-labelledby="aba-ambiente-local"
+            tabindex="0"
+            hidden
+          >
+            <h3>Ambiente local</h3>
             <p>
-              Liga e para o WildFly e o banco Docker da sua máquina, e abre seus programas com um
-              clique.
+              A tela Local liga, reinicia e para as bases WildFly e os bancos Oracle ou SQL Server
+              em Docker da sua máquina, com a situação e o uptime de cada um. Uma base nova sobe em
+              container, com o WildFly, o banco ou os dois, já com a base modelo do Sankhya, sem
+              instalar nada à mão (ainda não no Mac). O log da base abre numa janela que acompanha o
+              <code>server.log</code> em tempo real.
             </p>
-          </article>
-          <article class="funcionalidade">
-            <h3>Telas Flash</h3>
+            <ul>
+              <li>Bases locais (WildFly)</li>
+              <li>Bancos locais no Docker</li>
+              <li>Criar base e banco em container</li>
+              <li>Log ao vivo da base local</li>
+            </ul>
+            <p class="na-wiki">
+              Passo a passo na wiki: <a href="wiki/ambiente-local.html">Ambiente local</a>
+            </p>
+            <div class="midia">
+              <video
+                src="videos/ambiente-local.mp4"
+                poster="videos/ambiente-local.jpg"
+                width="1920"
+                height="1080"
+                controls
+                playsinline
+                preload="none"
+                muted
+                aria-label="Vídeo: as bases e os bancos locais no HUB SNK"
+              ></video>
+            </div>
+          </div>
+
+          <div
+            class="painel-de-aba"
+            role="tabpanel"
+            id="painel-atalhos"
+            aria-labelledby="aba-atalhos"
+            tabindex="0"
+            hidden
+          >
+            <h3>Atalhos</h3>
             <p>
-              As telas Flex legadas do SankhyaOm abrem dentro do aplicativo, sem o Flash Player.
+              Com qualquer programa na frente, e até com o HUB SNK escondido na bandeja,
+              <code>Ctrl+Shift+Espaço</code> traz a janela com a Busca rápida aberta. A Busca rápida
+              (<code>Ctrl+K</code>) procura em todo o cadastro, de clientes e bases a repositórios,
+              projetos e contatos, e abre o que achar. O raio, no topo, inicia os programas que você
+              cadastrou.
             </p>
-          </article>
-          <article class="funcionalidade">
-            <h3>Importar e exportar</h3>
+            <ul>
+              <li>Atalho global <code>Ctrl+Shift+Espaço</code></li>
+              <li>Busca rápida (<code>Ctrl+K</code>)</li>
+              <li>Atalhos de programas (raio)</li>
+            </ul>
+            <p class="na-wiki">
+              Passo a passo na wiki: <a href="wiki/buscas-e-atalhos.html">Buscas e atalhos</a>
+            </p>
+            <div class="midia">
+              <video
+                src="videos/atalhos.mp4"
+                poster="videos/atalhos.jpg"
+                width="1920"
+                height="1080"
+                controls
+                playsinline
+                preload="none"
+                muted
+                aria-label="Vídeo: o atalho global, a Busca rápida e os atalhos de programas"
+              ></video>
+            </div>
+          </div>
+
+          <div
+            class="painel-de-aba"
+            role="tabpanel"
+            id="painel-do-seu-jeito"
+            aria-labelledby="aba-do-seu-jeito"
+            tabindex="0"
+            hidden
+          >
+            <h3>Seu HUB do seu jeito</h3>
             <p>
-              Favoritos do navegador viram bases, e os cadastros saem num arquivo para compartilhar.
+              O perfil escolhido no primeiro uso, Consultor, Analista, Gerente de Projetos ou
+              Desenvolvedor, define o que aparece, e Configurações › Acessos ajusta tela por tela,
+              sem apagar nenhum dado. Quem não tem login no Sankhya marca Terceiro, e some o que
+              depende do SankhyaOm e do Experience. O tema claro ou escuro troca na hora, os
+              favoritos do navegador viram bases, e uma cópia sempre atual dos dados vai para o seu
+              Google Drive.
             </p>
-          </article>
-          <article class="funcionalidade">
-            <h3>Seus dados na sua máquina</h3>
-            <p>
-              Tudo fica no seu computador, sem conta, sem servidor e sem banco de dados para
-              instalar.
+            <ul>
+              <li>Acessos por perfil</li>
+              <li>Modo Terceiro</li>
+              <li>Tema claro e escuro</li>
+              <li>Importar favoritos do navegador</li>
+              <li>Cópia sempre atual no Google Drive</li>
+            </ul>
+            <p class="na-wiki">
+              Passo a passo na wiki: <a href="wiki/configuracoes.html#acessos">Acessos</a> ·
+              <a href="wiki/importar-e-exportar.html#importar-favoritos">Importar favoritos</a> ·
+              <a href="wiki/backup.html">Backup e Google Drive</a>
             </p>
-          </article>
-          <article class="funcionalidade">
-            <h3>Backup e Google Drive</h3>
-            <p>
-              Cópia sempre atual no seu Google Drive e backup periódico numa pasta, com restauração
-              por qualquer um dos dois.
-            </p>
-          </article>
+            <div class="midia">
+              <video
+                src="videos/do-seu-jeito.mp4"
+                poster="videos/do-seu-jeito.jpg"
+                width="1920"
+                height="1080"
+                controls
+                playsinline
+                preload="none"
+                muted
+                aria-label="Vídeo: perfis, tema, importação de favoritos e cópia no Google Drive"
+              ></video>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="privacidade">
+        <h2>Seus dados na sua máquina</h2>
+        <div class="bloco-de-texto">
+          <p>
+            O cadastro fica no seu computador, sem conta, sem servidor e sem banco de dados para
+            instalar. Ele só sai dali se você ligar a cópia no seu próprio Google Drive, e o arquivo
+            leva as senhas do cadastro: não compartilhe a pasta do HUB SNK no Drive.
+          </p>
+          <p>
+            O Sankhya ID fica cifrado pelo cofre do sistema operacional, nunca em texto puro, e só é
+            preenchido na página de login certa. O único envio ao mantenedor é o relato de problema,
+            com o seu nome, empresa, time e e-mail, e só quando você clica em Enviar; antes, dá para
+            <a href="wiki/suporte.html#ver-o-que-sera-enviado">ver o que será enviado</a>.
+          </p>
         </div>
       </section>
 
@@ -766,5 +1457,91 @@
       </p>
       <form method="dialog"><button>Fechar</button></form>
     </dialog>
+
+    <script>
+      /*
+       * Abas das funcionalidades, no padrão de tabs da WAI-ARIA: setas, Home e End trocam a aba
+       * e já mostram o painel. A aba aberta fica no endereço (#clientes-e-bases...), para dar
+       * link direto; o painel tem outro id (painel-...) para o navegador não rolar até ele.
+       */
+      const listaDeAbas = document.querySelector('.lista-de-abas');
+      const abas = [...listaDeAbas.querySelectorAll('[role="tab"]')];
+      const PREFIXO_DA_ABA = 'aba-';
+      const PASSO_DA_TECLA = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+      // Mesma largura do @media que deita a lista de abas.
+      const listaVertical = matchMedia('(min-width: 861px)');
+
+      function slugDa(aba) {
+        return aba.id.slice(PREFIXO_DA_ABA.length);
+      }
+
+      function selecionarAba(aba) {
+        for (const outra of abas) {
+          const ativa = outra === aba;
+          const painel = document.getElementById(outra.getAttribute('aria-controls'));
+          outra.setAttribute('aria-selected', String(ativa));
+          outra.tabIndex = ativa ? 0 : -1;
+          painel.hidden = !ativa;
+          if (!ativa) painel.querySelector('video').pause();
+        }
+      }
+
+      function abrirAba(aba) {
+        selecionarAba(aba);
+        history.replaceState(null, '', `#${slugDa(aba)}`);
+      }
+
+      function abaDoEndereco() {
+        return abas.find((aba) => `#${slugDa(aba)}` === location.hash);
+      }
+
+      function mostrarAbaDoEndereco() {
+        const aba = abaDoEndereco();
+        if (!aba) return;
+        selecionarAba(aba);
+        document.getElementById('funcionalidades').scrollIntoView();
+        aba.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+
+      function teclaNaListaDeAbas(evento) {
+        const atual = abas.indexOf(evento.target);
+        let destino;
+        if (evento.key in PASSO_DA_TECLA) {
+          destino = (atual + PASSO_DA_TECLA[evento.key] + abas.length) % abas.length;
+        } else if (evento.key === 'Home') {
+          destino = 0;
+        } else if (evento.key === 'End') {
+          destino = abas.length - 1;
+        } else {
+          return;
+        }
+        evento.preventDefault();
+        abas[destino].focus();
+        abrirAba(abas[destino]);
+      }
+
+      function ajustarOrientacao() {
+        listaDeAbas.setAttribute(
+          'aria-orientation',
+          listaVertical.matches ? 'vertical' : 'horizontal',
+        );
+      }
+
+      for (const aba of abas) aba.addEventListener('click', () => abrirAba(aba));
+      listaDeAbas.addEventListener('keydown', teclaNaListaDeAbas);
+      listaVertical.addEventListener('change', ajustarOrientacao);
+      window.addEventListener('hashchange', mostrarAbaDoEndereco);
+
+      // Vídeo ainda não publicado: o poster fica, e o aviso entra no lugar do player.
+      for (const video of document.querySelectorAll('.midia video')) {
+        video.addEventListener('error', () => {
+          video.controls = false;
+          video.parentElement.classList.add('video-pendente');
+        });
+      }
+
+      ajustarOrientacao();
+      mostrarAbaDoEndereco();
+    </script>
   </body>
 </html>

@@ -17,6 +17,19 @@ publicada junto da página do projeto, em https://carlossimao.github.io/hub-snk/
   por `nome-claro.webp` no tema claro.
 - **Dados fictícios** em todos os prints: nomes, endereços (`.example`), mensagens.
 
+## Página inicial
+
+As funcionalidades de `site/index.html` ficam em abas (padrão de tabs da WAI-ARIA), e a aba
+aberta vai no endereço: `index.html#<slug>` dá link direto. Cada aba tem um vídeo
+`site/videos/<slug>.mp4` com o poster `site/videos/<slug>.jpg`, e o vídeo de abertura é o
+`overview`. Enquanto o `.mp4` de uma aba não existe, o poster é um print da wiki e, se alguém
+der play, o painel mostra _Vídeo em gravação_ no lugar do player. Gravado o vídeo, basta
+colocar o `.mp4` e trocar o `.jpg`: o HTML não muda.
+
+Os slugs, na ordem das abas: `clientes-e-bases`, `sankhya-no-hub`, `inspetor`,
+`flash-e-web-connection`, `agenda-e-os`, `cobranca`, `seu-dia`, `contatos-e-comunicacao`,
+`projetos-e-kanban`, `diretorios-e-git`, `ambiente-local`, `atalhos` e `do-seu-jeito`.
+
 ## Onde ficam os prints
 
 Nenhum print fica na `main` (`site/wiki/img/` está no `.gitignore`). Na publicação, o
