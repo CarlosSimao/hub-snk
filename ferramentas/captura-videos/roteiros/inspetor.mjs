@@ -130,7 +130,7 @@ async function inspecionar(cena, tela, campo) {
   await tela.locator('hub-snk-inspetor .barra, hub-snk-inspetor button').first().waitFor();
 }
 
-async function abrirMenuDoHub(cena) {
+export async function abrirMenuDoHub(cena) {
   await cena.clicar(cena.moldura, '#menu');
   const menu = await cena.pagina(
     (url) => url.startsWith('file:') && url.split('?')[0].endsWith('/menu.html'),
@@ -140,7 +140,7 @@ async function abrirMenuDoHub(cena) {
   return menu;
 }
 
-const itemDoMenu = (menu, rotulo) => menu.locator('#menu button.item', { hasText: rotulo });
+export const itemDoMenu = (menu, rotulo) => menu.locator('#menu button.item', { hasText: rotulo });
 
 export async function roteiro(cena) {
   const { painel, moldura, legenda, pausa } = cena;
