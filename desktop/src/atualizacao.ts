@@ -15,6 +15,11 @@ import { Notification, app, dialog } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import { ICONE } from './config';
 import { logEvento } from './log';
+import {
+  motivoDaFalhaDaAtualizacao,
+  porcentagemInteira,
+  type EstadoDaAtualizacao,
+} from './situacaoDaAtualizacao';
 
 /** Sem disputar rede e processador com o Painel e o login automático. */
 const ESPERA_PARA_A_PRIMEIRA_CONSULTA_MS = 30_000;
@@ -37,6 +42,17 @@ let instalarAoBaixar = false;
 let notificacao: Notification | null = null;
 /** O `before-quit` do `main.ts` segura a saída e a repete depois de parar o backend. */
 let instalacaoAvisada = false;
+/** O que o menu Ajuda mostra: verificando, baixando, pronta ou falhou. */
+let estado: EstadoDaAtualizacao = { fase: 'parada' };
+
+function mudarEstado(novo: EstadoDaAtualizacao): void {
+  estado = novo;
+  aoMudar();
+}
+
+export function estadoDaAtualizacao(): EstadoDaAtualizacao {
+  return estado;
+}
 
 function arquivoDaPreferencia(): string {
   return join(app.getPath('userData'), 'atualizacao.json');
@@ -77,6 +93,12 @@ function consultar(): void {
   autoUpdater.checkForUpdates().catch((err: Error) => {
     logEvento('atualizacao-consulta-falhou', { erro: err.message });
   });
+}
+
+/** O "Tentar atualizar de novo" do menu Ajuda, depois de uma falha. */
+export function tentarAtualizarDeNovo(): void {
+  logEvento('atualizacao-tentar-de-novo');
+  consultar();
 }
 
 function iniciarConsultas(): void {
@@ -208,17 +230,32 @@ export async function procurarAtualizacoes(): Promise<void> {
   }
 }
 
+/**
+ * Estado do menu a cada passo. Com uma versão já baixada, a consulta seguinte (a cada 6 h) não
+ * apaga o "pronta": quem manda no menu é a versão que já pode ser instalada.
+ */
 function registrarEventos(): void {
+  autoUpdater.on('checking-for-update', () => {
+    if (!versaoPronta) mudarEstado({ fase: 'verificando' });
+  });
   autoUpdater.on('update-available', ({ version }) => {
     logEvento('atualizacao-disponivel', { versao: version });
+    if (!versaoPronta) mudarEstado({ fase: 'baixando', versao: version, porcentagem: 0 });
+  });
+  autoUpdater.on('download-progress', ({ percent }) => {
+    if (estado.fase !== 'baixando') return;
+    const porcentagem = porcentagemInteira(percent);
+    // O evento chega várias vezes por segundo: o menu só é refeito quando o número muda.
+    if (porcentagem !== estado.porcentagem) mudarEstado({ ...estado, porcentagem });
   });
   autoUpdater.on('update-not-available', () => {
     instalarAoBaixar = false;
+    if (!versaoPronta) mudarEstado({ fase: 'parada' });
   });
   autoUpdater.on('update-downloaded', ({ version }) => {
     logEvento('atualizacao-baixada', { versao: version });
     versaoPronta = version;
-    aoMudar();
+    mudarEstado({ fase: 'pronta', versao: version });
     if (instalarAoBaixar) {
       instalarAgora();
       return;
@@ -228,6 +265,8 @@ function registrarEventos(): void {
   autoUpdater.on('error', (err) => {
     instalarAoBaixar = false;
     logEvento('atualizacao-falhou', { erro: err.message });
+    if (!versaoPronta)
+      mudarEstado({ fase: 'falhou', motivo: motivoDaFalhaDaAtualizacao(err.message) });
   });
   // Saída comum com versão baixada: o `electron-updater` instala na saída, sem reabrir.
   app.on('before-quit', () => {

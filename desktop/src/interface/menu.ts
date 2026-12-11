@@ -25,10 +25,13 @@ import {
   ATUALIZACAO_AUTOMATICA_SUPORTADA,
   alternarAtualizacaoAutomatica,
   atualizacaoAutomaticaLigada,
+  estadoDaAtualizacao,
   procurarAtualizacoes,
   reiniciarParaAtualizar,
+  tentarAtualizarDeNovo,
   versaoProntaParaInstalar,
 } from '../atualizacao';
+import { rotuloDaAtualizacao } from '../situacaoDaAtualizacao';
 import type { TabManager } from './tabs';
 
 const EH_MAC = process.platform === 'darwin';
@@ -68,6 +71,8 @@ export function montarMenu(
   const guiaBloqueada = (id: string): boolean => gerenciador?.guiaBloqueada(id) ?? false;
   const guias = (gerenciador?.guiasAbertas() ?? []).filter((guia) => !guiaBloqueada(guia.id));
   const versaoPronta = versaoProntaParaInstalar();
+  const atualizacao = estadoDaAtualizacao();
+  const situacaoDaAtualizacao = rotuloDaAtualizacao(atualizacao);
   const inspetor = preferenciasDoInspetor();
   const menu = Menu.buildFromTemplate([
     {
@@ -231,6 +236,18 @@ export function montarMenu(
           },
         },
         { type: 'separator' },
+        // Linha de estado (verificando, baixando, falhou). A versão pronta já tem o item de
+        // reiniciar logo abaixo, que diz a mesma coisa.
+        {
+          label: situacaoDaAtualizacao ?? '',
+          enabled: false,
+          visible: situacaoDaAtualizacao !== null && versaoPronta === null,
+        },
+        {
+          label: 'Tentar atualizar de novo',
+          visible: atualizacao.fase === 'falhou',
+          click: () => tentarAtualizarDeNovo(),
+        },
         {
           label: `Reiniciar para atualizar para a versão ${versaoPronta ?? ''}`,
           visible: versaoPronta !== null,

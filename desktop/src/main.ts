@@ -43,7 +43,9 @@ import {
   pushSessaoExperience,
   limparSessaoExperience,
 } from './backend/backendClient';
-import { iniciarBackend, pararBackend } from './backend/backendProcess';
+import { aoBackendSair, iniciarBackend, pararBackend } from './backend/backendProcess';
+import { backendParouSemQuerer, dicaDaBandeja } from './backend/saidaDoBackend';
+import { temaDasTelas } from './interface/temaDasTelas';
 import { autoLoginSankhya, entrarComOUsuario } from './sankhya/autoLoginSankhya';
 import { capturarTokenDeWebContents } from './sankhya/sessions';
 import { SEM_SESSAO } from './sankhya/janelaExperienceOculta';
@@ -113,6 +115,11 @@ let encerrando = false;
 /** Windows desligando ou saindo da conta: segurar o fechamento travaria o desligamento. */
 let sessaoDoWindowsEncerrando = false;
 const atalhoGlobal = new AtalhoGlobalDaBusca(() => abrirBuscaRapidaNaJanela());
+/** O backend saiu sem ninguém pedir, e o usuário ainda não o reiniciou. */
+let backendParado = false;
+let reiniciandoBackend = false;
+/** Referência forte: sem ela o coletor de lixo pode levar o aviso e o clique nele. */
+let avisoDoBackendParado: Notification | null = null;
 /** Mesmo nome que o backend lê — ver `src/rotas/seguranca/autenticacaoDoPainel.ts`. */
 const NOME_DO_COOKIE_DO_TOKEN = 'hub_token';
 
@@ -197,7 +204,9 @@ function criarJanela(): void {
   const camada = new CamadaDoHub(janelaPrincipal);
   camadaDoHub = camada;
   // Todo download, de qualquer guia, vai para a pasta Downloads e para a lista da barra.
-  definirAcompanhamentoDeDownload((item) => camada.acompanhar(item));
+  definirAcompanhamentoDeDownload((item, sessao, veioDeEnvio) =>
+    camada.acompanhar(item, sessao, veioDeEnvio),
+  );
   camada.aoMudarDownloads((lista) => {
     if (!janelaPrincipal?.isDestroyed())
       janelaPrincipal?.webContents.send('downloads:estado', lista);
@@ -218,6 +227,7 @@ function criarJanela(): void {
   // Depois de criar as tres: aplica o que estava escondido na sessao anterior.
   tabs.restaurarGuiasEscondidas();
   void tabs.carregarCadastro();
+  tabs.aoPedirReinicioDoHub(() => void reiniciarOBackend());
   new AvisosDoHub(janelaPrincipal, tabs).iniciar();
 
   // Boot com credencial salva mas sem sessão capturada: loga sozinho, sem esperar a
@@ -305,8 +315,57 @@ function abrirBuscaRapidaNaJanela(): void {
   void abrirBuscaRapida(tabs);
 }
 
+/**
+ * O backend saiu sem ninguém pedir: o Painel ficaria numa porta morta e o sino tentando de
+ * novo em silêncio. A guia Painel explica e oferece o reinício, um aviso do Windows sai uma vez
+ * e a dica da bandeja mostra o estado.
+ */
+function avisarQueOBackendParou(): void {
+  if (backendParado || reiniciandoBackend || !tabs) return;
+  backendParado = true;
+  logEvento('backend-parou-de-responder');
+  tabs.mostrarHubParado();
+  bandeja?.setToolTip(dicaDaBandeja(app.getName(), true));
+  if (!Notification.isSupported()) return;
+  avisoDoBackendParado = new Notification({
+    title: 'O HUB SNK parou de responder',
+    body: 'Clique para abrir o HUB SNK e reiniciar.',
+    icon: ICONE,
+  });
+  avisoDoBackendParado.on('click', () => {
+    mostrarJanela();
+    tabs?.mostrar('hub');
+  });
+  avisoDoBackendParado.on('close', () => (avisoDoBackendParado = null));
+  avisoDoBackendParado.show();
+}
+
+/** O "Reiniciar o HUB" da página do Painel: sobe o backend de novo e recarrega o Painel. */
+async function reiniciarOBackend(): Promise<void> {
+  // Só com o backend parado: a URL de reinício chamada à toa subiria um segundo backend.
+  if (!backendParado || reiniciandoBackend || !tabs) return;
+  reiniciandoBackend = true;
+  logEvento('backend-reinicio-pedido');
+  tabs.mostrarHubReiniciando();
+  try {
+    const resultado = await iniciarBackend();
+    if (resultado.modo === 'falhou') {
+      logEvento('backend-reinicio-falhou');
+      tabs.mostrarHubParado(`O HUB SNK não voltou: ${resultado.erro.split('\n')[0]}`);
+      return;
+    }
+    backendParado = false;
+    bandeja?.setToolTip(dicaDaBandeja(app.getName(), false));
+    await gravarTokenParaOPainel();
+    tabs.retomarHub();
+  } finally {
+    reiniciandoBackend = false;
+  }
+}
+
 function criarBandejaDoApp(): void {
   bandeja = criarBandeja({
+    dica: dicaDaBandeja(app.getName(), backendParado),
     mostrarJanela,
     abrirBusca: abrirBuscaRapidaNaJanela,
     situacaoDoAtalhoGlobal: () => atalhoGlobal.situacao,
@@ -424,15 +483,15 @@ tratarDaBarraDeGuias('comunicacao:salvarContato', async () => {
   return { ok: true };
 });
 tratarDaBarraDeGuias('comunicacao:estado', () => comunicacao?.estadoDosServicos() ?? []);
-tratarDaBarraDeGuias('comunicacao:abrirMenu', (x: number, y: number) => {
-  menuFlutuante?.abrir(() => comunicacao?.menuDeServicos() ?? null, x, y);
+tratarDaBarraDeGuias('comunicacao:abrirMenu', (x: number, y: number, porTeclado: unknown) => {
+  menuFlutuante?.abrir(() => comunicacao?.menuDeServicos() ?? null, x, y, porTeclado === true);
   return { ok: true };
 });
 
 // O menu do aplicativo continua registrado pelos atalhos; o botão só o desenha em HTML,
 // para marcar várias guias sem que ele feche a cada clique.
-tratarDaBarraDeGuias('menu:abrir', (x: number, y: number) => {
-  menuFlutuante?.abrir(() => Menu.getApplicationMenu(), x, y);
+tratarDaBarraDeGuias('menu:abrir', (x: number, y: number, porTeclado: unknown) => {
+  menuFlutuante?.abrir(() => Menu.getApplicationMenu(), x, y, porTeclado === true);
   return { ok: true };
 });
 
@@ -454,6 +513,9 @@ tratarDaCamada('camada:abrirDownload', (id: unknown) => ({
 }));
 tratarDaCamada('camada:mostrarNaPasta', (id: unknown) => ({
   ok: camadaDoHub?.mostrarNaPasta(Number(id)) ?? false,
+}));
+tratarDaCamada('camada:tentarDeNovo', (id: unknown) => ({
+  ok: camadaDoHub?.tentarDeNovo(Number(id)) ?? false,
 }));
 tratarDaCamada('camada:limparDownloads', () => {
   camadaDoHub?.limparConcluidos();
@@ -494,6 +556,13 @@ tratarDaBarraDeBusca('barraDeBusca:fechar', () => {
 
 tratarDaBarraDeGuias('tabs:mostrar', (id: string) => ({ ok: tabs?.mostrar(id) ?? false }));
 tratarDaBarraDeGuias('guias:estado', () => tabs?.guiasAbertas() ?? []);
+tratarDaBarraDeGuias('guias:carga', () => tabs?.estadosDasGuias() ?? {});
+
+// Qualquer tela local pede o tema, síncrono no preload: ele não é segredo, e as páginas de
+// fora não têm ponte.
+ipcMain.on('tema:atual', (evento) => {
+  evento.returnValue = temaDasTelas();
+});
 tratarDaBarraDeGuias('tabs:recarregar', (id: string) => ({ ok: tabs?.recarregar(id) ?? false }));
 tratarDaBarraDeGuias('links:fechar', (origin: string) => ({
   ok: tabs?.fecharAbaCliente(origin) ?? false,
@@ -587,6 +656,10 @@ app.whenReady().then(async () => {
     logEvento('backend-falhou-no-boot');
     dialog.showErrorBox('HUB SNK — o backend não subiu', backend.erro);
   }
+  aoBackendSair((saida) => {
+    const appEncerrando = encerrando || sessaoDoWindowsEncerrando;
+    if (backendParouSemQuerer({ ...saida, appEncerrando })) avisarQueOBackendParou();
+  });
   // Depois do backend: o aviso vira notificação no sino, que mora nele.
   cofre.aoSuspenderLoginAutomatico((desde) => void avisarLoginAutomaticoSuspenso(desde));
 

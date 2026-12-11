@@ -9,6 +9,16 @@
  */
 import { contextBridge, ipcRenderer } from 'electron';
 
+/*
+ * Tema do Painel nesta tela (aplicado por `telas/tema.js`). Repetido em cada preload porque o
+ * preload com sandbox não importa arquivo local.
+ */
+contextBridge.exposeInMainWorld('temaHub', {
+  /** Lido na carga do preload, síncrono: a tela já nasce no tema certo, sem piscar. */
+  inicial: ipcRenderer.sendSync('tema:atual') as unknown,
+  aoMudar: (cb: (tema: string) => void) => ipcRenderer.on('tema:mudou', (_e, tema) => cb(tema)),
+});
+
 contextBridge.exposeInMainWorld('hub', {
   tabs: {
     mostrar: (id: string) => ipcRenderer.invoke('tabs:mostrar', id),
@@ -24,6 +34,10 @@ contextBridge.exposeInMainWorld('hub', {
     aoAtualizar: (cb: (guias: Array<{ id: string; rotulo: string; visivel: boolean }>) => void) =>
       ipcRenderer.on('guias:estado', (_e, guias) => cb(guias)),
     estado: () => ipcRenderer.invoke('guias:estado'),
+    /** Guias com estado a mostrar (`carregando`, `erro`, `pede-login`), por id. */
+    carga: () => ipcRenderer.invoke('guias:carga'),
+    aoMudarCarga: (cb: (estados: Record<string, string>) => void) =>
+      ipcRenderer.on('guias:carga', (_e, estados) => cb(estados)),
   },
   links: {
     listar: () => ipcRenderer.invoke('links:lista'),
@@ -61,8 +75,12 @@ contextBridge.exposeInMainWorld('hub', {
     abrirRelato: () => ipcRenderer.invoke('atalhos:relato'),
   },
   menu: {
-    /** Abre o menu do aplicativo na posição informada (coordenadas da janela). */
-    abrir: (x: number, y: number) => ipcRenderer.invoke('menu:abrir', x, y),
+    /**
+     * Abre o menu do aplicativo na posição informada (coordenadas da janela). Aberto pelo
+     * teclado, o foco já vai para o primeiro item.
+     */
+    abrir: (x: number, y: number, porTeclado: boolean) =>
+      ipcRenderer.invoke('menu:abrir', x, y, porTeclado),
   },
   comunicacao: {
     /** Abre o serviço no painel de meia tela, ou o esconde se já estiver aberto. */
@@ -76,7 +94,8 @@ contextBridge.exposeInMainWorld('hub', {
     estado: () => ipcRenderer.invoke('comunicacao:estado'),
     aoMudarServicos: (cb: (servicos: Array<{ servico: string; habilitado: boolean }>) => void) =>
       ipcRenderer.on('comunicacao:servicos', (_e, servicos) => cb(servicos)),
-    abrirMenu: (x: number, y: number) => ipcRenderer.invoke('comunicacao:abrirMenu', x, y),
+    abrirMenu: (x: number, y: number, porTeclado: boolean) =>
+      ipcRenderer.invoke('comunicacao:abrirMenu', x, y, porTeclado),
     /** Lê a conversa aberta no WhatsApp/Chat e leva o contato para o HUB salvar. */
     salvarContato: () => ipcRenderer.invoke('comunicacao:salvarContato'),
     /** `exata` falso: o serviço só diz que há não lidas, sem quantas (o Chat). */
@@ -97,7 +116,9 @@ contextBridge.exposeInMainWorld('hub', {
           recebidos: number;
           total: number;
           estado: 'baixando' | 'concluido' | 'cancelado' | 'interrompido';
+          motivo: string;
           sumiu: boolean;
+          podeTentarDeNovo: boolean;
         }>,
       ) => void,
     ) => ipcRenderer.on('downloads:estado', (_e, lista) => cb(lista)),

@@ -95,6 +95,8 @@ export class MenuFlutuante {
   #camada: WebContentsView | null = null;
   #obterMenu: ObterMenu | null = null;
   #posicao = { x: 0, y: 0 };
+  /** Aberto pelo teclado: o foco vai para o primeiro item, e as setas andam dali. */
+  #focarPrimeiro = false;
 
   constructor(janela: BrowserWindow) {
     this.#janela = janela;
@@ -109,9 +111,10 @@ export class MenuFlutuante {
    * `obterMenu` é chamado de novo a cada caixa marcada: o menu do aplicativo é
    * reconstruído quando uma guia muda, então o objeto de antes já não vale.
    */
-  abrir(obterMenu: ObterMenu, x: number, y: number): void {
+  abrir(obterMenu: ObterMenu, x: number, y: number, porTeclado = false): void {
     this.#obterMenu = obterMenu;
     this.#posicao = { x: Math.round(x), y: Math.round(y) };
+    this.#focarPrimeiro = porTeclado;
     const camada = this.#camada ?? this.#criarCamada();
     const [largura, altura] = this.#janela.getContentSize();
     // Readicionar leva a camada para o topo, acima de guia ou painel abertos depois dela.
@@ -128,6 +131,8 @@ export class MenuFlutuante {
     if (!this.#camada?.getVisible()) return;
     this.#camada.setVisible(false);
     this.#obterMenu = null;
+    // O foco volta para a barra, no botão que abriu o menu: quem usa o teclado não se perde.
+    this.#janela.webContents.focus();
   }
 
   /** Caixa de marcar mantém o menu aberto; o resto fecha antes de executar. */
@@ -171,6 +176,7 @@ export class MenuFlutuante {
     if (!menu || !camada) return;
     camada.webContents.send('menuFlutuante:mostrar', {
       itens: itensDoMenu(menu),
+      focarPrimeiro: this.#focarPrimeiro,
       ...this.#posicao,
     });
   }

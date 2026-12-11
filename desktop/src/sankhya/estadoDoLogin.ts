@@ -74,6 +74,7 @@ export class EstadoDoLogin {
   readonly #avisar: (pedido: PedidoAoUsuario) => void;
   readonly #agora: () => Date;
   readonly #guarda: GuardaDosPedidos | undefined;
+  readonly #ouvintes = new Set<() => void>();
 
   constructor({ avisar, agora = () => new Date(), guarda }: DependenciasDoEstadoDoLogin) {
     this.#avisar = avisar;
@@ -90,6 +91,11 @@ export class EstadoDoLogin {
     this.#pedidos.set(sistema, pedido);
     this.#gravar();
     this.#avisar(pedido);
+  }
+
+  /** Pedido aberto ou concluído: a barra de guias marca a guia que pede login. */
+  aoMudarPedidos(ouvinte: () => void): void {
+    this.#ouvintes.add(ouvinte);
   }
 
   pedido(sistema: SistemaDoLogin): PedidoAoUsuario | undefined {
@@ -170,5 +176,6 @@ export class EstadoDoLogin {
 
   #gravar(): void {
     this.#guarda?.gravar([...this.#pedidos.values()]);
+    for (const ouvinte of this.#ouvintes) ouvinte();
   }
 }

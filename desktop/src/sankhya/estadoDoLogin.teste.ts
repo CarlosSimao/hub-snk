@@ -74,6 +74,20 @@ describe('EstadoDoLogin — pedido ao usuário', () => {
     assert.equal(avisos.length, 2);
   });
 
+  it('avisa quem acompanha os pedidos ao abrir e ao concluir, e não no pedido repetido', () => {
+    const { estado } = montar();
+    let mudancas = 0;
+    estado.aoMudarPedidos(() => mudancas++);
+
+    estado.pedirAoUsuario('sankhya-erp', 'codigo', '');
+    estado.pedirAoUsuario('sankhya-erp', 'google', '');
+    assert.equal(mudancas, 1);
+
+    estado.concluirLogin('sankhya-erp');
+    estado.concluirLogin('sankhya-erp');
+    assert.equal(mudancas, 2);
+  });
+
   it('aguardando código: nenhuma tentativa até alguém entrar', () => {
     const { estado } = montar();
     const vencido = horario(-UMA_HORA_MS);

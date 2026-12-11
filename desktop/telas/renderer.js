@@ -1,19 +1,56 @@
 'use strict';
 
-const botoesFixos = document.querySelectorAll('#abas button[data-id]');
+const containerGuias = document.getElementById('guias');
+const botoesFixos = document.querySelectorAll('#abas [role="tab"]');
 const containerClientes = document.getElementById('abasClientes');
 const containerAvulsas = document.getElementById('abasAvulsas');
 let abaAtiva = 'hub';
+/** Estado de carga de cada guia, vindo do shell: `carregando`, `erro` ou `pede-login`. */
+let estadosDasGuias = {};
+
+/** Nome que o leitor de tela lê junto da guia, e a dica do ponto ao parar o mouse em cima. */
+const DESCRICAO_DO_ESTADO = {
+  carregando: { nome: 'carregando', dica: 'Carregando…' },
+  erro: { nome: 'não carregou', dica: 'Não carregou: abra a guia para ver o motivo' },
+  'pede-login': { nome: 'pede login', dica: 'O Sankhya pede login nesta guia' },
+};
+
+/** O elemento com `data-id`: o botão da guia fixa ou a moldura da guia que fecha. */
+function elementosDasGuias() {
+  return containerGuias.querySelectorAll('[data-id]');
+}
+
+/** O botão com o papel de guia dentro do elemento (ou ele mesmo, na guia fixa). */
+function botaoDaGuia(elemento) {
+  return elemento.matches('[role="tab"]') ? elemento : elemento.querySelector('[role="tab"]');
+}
+
+function guiasVisiveis() {
+  return [...containerGuias.querySelectorAll('[role="tab"]')].filter(
+    (botao) => !botao.closest('[hidden]'),
+  );
+}
+
+/** Uma guia só entra no Tab: a ativa, ou a primeira visível quando nenhuma está na tela. */
+function atualizarFocoDasGuias() {
+  const visiveis = guiasVisiveis();
+  const alvo =
+    visiveis.find((botao) => botao.getAttribute('aria-selected') === 'true') ?? visiveis[0];
+  for (const botao of containerGuias.querySelectorAll('[role="tab"]')) {
+    botao.tabIndex = botao === alvo ? 0 : -1;
+  }
+}
 
 function marcarAtiva(id) {
   abaAtiva = id;
-  for (const botao of botoesFixos) {
-    botao.classList.toggle('ativa', botao.dataset.id === id);
+  for (const elemento of elementosDasGuias()) {
+    const ativa = elemento.dataset.id === id;
+    elemento.classList.toggle('ativa', ativa);
+    botaoDaGuia(elemento).setAttribute('aria-selected', String(ativa));
   }
-  for (const botao of document.querySelectorAll('#barra .aba-cliente')) {
-    botao.classList.toggle('ativa', botao.dataset.id === id);
-  }
+  atualizarFocoDasGuias();
   atualizarBarraDeEndereco();
+  atualizarRecarregar();
 }
 
 async function mostrarAba(id) {
@@ -31,7 +68,74 @@ for (const botao of botoesFixos) {
   botao.addEventListener('click', () => mostrarAba(botao.dataset.id));
 }
 
+/*
+ * Teclado na lista de guias, como numa lista de guias de verdade: setas e Home/End andam entre
+ * as guias visíveis, Enter ou espaço abre a guia focada e Delete fecha a que tem ×.
+ */
+const PASSO_DA_SETA = { ArrowRight: 1, ArrowLeft: -1 };
+
+function guiaDestinoDaTecla(tecla, visiveis, indice) {
+  if (tecla in PASSO_DA_SETA) {
+    return visiveis[(indice + PASSO_DA_SETA[tecla] + visiveis.length) % visiveis.length];
+  }
+  if (tecla === 'Home') return visiveis[0];
+  if (tecla === 'End') return visiveis[visiveis.length - 1];
+  return null;
+}
+
+containerGuias.addEventListener('keydown', (evento) => {
+  const atual = evento.target.closest('[role="tab"]');
+  if (!atual) return;
+  if (evento.key === 'Delete') {
+    const fechar = atual.parentElement.querySelector('.fechar');
+    if (!fechar) return;
+    evento.preventDefault();
+    fechar.click();
+    return;
+  }
+  const visiveis = guiasVisiveis();
+  const destino = guiaDestinoDaTecla(evento.key, visiveis, visiveis.indexOf(atual));
+  if (!destino) return;
+  evento.preventDefault();
+  for (const botao of visiveis) botao.tabIndex = botao === destino ? 0 : -1;
+  destino.focus();
+});
+
+/** Ponto de estado ao lado do nome da guia; some quando a guia está quieta. */
+function aplicarIndicador(elemento) {
+  const botao = botaoDaGuia(elemento);
+  const estado = estadosDasGuias[elemento.dataset.id];
+  let indicador = botao.querySelector('.indicador');
+  if (!estado) {
+    indicador?.remove();
+    return;
+  }
+  if (!indicador) {
+    indicador = document.createElement('span');
+    indicador.setAttribute('role', 'img');
+    botao.appendChild(indicador);
+  }
+  indicador.className = `indicador ${estado}`;
+  indicador.setAttribute('aria-label', DESCRICAO_DO_ESTADO[estado].nome);
+  indicador.title = DESCRICAO_DO_ESTADO[estado].dica;
+}
+
+function aplicarIndicadores() {
+  for (const elemento of elementosDasGuias()) aplicarIndicador(elemento);
+  atualizarRecarregar();
+}
+
+window.hub.guias.aoMudarCarga((estados) => {
+  estadosDasGuias = estados;
+  aplicarIndicadores();
+});
+window.hub.guias.carga().then((estados) => {
+  estadosDasGuias = estados;
+  aplicarIndicadores();
+});
+
 const botaoRecarregar = document.getElementById('recarregar');
+const DICA_DO_RECARREGAR = 'Recarregar a guia ativa (Shift+clique: sem cache)';
 botaoRecarregar.addEventListener('click', (evento) => {
   // Shift+clique é o Ctrl+F5: busca tudo de novo no servidor, sem o cache.
   if (evento.shiftKey) {
@@ -39,71 +143,129 @@ botaoRecarregar.addEventListener('click', (evento) => {
   } else {
     window.hub.tabs.recarregar(abaAtiva);
   }
-  // Remover e forçar reflow reinicia a animação mesmo em cliques seguidos.
-  botaoRecarregar.classList.remove('girando');
-  void botaoRecarregar.offsetWidth;
-  botaoRecarregar.classList.add('girando');
 });
+
+/** Gira enquanto a guia ativa carrega de verdade, e não um tanto fixo por clique. */
+function atualizarRecarregar() {
+  const carregando = estadosDasGuias[abaAtiva] === 'carregando';
+  botaoRecarregar.classList.toggle('girando', carregando);
+  botaoRecarregar.title = carregando ? `Carregando… ${DICA_DO_RECARREGAR}` : DICA_DO_RECARREGAR;
+}
 
 document.getElementById('wiki').addEventListener('click', () => window.hub.atalhos.abrirWiki());
 document.getElementById('ajuda').addEventListener('click', () => window.hub.atalhos.abrirRelato());
 
+/*
+ * Botão de downloads: pulsa enquanto baixa e ganha um ponto vermelho quando um download falha,
+ * até a lista ser aberta — a falha fica à vista mesmo com a lista fechada.
+ */
 const botaoBaixados = document.getElementById('baixados');
+const falhasJaVistas = new Set();
+let downloads = [];
+
+function falhou(download) {
+  return download.estado === 'interrompido';
+}
+
 function atualizarBotaoDeDownloads(lista) {
+  downloads = lista;
   // Como no navegador: só aparece depois do primeiro download.
   botaoBaixados.hidden = lista.length === 0;
   botaoBaixados.classList.toggle(
     'baixando',
     lista.some((d) => d.estado === 'baixando'),
   );
+  const falhaNova = lista.some((d) => falhou(d) && !falhasJaVistas.has(d.id));
+  botaoBaixados.classList.toggle('falhou', falhaNova);
+  const rotulo = falhaNova ? 'Downloads: um download falhou' : 'Downloads';
+  botaoBaixados.title = rotulo;
+  botaoBaixados.setAttribute('aria-label', rotulo);
 }
 botaoBaixados.addEventListener('click', () => {
+  for (const download of downloads) if (falhou(download)) falhasJaVistas.add(download.id);
+  atualizarBotaoDeDownloads(downloads);
   const { right, bottom } = botaoBaixados.getBoundingClientRect();
   window.hub.downloads.abrir(right, bottom);
 });
 window.hub.downloads.aoAtualizar(atualizarBotaoDeDownloads);
 window.hub.downloads.estado().then(atualizarBotaoDeDownloads);
 
+/** Clique vindo do Enter ou do espaço (`detail` zero): o menu abre com o foco no primeiro item. */
+function abertoPeloTeclado(evento) {
+  return evento.detail === 0;
+}
+
 document.getElementById('menu').addEventListener('click', (evento) => {
   const { left, bottom } = evento.currentTarget.getBoundingClientRect();
-  window.hub.menu.abrir(left, bottom);
+  window.hub.menu.abrir(left, bottom, abertoPeloTeclado(evento));
 });
 
-/** Guia de cliente ou avulsa: rótulo que ativa e `×` que fecha. */
+/**
+ * Guia de cliente ou avulsa: a moldura leva o rótulo, que é a guia de verdade (botão com o
+ * papel de guia), e o × que fecha. O × fica fora do Tab: pelo teclado, Delete fecha.
+ */
 function criarGuiaFechavel(id, titulo, visivel, fecharGuia) {
-  const botao = document.createElement('span');
-  botao.className = 'aba-cliente' + (id === abaAtiva ? ' ativa' : '');
-  botao.dataset.id = id;
-  definirVisibilidade(botao, visivel);
+  const moldura = document.createElement('span');
+  moldura.className = 'guia aba-cliente' + (id === abaAtiva ? ' ativa' : '');
+  moldura.dataset.id = id;
+  definirVisibilidade(moldura, visivel);
 
+  const guia = document.createElement('button');
+  guia.type = 'button';
+  guia.setAttribute('role', 'tab');
+  guia.setAttribute('aria-selected', String(id === abaAtiva));
+  guia.title = titulo;
   const rotulo = document.createElement('span');
+  rotulo.className = 'rotulo';
   rotulo.textContent = titulo;
-  rotulo.title = titulo;
-  rotulo.addEventListener('click', () => mostrarAba(id));
-  botao.appendChild(rotulo);
+  guia.appendChild(rotulo);
+  guia.addEventListener('click', () => mostrarAba(id));
+  moldura.appendChild(guia);
 
-  const fechar = document.createElement('span');
+  const fechar = document.createElement('button');
+  fechar.type = 'button';
   fechar.className = 'fechar';
+  fechar.tabIndex = -1;
   fechar.textContent = '×';
-  fechar.title = 'Fechar';
+  fechar.title = 'Fechar (Delete)';
+  fechar.setAttribute('aria-label', `Fechar ${titulo}`);
   fechar.addEventListener('click', async (evento) => {
     evento.stopPropagation();
     await fecharGuia(id);
   });
-  botao.appendChild(fechar);
-  return botao;
+  moldura.appendChild(fechar);
+  aplicarIndicador(moldura);
+  return moldura;
+}
+
+/**
+ * Redesenha uma fileira de guias sem tirar o foco de quem usa o teclado: ele volta para a
+ * mesma guia (ou o mesmo ×), pelo id. Se a guia saiu (fechada pelo Delete), vai para a guia
+ * que entra no Tab.
+ */
+function redesenharMantendoFoco(container, redesenhar) {
+  const focado = container.contains(document.activeElement) ? document.activeElement : null;
+  const id = focado?.closest('[data-id]')?.dataset.id;
+  const noFechar = focado?.classList.contains('fechar') ?? false;
+  redesenhar();
+  atualizarFocoDasGuias();
+  if (!focado) return;
+  const moldura = id ? container.querySelector(`[data-id="${CSS.escape(id)}"]`) : null;
+  const alvo = moldura?.querySelector(noFechar ? '.fechar' : '[role="tab"]');
+  (alvo ?? containerGuias.querySelector('[role="tab"][tabindex="0"]'))?.focus();
 }
 
 function renderizarAbasClientes(lista) {
-  containerClientes.innerHTML = '';
   // A barra pode crescer (quebrar linha) conforme guias de cliente abrem/fecham — o
   // shell reposiciona as WebContentsView pela altura informada, então precisa saber.
   setTimeout(informarAlturaTopo, 0);
-  for (const { origin, titulo, visivel } of lista) {
-    containerClientes.appendChild(
-      criarGuiaFechavel(origin, titulo, visivel, window.hub.links.fechar),
-    );
-  }
+  redesenharMantendoFoco(containerClientes, () =>
+    containerClientes.replaceChildren(
+      ...lista.map(({ origin, titulo, visivel }) =>
+        criarGuiaFechavel(origin, titulo, visivel, window.hub.links.fechar),
+      ),
+    ),
+  );
 }
 
 window.hub.links.aoAtualizarLista(renderizarAbasClientes);
@@ -142,12 +304,16 @@ function atualizarBarraDeEndereco() {
 
 function renderizarAbasAvulsas(lista) {
   abasAvulsas = lista;
-  containerAvulsas.innerHTML = '';
-  for (const { id, titulo, visivel } of lista) {
-    const guia = criarGuiaFechavel(id, titulo, visivel, window.hub.avulsas.fechar);
-    guia.classList.add('aba-avulsa');
-    containerAvulsas.appendChild(guia);
-  }
+  // Chega a cada navegação da guia avulsa: sem manter o foco, as setas paravam de andar.
+  redesenharMantendoFoco(containerAvulsas, () =>
+    containerAvulsas.replaceChildren(
+      ...lista.map(({ id, titulo, visivel }) => {
+        const guia = criarGuiaFechavel(id, titulo, visivel, window.hub.avulsas.fechar);
+        guia.classList.add('aba-avulsa');
+        return guia;
+      }),
+    ),
+  );
   atualizarBarraDeEndereco();
   setTimeout(informarAlturaTopo, 0);
 }
@@ -184,7 +350,7 @@ window.hub.tabs.aoMostrar(marcarAtiva);
 
 // Clique direito em qualquer guia: recarregar, com ou sem cache, aquela guia — não a ativa.
 document.getElementById('barra').addEventListener('contextmenu', (evento) => {
-  const guia = evento.target.closest('#abas button[data-id], .aba-cliente[data-id]');
+  const guia = evento.target.closest('#guias [data-id]');
   if (!guia) return;
   evento.preventDefault();
   window.hub.tabs.abrirMenuDaGuia(guia.dataset.id, evento.clientX, evento.clientY);
@@ -205,12 +371,9 @@ informarAlturaTopo();
  */
 function aplicarEstadoDasGuias(guias) {
   for (const { id, visivel } of guias) {
-    const seletorDoId = `[data-id="${CSS.escape(id)}"]`;
-    const botao = document.querySelector(
-      `#abas button${seletorDoId}, #barra .aba-cliente${seletorDoId}`,
-    );
-    definirVisibilidade(botao, visivel);
+    definirVisibilidade(containerGuias.querySelector(`[data-id="${CSS.escape(id)}"]`), visivel);
   }
+  atualizarFocoDasGuias();
   setTimeout(informarAlturaTopo, 0);
 }
 
@@ -293,7 +456,7 @@ window.hub.comunicacao.estado().then(aplicarServicosHabilitados);
 
 document.getElementById('configurarServicos').addEventListener('click', (evento) => {
   const { right, top } = evento.currentTarget.getBoundingClientRect();
-  window.hub.comunicacao.abrirMenu(right, top);
+  window.hub.comunicacao.abrirMenu(right, top, abertoPeloTeclado(evento));
 });
 
 /*

@@ -6,7 +6,7 @@
  * `portal.boavista.example` é respondido por uma página de exemplo local, e a página
  * inicial da guia nova (o Google) por uma página em branco.
  */
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -15,10 +15,13 @@ const INTERVALO_DE_PROCURA_MS = 100;
 const PORTAL = 'portal.boavista.example';
 const PARTICAO_DA_GUIA_NOVA = 'persist:hub-navegacao-avulsa';
 const PARTICAO_DO_LINK = `link:https://${PORTAL}`;
-const PASTA_DE_DOWNLOADS = join(
-  tmpdir(),
-  `hub-snk-captura-${process.env['CAPTURA_INSTANCIA'] ?? 0}-downloads`,
-);
+const INSTANCIA = Number(process.env['CAPTURA_INSTANCIA'] ?? 0);
+const PASTA_DE_DOWNLOADS = join(tmpdir(), `hub-snk-captura-${INSTANCIA}-downloads`);
+/** Endereço sem DNS: a guia cai na página "Não foi possível carregar". */
+const ENDERECO_QUE_NAO_CARREGA = 'http://inexistente.example/';
+/** Mesmos caminhos e porta de `capturar.mjs`: o pedido de encerrar leva o token do shell. */
+const TOKEN_DO_SHELL = join(tmpdir(), `hub-snk-captura-${INSTANCIA}`, 'ipc', 'desktop-token.txt');
+const URL_DO_BACKEND = `http://127.0.0.1:${4120 + INSTANCIA * 10}`;
 
 const PAGINA_DE_EXEMPLO = `<!doctype html>
 <html lang="pt-BR">
@@ -44,6 +47,7 @@ const PAGINA_DE_EXEMPLO = `<!doctype html>
         <li>#1039 — Relatório de rebanho sem a coluna de lote</li>
       </ul>
       <a href="/relatorio-de-chamados.pdf">Baixar o relatório de chamados (PDF)</a>
+      <a href="/planilha-de-lotes.xlsx">Baixar a planilha de lotes</a>
     </div>
   </main>
   <footer>Página de exemplo da wiki do HUB SNK.</footer>
@@ -90,6 +94,22 @@ async function servirPaginasDeExemplo(aplicativo) {
         const sessao = session.fromPartition(particao);
         sessao.protocol.handle('https', (requisicao) => {
           const { hostname, pathname } = new URL(requisicao.url);
+          // A planilha corta no meio: é o download que falha.
+          if (hostname === portal && pathname.endsWith('.xlsx')) {
+            const corpo = new ReadableStream({
+              start(controle) {
+                controle.enqueue(new Uint8Array(4096));
+                setTimeout(() => controle.error(new Error('conexão caiu')), 300);
+              },
+            });
+            return new Response(corpo, {
+              headers: {
+                'content-type': 'application/octet-stream',
+                'content-length': '16384',
+                'content-disposition': 'attachment; filename="planilha-de-lotes.xlsx"',
+              },
+            });
+          }
           if (hostname === portal && pathname.endsWith('.pdf')) {
             return new Response('%PDF-1.4\n% exemplo\n', {
               headers: {
@@ -116,12 +136,50 @@ async function servirPaginasDeExemplo(aplicativo) {
   );
 }
 
-/** Baixa o PDF da página de exemplo pela própria guia, como o clique no link faria. */
-async function baixarDoPortal(aplicativo) {
-  await aplicativo.evaluate(({ webContents }, portal) => {
-    const guia = webContents.getAllWebContents().find((w) => w.getURL().includes(portal));
-    guia.downloadURL(`https://${portal}/relatorio-de-chamados.pdf`);
-  }, PORTAL);
+/** Baixa um arquivo da página de exemplo pela própria guia, como o clique no link faria. */
+async function baixarDoPortal(aplicativo, arquivo = 'relatorio-de-chamados.pdf') {
+  await aplicativo.evaluate(
+    ({ webContents }, [portal, caminho]) => {
+      const guia = webContents.getAllWebContents().find((w) => w.getURL().includes(portal));
+      guia.downloadURL(`https://${portal}/${caminho}`);
+    },
+    [PORTAL, arquivo],
+  );
+}
+
+/** Só depois da página inicial da guia nova carregada o Voltar tem para onde voltar. */
+async function esperarPaginaInicialDaGuiaNova(aplicativo) {
+  await aplicativo.evaluate(async ({ webContents }) => {
+    for (let tentativa = 0; tentativa < 100; tentativa++) {
+      const guia = webContents.getAllWebContents().find((w) => w.getURL().includes('google.com'));
+      if (guia && !guia.isLoading()) return;
+      await new Promise((pronto) => setTimeout(pronto, 100));
+    }
+    throw new Error('A guia nova não carregou a página inicial.');
+  });
+}
+
+/** A página do shell (`data:`) aberta numa guia, com o texto pedido. */
+async function paginaDoShell(aplicativo, texto) {
+  const limite = Date.now() + ESPERA_DA_TELA_MS * 4;
+  while (Date.now() < limite) {
+    for (const pagina of aplicativo.context().pages()) {
+      if (!pagina.url().startsWith('data:text/html')) continue;
+      const conteudo = await pagina.textContent('body').catch(() => '');
+      if (conteudo?.includes(texto)) return pagina;
+    }
+    await new Promise((pronto) => setTimeout(pronto, INTERVALO_DE_PROCURA_MS));
+  }
+  throw new Error(`A página "${texto}" não apareceu.`);
+}
+
+/** Encerra o backend como se ele tivesse caído: o shell não pediu, então avisa. */
+async function derrubarBackend() {
+  const resposta = await fetch(`${URL_DO_BACKEND}/api/sistema/encerrar`, {
+    method: 'POST',
+    headers: { 'x-hub-token': readFileSync(TOKEN_DO_SHELL, 'utf8').trim() },
+  });
+  if (!resposta.ok) throw new Error(`O backend recusou o encerramento: HTTP ${resposta.status}`);
 }
 
 export async function roteiro({ painel, aplicativo, print }) {
@@ -140,7 +198,12 @@ export async function roteiro({ painel, aplicativo, print }) {
 
   await servirPaginasDeExemplo(aplicativo);
 
-  // Guias fixas
+  // Guias fixas (sem nenhuma ainda carregando, para o print não depender da rede)
+  await moldura
+    .locator('#guias .indicador.carregando')
+    .first()
+    .waitFor({ state: 'detached', timeout: ESPERA_DA_TELA_MS * 6 })
+    .catch(() => undefined);
   await printNoAplicativo('guias-fixas-01-barra', [moldura.locator('#abas')]);
 
   // Sankhya Web Connection: no Actions ele não roda e o indicador sai desligado; numa
@@ -186,15 +249,7 @@ export async function roteiro({ painel, aplicativo, print }) {
   await printNoAplicativo('nova-guia-01-botao', [moldura.locator('#novaGuia')]);
   await moldura.click('#novaGuia');
   await moldura.locator('#barraEndereco:not([hidden])').waitFor();
-  // Só depois da página inicial carregada o Voltar tem para onde voltar.
-  await aplicativo.evaluate(async ({ webContents }) => {
-    for (let tentativa = 0; tentativa < 100; tentativa++) {
-      const guia = webContents.getAllWebContents().find((w) => w.getURL().includes('google.com'));
-      if (guia && !guia.isLoading()) return;
-      await new Promise((pronto) => setTimeout(pronto, 100));
-    }
-    throw new Error('A guia nova não carregou a página inicial.');
-  });
+  await esperarPaginaInicialDaGuiaNova(aplicativo);
   await moldura.fill('#endereco', PORTAL);
   await moldura.press('#endereco', 'Enter');
   await moldura.locator('.aba-avulsa', { hasText: 'Portal de chamados' }).waitFor();
@@ -221,6 +276,19 @@ export async function roteiro({ painel, aplicativo, print }) {
   await printNoAplicativo('downloads-02-lista', [camada.locator('#downloads')]);
   await camada.keyboard.press('Escape');
 
+  // Download que falha: o aviso de canto e o ponto vermelho no botão
+  await baixarDoPortal(aplicativo, 'planilha-de-lotes.xlsx');
+  await moldura.locator('#baixados.falhou').waitFor();
+  await camada.locator('#aviso.perigo:not([hidden])').waitFor();
+  await printNoAplicativo('downloads-03-falhou', [
+    moldura.locator('#baixados'),
+    camada.locator('#aviso'),
+  ]);
+  await moldura.click('#baixados');
+  await camada.locator('#downloads:not([hidden]) .tentar').waitFor();
+  await printNoAplicativo('downloads-04-tentar-de-novo', [camada.locator('.linha.falha')]);
+  await camada.keyboard.press('Escape');
+
   // Fechar e recarregar
   await printNoAplicativo('fechar-e-recarregar-01-botoes', [
     moldura.locator('.aba-avulsa .fechar'),
@@ -231,6 +299,29 @@ export async function roteiro({ painel, aplicativo, print }) {
   await itemDoMenu(menu, 'Recarregar sem cache').waitFor();
   await printNoAplicativo('fechar-e-recarregar-02-menu', [menu.locator('#menu')]);
   await menu.keyboard.press('Escape');
+  await moldura.click('.aba-avulsa .fechar');
+  await moldura.locator('.aba-avulsa').waitFor({ state: 'detached' });
+
+  // Guia que não carrega
+  await moldura.click('#novaGuia');
+  await moldura.locator('#barraEndereco:not([hidden])').waitFor();
+  await esperarPaginaInicialDaGuiaNova(aplicativo);
+  await moldura.fill('#endereco', ENDERECO_QUE_NAO_CARREGA);
+  await moldura.press('#endereco', 'Enter');
+  await moldura.locator('.aba-avulsa .indicador.erro').waitFor();
+  const paginaDeFalha = await paginaDoShell(aplicativo, 'Não foi possível carregar');
+  await printNoAplicativo('guia-que-nao-carrega-01-pagina', [
+    moldura.locator('.aba-avulsa'),
+    paginaDeFalha.locator('a.botao'),
+  ]);
+  // Confere o "Tentar de novo" (falha de novo, sem abrir o endereço no navegador) e que a
+  // falha sai do histórico: o Voltar leva à página inicial da guia.
+  await paginaDeFalha.click('a.botao');
+  await moldura.locator('.aba-avulsa .indicador.carregando').waitFor({ state: 'detached' });
+  await moldura.locator('.aba-avulsa .indicador.erro').waitFor();
+  await moldura.click('#voltar');
+  await moldura.locator('.aba-avulsa', { hasText: 'Nova guia' }).waitFor();
+  await moldura.locator('.aba-avulsa .indicador.erro').waitFor({ state: 'detached' });
   await moldura.click('.aba-avulsa .fechar');
   await moldura.locator('.aba-avulsa').waitFor({ state: 'detached' });
 
@@ -247,4 +338,15 @@ export async function roteiro({ painel, aplicativo, print }) {
   await painel.locator('a.recurso-nome', { hasText: 'Portal de chamados' }).click();
   await moldura.locator('#abasClientes .aba-cliente').waitFor();
   await printNoAplicativo('onde-os-links-abrem-02-guia', [moldura.locator('#abasClientes')]);
+
+  // HUB que parou de responder (por último: derruba o backend desta captura)
+  await moldura.click('#abas [data-id="hub"]');
+  await derrubarBackend();
+  const hubParado = await paginaDoShell(aplicativo, 'Reiniciar o HUB');
+  await printNoAplicativo('hub-parado-01-pagina', [
+    moldura.locator('#abas [data-id="hub"]'),
+    hubParado.locator('a.botao'),
+  ]);
+  await hubParado.click('a.botao');
+  await painel.waitForSelector('#btn-visualizacao-clientes', { timeout: ESPERA_DA_TELA_MS * 12 });
 }

@@ -1,0 +1,101 @@
+/*
+ * Cores das telas do shell (barra de guias, menu, camada e barra de busca), no tema do
+ * Painel: escuro por padrão, claro com `data-theme='light'` no <html>, que o preload de cada
+ * tela aplica com o tema que o Painel está usando.
+ *
+ * Contraste WCAG (escuro / claro), medido sobre o fundo onde cada cor aparece:
+ *  - texto 14,7 / 16,3; texto-suave nas guias 8,9 / 8,4; texto-fraco 5,4 sobre --cartao e
+ *    5,9 sobre --fundo / 4,8 sobre --guia e 5,9 sobre --cartao;
+ *  - guia ativa (branco sobre --destaque) 4,9 / 5,2;
+ *  - perigo-texto 6,9 / 6,5;
+ *  - pontos e ícones (>= 3:1): perigo 4,4 / 3,9; aviso 7,7 / 3,1; marca 9,6 / 4,3;
+ *    accent 7,2 / 4,7; contorno do foco 7,2 / 4,4.
+ */
+:root {
+  color-scheme: dark;
+  --fundo: #12151b;
+  --fundo-lateral: #0d1015;
+  --guia: #1b1f27;
+  --guia-hover: #232833;
+  --cartao: #1b1f27;
+  --hover: #232833;
+  --borda: #333333;
+  --borda-cartao: #2a2f3a;
+  --texto: #e6e6e6;
+  --texto-suave: #b7bfcc;
+  --texto-fraco: #8b93a3;
+  --destaque: #2d6cdf;
+  --sobre-destaque: #ffffff;
+  --foco: #60a5fa;
+  --accent-ponto: #60a5fa;
+  --marca-ponto: #25d366;
+  --sobre-marca: #0d1015;
+  --aviso-ponto: #f59e0b;
+  --perigo-ponto: #ef4444;
+  --perigo-texto: #f28b82;
+  --trilho: #232833;
+  --polegar: #97a5c0;
+  --sombra-cartao: 0 14px 34px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --fundo: #f1f5f9;
+  --fundo-lateral: #e8eef7;
+  --guia: #e2e8f0;
+  --guia-hover: #cbd5e1;
+  --cartao: #ffffff;
+  --hover: #e2e8f0;
+  --borda: #cbd5e1;
+  --borda-cartao: #cbd5e1;
+  --texto: #0f172a;
+  --texto-suave: #334155;
+  --texto-fraco: #56657a;
+  --destaque: #2563eb;
+  --sobre-destaque: #ffffff;
+  --foco: #2563eb;
+  --accent-ponto: #2563eb;
+  --marca-ponto: #15803d;
+  --sobre-marca: #ffffff;
+  --aviso-ponto: #c76c05;
+  --perigo-ponto: #dc2626;
+  --perigo-texto: #b91c1c;
+  --trilho: #e2e8f0;
+  --polegar: #56657a;
+  --sombra-cartao: 0 14px 34px rgba(15, 23, 42, 0.18), 0 2px 6px rgba(15, 23, 42, 0.12);
+}
+
+/* Mesmo modelo de barra de rolagem do painel (public/css/styles.css). */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  border-radius: 999px;
+  background: var(--trilho);
+}
+::-webkit-scrollbar-thumb {
+  min-height: 32px;
+  border: 2px solid var(--trilho);
+  border-radius: 999px;
+  background: var(--polegar);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--texto);
+}
+
+/* Só o teclado mostra o contorno: o clique do mouse não o acende. */
+:focus-visible {
+  outline: 2px solid var(--foco);
+  outline-offset: 2px;
+}
+
+/* Com a animação desligada no sistema, nada gira, pisca nem pulsa: o estado fica parado. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
