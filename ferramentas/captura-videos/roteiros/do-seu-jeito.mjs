@@ -77,7 +77,10 @@ async function mostrarAcessosPorPerfil(cena) {
   );
   await trocarPerfil(cena, PERFIL_DE_EXEMPLO);
   await pausa(LEITURA_MS);
-  await cena.apontar(painel, painel.locator('.grupo-de-acessos legend').filter({ visible: true }).first());
+  await cena.apontar(
+    painel,
+    painel.locator('.grupo-de-acessos legend').filter({ visible: true }).first(),
+  );
   await legenda(
     painel,
     'Ajuste caixa por caixa',
