@@ -30,8 +30,11 @@ function hojeAs(hora, minuto = 0) {
   return data.toISOString();
 }
 
-/** A versão seguinte à do repositório: o aviso sempre mostra uma versão "nova". */
-function proximaVersao() {
+/**
+ * A versão seguinte à do repositório: o aviso sempre mostra uma versão "nova". Também usada
+ * pelo vídeo da aba Seu dia (`ferramentas/captura-videos`).
+ */
+export function proximaVersao() {
   const pacote = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url)));
   const [maior, menor] = pacote.version.split('.').map(Number);
   return `${maior}.${menor + 1}.0`;
