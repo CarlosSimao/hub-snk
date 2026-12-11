@@ -6,6 +6,10 @@
  * (`captura-wiki/roteiros/agenda-de-recursos.mjs`). O lançamento de OS e o de ocorrência
  * vão só até o formulário preenchido e são cancelados; mesmo assim, as rotas de gravação
  * ficam bloqueadas aqui, para nada chegar ao SankhyaOm nem ao Experience.
+ *
+ * A guia Experience é a real, com a sessão do usuário (`node gravar.mjs --entrar`), e sai
+ * inteira borrada (`borrao.mjs`): só menus e cabeçalhos ficam legíveis. Nela o roteiro só
+ * olha a tela inicial, sem abrir nem alterar nada.
  */
 import {
   DIA_DE_HOJE,
@@ -15,6 +19,7 @@ import {
   simularConsulta,
 } from '../../captura-wiki/roteiros/agenda-de-recursos.mjs';
 
+export const usaSessaoDoExperience = true;
 export const titulo = 'Agenda e OS';
 export const texto = 'A Agenda de Recursos no HUB, ligada ao Experience.';
 export const topicos = [
@@ -30,6 +35,20 @@ const LEITURA_LONGA_MS = 5000;
 const ROLAGEM_MS = 1200;
 /** O que grava no ERP ou no Experience: bloqueado durante a gravação inteira. */
 const ROTAS_QUE_GRAVAM = ['/api/agenda/lancar-os', '/api/agenda/ocorrencias'];
+const HOST_DO_EXPERIENCE = 'experience.sankhya.com.br';
+const ESPERA_DO_EXPERIENCE_MS = 60_000;
+const guiaExperience = (moldura) => moldura.locator('#abas button[data-id="experience"]');
+const guiaPainel = (moldura) => moldura.locator('#abas button[data-id="hub"]');
+
+/** A guia Experience recarregada: assim o documento já nasce com o borrão. */
+async function prepararExperience(pagina) {
+  const experience = await pagina(
+    (url) => URL.canParse(url) && new URL(url).hostname === HOST_DO_EXPERIENCE,
+  );
+  await experience.reload();
+  await experience.locator('thead th').first().waitFor({ timeout: ESPERA_DO_EXPERIENCE_MS });
+  return experience;
+}
 
 const agenda = (painel, seletor) => painel.locator(`#visualizacao-agenda ${seletor}`);
 const celula = (painel, numero) => agenda(painel, `.celula-calendario[data-dia="${dia(numero)}"]`);
@@ -44,7 +63,7 @@ async function esperarSituacoes(painel) {
 }
 
 /** Rolagem suave até o elemento, como a de quem usa a roda do mouse. */
-async function rolarAte(painel, alvo, bloco = 'center') {
+export async function rolarAte(painel, alvo, bloco = 'center') {
   await alvo.evaluate(
     (elemento, posicao) => elemento.scrollIntoView({ behavior: 'smooth', block: posicao }),
     bloco,
@@ -52,7 +71,15 @@ async function rolarAte(painel, alvo, bloco = 'center') {
   await painel.waitForTimeout(ROLAGEM_MS);
 }
 
-export async function preparar({ painel, pausa }) {
+/** Guia Experience, pronta em `preparar`. */
+let experience;
+
+export async function preparar({ painel, pagina, pausa }) {
+  experience = await prepararExperience(pagina);
+  // Com a sessão do Experience, o HUB consultaria as OS reais: nenhuma entra na tela.
+  await painel.route(/\/api\/os\//, (rota) =>
+    rota.request().method() === 'GET' ? rota.fulfill({ json: { itens: [] } }) : rota.abort(),
+  );
   const estado = { importadoEm: Date.now() - 20 * 60_000 };
   await simularAgenda(painel, estado);
   await simularConsulta(painel, estado);
@@ -132,6 +159,21 @@ export async function roteiro(cena) {
   );
   await pausa(LEITURA_MS);
   await cena.clicar(painel, '#btn-cancelar-lancar-os');
+
+  // No Experience real (borrado)
+  await cena.clicar(cena.moldura, guiaExperience(cena.moldura), { pausaDepois: 1200 });
+  await legenda(
+    experience,
+    'No Experience',
+    'A OS lançada pelo HUB vai para a tarefa do projeto, aqui no Experience.',
+    {
+      lado: 'direita',
+    },
+  );
+  await cena.apontar(experience, experience.locator('thead th', { hasText: 'Status' }));
+  await pausa(LEITURA_LONGA_MS);
+  await legenda(experience, null);
+  await cena.clicar(cena.moldura, guiaPainel(cena.moldura), { pausaDepois: 800 });
 
   // Lançar ocorrência
   await rolarAte(painel, painel.locator('#btn-lancar-ocorrencia'), 'center');

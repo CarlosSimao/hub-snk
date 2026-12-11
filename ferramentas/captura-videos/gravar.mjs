@@ -5,10 +5,20 @@
  *
  *   node gravar.mjs <slug...>
  *   node gravar.mjs --so-compor <slug...>   (refaz só o ffmpeg da última gravação)
+ *   node gravar.mjs --entrar                 (login no Experience, para os roteiros que o usam)
+ *   node gravar.mjs --apagar-sessao          (apaga a sessão guardada pelo --entrar)
+ *
+ * Sessão do Experience: o login pede um código que só o usuário tem. `--entrar` abre o
+ * aplicativo visível, num perfil novo, e espera o usuário entrar na guia Experience; ao
+ * fechar, o perfil logado é guardado em `PASTA_DA_SESSAO`. Cada gravação de roteiro que
+ * exporta `usaSessaoDoExperience` parte de uma cópia desse perfil, e a sessão serve a
+ * quantas gravações couberem na validade dela. O HUB SNK instalado não é tocado. Ao
+ * terminar, `--apagar-sessao`.
  *
  * Cada slug é um roteiro em `roteiros/<slug>.mjs`, que exporta:
  *   - `titulo`, `texto` e `topicos` do cartão de abertura;
  *   - `semear(pastaDeDados)`, opcional, como na wiki;
+ *   - `usaSessaoDoExperience`, opcional: grava com a sessão do `--entrar`;
  *   - `preparar(cena)`, opcional: o que roda antes de a gravação valer (login, carga);
  *   - `roteiro(cena)`, que atua na tela com o cursor e as legendas de `cena.mjs`.
  *
@@ -26,7 +36,15 @@
  * Pré-requisitos: os mesmos da captura da wiki (docs/wiki.md), mais o ffmpeg no PATH e o
  * ffmpeg do Playwright (`npx playwright-core install ffmpeg` em ferramentas/captura-wiki).
  */
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -52,6 +70,16 @@ const PASTA_DAS_FOLHAS =
 const PASTA_DE_TRABALHO = join(tmpdir(), `hub-snk-videos-${process.env['CAPTURA_INSTANCIA']}`);
 /** A pasta de `abrirAplicativo` (`capturar.mjs`): dados, perfil e IPC do aplicativo gravado. */
 const PASTA_DA_CAPTURA = join(tmpdir(), `hub-snk-captura-${process.env['CAPTURA_INSTANCIA']}`);
+/** Perfil do Electron logado no Experience, guardado entre o `--entrar` e as gravações. */
+const PASTA_DA_SESSAO =
+  process.env['VIDEOS_PASTA_DA_SESSAO'] ?? join(tmpdir(), 'hub-snk-videos-sessao-do-experience');
+const HOST_DO_EXPERIENCE = 'experience.sankhya.com.br';
+const ESPERA_DO_LOGIN_MS = 20 * 60_000;
+const INTERVALO_DO_LOGIN_MS = 2000;
+/** Leituras seguidas na guia logada: uma só pode ser a passagem antes do redirecionamento. */
+const CONFIRMACOES_DO_LOGIN = 4;
+/** Depois do login, para a página terminar de gravar cookies e token antes de fechar. */
+const ASSENTAR_DO_LOGIN_MS = 8000;
 const ICONE = join(RAIZ_DO_REPOSITORIO, 'desktop', 'assets', 'hub-snk.png');
 
 const LARGURA_DA_JANELA = 1280;
@@ -66,6 +94,7 @@ const ARGUMENTOS_DO_ELECTRON = [
 const POSICAO_FORA_DA_TELA = { x: -4000, y: 100 };
 const AMOSTRAGEM_DAS_GUIAS_MS = 40;
 const ESPERA_DA_MARCA_MS = 1500;
+const ESPERA_DO_FECHAMENTO_MS = 60_000;
 const CARTAO_S = 4;
 const TRANSICAO_S = 0.8;
 const TAMANHO_MAXIMO_BYTES = 8 * 1024 * 1024;
@@ -164,14 +193,79 @@ async function renderizarCartao(aplicativo, parametros, arquivo) {
   writeFileSync(arquivo, Buffer.from(png, 'base64'));
 }
 
+/**
+ * Fecha o aplicativo com prazo: com uma janela ou um diálogo preso, o `close` do
+ * Playwright não volta, e o processo do Electron é encerrado à força.
+ */
+async function fecharAplicativo(aplicativo) {
+  const fechou = await Promise.race([
+    aplicativo.close().then(() => true),
+    pausa(ESPERA_DO_FECHAMENTO_MS).then(() => false),
+  ]);
+  if (!fechou) {
+    console.error('  o aplicativo não fechou a tempo: encerrando o Electron');
+    aplicativo.process().kill();
+  }
+}
+
+/** Perfil da gravação a partir da sessão guardada: um `semear` que roda antes do do roteiro. */
+function semearSessaoDoExperience(pastaDeDados) {
+  if (!existsSync(PASTA_DA_SESSAO)) {
+    throw new Error('Sem sessão do Experience: rode antes `node gravar.mjs --entrar`.');
+  }
+  cpSync(PASTA_DA_SESSAO, join(pastaDeDados, '..', 'perfil'), { recursive: true });
+}
+
+const pausa = (ms) => new Promise((pronto) => setTimeout(pronto, ms));
+
+/** Abre o aplicativo visível na guia Experience e espera o login de quem está na máquina. */
+async function entrar() {
+  const { aplicativo, moldura } = await abrirAplicativo('dark', [], {
+    largura: LARGURA_DA_JANELA,
+    altura: ALTURA_DA_JANELA,
+  });
+  // Só a guia (filha da janela principal) conta: a janela oculta do HUB também abre o
+  // Experience, e a página passa pelo host dele antes de ir ao login.
+  const logado = () =>
+    aplicativo.evaluate(({ BrowserWindow }, host) => {
+      const janela = BrowserWindow.getAllWindows().find((j) => j.isVisible());
+      return janela.contentView.children.some((guia) => {
+        const url = guia.webContents.getURL();
+        return URL.canParse(url) && new URL(url).hostname === host;
+      });
+    }, HOST_DO_EXPERIENCE);
+  try {
+    await moldura.locator('#abas button[data-id="experience"]').click();
+    console.log('Entre no Experience na janela do HUB SNK que abriu (guia Experience).');
+    const limite = Date.now() + ESPERA_DO_LOGIN_MS;
+    let seguidas = 0;
+    while (seguidas < CONFIRMACOES_DO_LOGIN) {
+      if (Date.now() > limite) throw new Error('O login no Experience não terminou a tempo.');
+      await pausa(INTERVALO_DO_LOGIN_MS);
+      seguidas = (await logado()) ? seguidas + 1 : 0;
+    }
+    console.log('Login feito: guardando a sessão.');
+    await pausa(ASSENTAR_DO_LOGIN_MS);
+  } finally {
+    await aplicativo.close();
+  }
+  rmSync(PASTA_DA_SESSAO, { recursive: true, force: true });
+  cpSync(join(PASTA_DA_CAPTURA, 'perfil'), PASTA_DA_SESSAO, { recursive: true });
+  rmSync(PASTA_DA_CAPTURA, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+  console.log(`Sessão guardada em ${PASTA_DA_SESSAO}.`);
+}
+
 async function gravar(slug) {
   const modulo = await import(`./roteiros/${slug}.mjs`);
+  const semeadores = modulo.usaSessaoDoExperience
+    ? [{ semear: semearSessaoDoExperience }, modulo]
+    : [modulo];
   const pasta = join(PASTA_DE_TRABALHO, slug);
   rmSync(pasta, { recursive: true, force: true });
   mkdirSync(join(pasta, 'paginas'), { recursive: true });
 
   console.log(`${slug}: gravando`);
-  const { aplicativo, painel, moldura } = await abrirAplicativo('dark', [modulo], {
+  const { aplicativo, painel, moldura } = await abrirAplicativo('dark', semeadores, {
     argumentos: ARGUMENTOS_DO_ELECTRON,
     recordVideo: {
       dir: join(pasta, 'paginas'),
@@ -244,8 +338,12 @@ async function gravar(slug) {
       if (ehMoldura) idDaMoldura = id;
       if (ehMoldura || idsVistos.has(id)) gravacoes.set(id, await pagina.video().path());
     }
+  } catch (erro) {
+    // Antes de fechar: se o fechamento travar, o motivo da falha já ficou no log.
+    console.error(`${slug}: falhou: ${erro.message}`);
+    throw erro;
   } finally {
-    await aplicativo.close();
+    await fecharAplicativo(aplicativo);
     // A pasta da captura guarda o login copiado da base local e as sessões do perfil.
     rmSync(PASTA_DA_CAPTURA, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
   }
@@ -263,6 +361,22 @@ async function gravar(slug) {
   );
 }
 
+/**
+ * Copia o mp4 e o pôster para `site/videos`. O vídeo aberto num player fica travado no
+ * Windows: o erro diz qual fechar, e o arquivo novo continua na pasta de trabalho.
+ */
+function publicarNoSite(pasta, slug) {
+  for (const arquivo of [`${slug}.mp4`, `${slug}.jpg`]) {
+    try {
+      copyFileSync(join(pasta, arquivo), join(PASTA_DOS_VIDEOS, arquivo));
+    } catch (erro) {
+      throw new Error(
+        `${arquivo} não foi copiado para site/videos (${erro.code}): feche o player que o abriu e rode \`node gravar.mjs --so-compor ${slug}\`.`,
+      );
+    }
+  }
+}
+
 /** Do que `gravar` deixou na pasta de trabalho até o mp4, o pôster e a folha de contato. */
 function compor(slug) {
   const pasta = join(PASTA_DE_TRABALHO, slug);
@@ -277,7 +391,7 @@ function compor(slug) {
     pasta,
     saida: composto,
   });
-  const video = join(PASTA_DOS_VIDEOS, `${slug}.mp4`);
+  const video = join(pasta, `${slug}.mp4`);
   const { duracaoS, kbps } = montarVideoFinal({
     composto,
     abertura: join(pasta, 'abertura.png'),
@@ -290,9 +404,10 @@ function compor(slug) {
   });
   const segundoDoPoster =
     CARTAO_S - TRANSICAO_S + ((marcas.poster ?? (inicioMs + fimMs) / 2) - inicioMs) / 1000;
-  extrairPoster(video, segundoDoPoster, join(PASTA_DOS_VIDEOS, `${slug}.jpg`));
+  extrairPoster(video, segundoDoPoster, join(pasta, `${slug}.jpg`));
   mkdirSync(PASTA_DAS_FOLHAS, { recursive: true });
   folhaDeContato(video, join(PASTA_DAS_FOLHAS, `${slug}-folha-de-contato.jpg`), pasta);
+  publicarNoSite(pasta, slug);
   console.log(
     `${slug}: ${video} (${duracao(video).toFixed(1)} s, ${kbps} kbps; previsto ${duracaoS.toFixed(1)} s)`,
   );
@@ -300,6 +415,11 @@ function compor(slug) {
 
 // `--so-compor` refaz só o ffmpeg a partir da última gravação (ajuste de corte e codificação).
 const soCompor = process.argv.includes('--so-compor');
+if (process.argv.includes('--entrar')) await entrar();
+if (process.argv.includes('--apagar-sessao')) {
+  rmSync(PASTA_DA_SESSAO, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+  console.log(`Sessão apagada: ${PASTA_DA_SESSAO}`);
+}
 for (const slug of process.argv.slice(2).filter((argumento) => !argumento.startsWith('--'))) {
   if (!soCompor) await gravar(slug);
   compor(slug);
