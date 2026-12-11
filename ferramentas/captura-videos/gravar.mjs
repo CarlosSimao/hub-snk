@@ -51,7 +51,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { borrarTerceiros, framesSemBorrao } from './borrao.mjs';
+import { borrarTerceiros, vigiarBorrao } from './borrao.mjs';
 import { criarCena } from './cena.mjs';
 import {
   comporGravacao,
@@ -234,17 +234,6 @@ function apagarPastaDaCaptura() {
   }
 }
 
-/**
- * Página de terceiro sem o borrão invalida a gravação: nada é composto, e o vídeo não
- * chega ao site. A conferência quadro a quadro continua obrigatória; esta é a rede de baixo.
- */
-async function exigirBorrao(contexto, momento) {
-  const faltando = await framesSemBorrao(contexto);
-  if (faltando.length) {
-    throw new Error(`Sem borrão ${momento}: ${faltando.join(', ')}`);
-  }
-}
-
 /** Perfil da gravação a partir da sessão guardada: um `semear` que roda antes do do roteiro. */
 function semearSessaoDoExperience(pastaDeDados) {
   if (!existsSync(PASTA_DA_SESSAO)) {
@@ -396,7 +385,12 @@ async function gravar(slug) {
         .find((j) => j.isVisible())
         .setPosition(x, y);
     }, POSICAO_FORA_DA_TELA);
-    await borrarTerceiros(aplicativo.context());
+    // Do HUB é só a origem do Painel (e as páginas `file:` e fictícias): o resto é borrado.
+    const configuracaoDoBorrao = await borrarTerceiros(aplicativo.context(), {
+      origensDoHub: [new URL(painel.url()).origin],
+      hostsFicticios: modulo.hostsFicticios ?? [],
+    });
+    const vigia = vigiarBorrao(aplicativo.context(), configuracaoDoBorrao);
     await renderizarCartoes(aplicativo, modulo, pasta);
 
     const localizar = criarLocalizador(aplicativo);
@@ -411,12 +405,18 @@ async function gravar(slug) {
     });
     // O que demora e não precisa aparecer (login, carga de telas) fica fora do vídeo.
     await modulo.preparar?.(cena);
-    await exigirBorrao(aplicativo.context(), 'antes da gravação');
+    if (!(await vigia.conferirTodos())) {
+      throw new Error('Página de fora do HUB sem borrão antes da gravação.');
+    }
     await iniciarLinhaDoTempo(aplicativo, AMOSTRAGEM_DAS_GUIAS_MS);
+    vigia.comecar();
     inicioMs = Date.now();
     await modulo.roteiro(cena);
     fimMs = Date.now();
-    await exigirBorrao(aplicativo.context(), 'no fim da gravação');
+    // Página de fora do HUB que apareceu sem borrão invalida a gravação: nada é composto.
+    // A conferência quadro a quadro continua obrigatória; esta é a rede de baixo.
+    const semBorrao = await vigia.encerrar();
+    if (semBorrao.length) throw new Error(`Sem borrão durante a gravação: ${semBorrao.join(', ')}`);
     linhaDoTempo = await encerrarLinhaDoTempo(aplicativo);
 
     // Toda página que apareceu na linha do tempo precisa da gravação dela.

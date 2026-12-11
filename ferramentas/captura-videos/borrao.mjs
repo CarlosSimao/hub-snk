@@ -1,71 +1,61 @@
 /**
- * Borrão das telas de terceiros (SankhyaOm e Experience) nos vídeos do site.
+ * Borrão de tudo o que não é do HUB SNK nos vídeos do site: SankhyaOm, Experience, Sankhya
+ * Pass e qualquer outra página ou iframe que apareça.
  *
- * O borrão é aplicado na própria página, antes do primeiro quadro: `borrarTerceiros` põe
- * `instalarBorrao` como primeiro script do HTML de todo documento dos hosts de terceiros
- * (por rota), e também nas páginas já abertas. O script de início do Playwright
- * (`addInitScript`) não basta: o iframe em que o SankhyaOm abre cada tela reaproveita a
- * `Window` do `about:blank` inicial, e o Chromium não roda o script de novo nessa navegação. Cada nó de texto marca o elemento que o contém, e o CSS deixa esse texto
- * transparente com uma sombra borrada. Também saem borrados os valores de campo, imagens e
- * canvas. Continua legível o que é estrutura da tela: rótulos, botões, títulos, abas,
- * menus e cabeçalho de grade. Nenhum dado é lido nem trocado: ele só não fica legível.
+ * Regra: borra toda página cuja origem não seja do HUB. São do HUB a origem do Painel, as
+ * páginas `file:` do aplicativo e as páginas fictícias (hosts `.example`, `.test`,
+ * `.invalid` e os que o roteiro declarar em `hostsFicticios`). Frames sem host próprio
+ * (`about:blank`, `srcdoc`, `blob:`, `data:`) valem pela origem que herdam: dentro de uma
+ * página de terceiro, são borrados.
  *
- * A marca vai no pai direto do texto, e não em todo elemento: o `text-shadow` é herdado, e
- * aplicado em tudo ele borraria também o rótulo dentro de um contêiner. O erro possível é o
- * inverso (um rótulo dentro de um elemento de dado sai borrado), que é o lado seguro.
+ * Como o borrão chega antes do primeiro quadro, em camadas:
+ * - script de início do Playwright (`addInitScript`): todo documento novo de toda página,
+ *   inclusive a primeira carga de guia nova e de popup, porque o Playwright só solta a
+ *   página depois de instalar o script;
+ * - o mesmo script como primeiro do `<head>` de cada documento HTML, pelo `Fetch` do CDP na
+ *   fase de resposta. Cobre o iframe em que o SankhyaOm abre cada tela: ele reaproveita a
+ *   `Window` do `about:blank` inicial, e o Chromium não roda o script de início de novo;
+ * - uma rota do contexto que segura cada navegação de terceiro até o `Fetch` da página dela
+ *   estar ligado, para não haver corrida com página nova;
+ * - a vigilância (`vigiarBorrao`): a cada frame anexado ou navegado, e num ciclo curto,
+ *   confere se o documento está borrado. Se não estiver, borra na hora e, se já havia texto
+ *   na tela durante a gravação, registra a falha: a gravação inteira é descartada.
+ *
+ * O que sai borrado: o texto (marca no pai direto de cada nó de texto), os valores de campo,
+ * imagens, canvas, vídeo e imagens de fundo. Fica legível só o que é rótulo de fato
+ * (`ESTRUTURA`), e só quando o texto é filho direto dele: um dado dentro de um rótulo sai
+ * borrado. As propriedades vão também em `style` inline com `!important`, porque o estilo
+ * inline com `!important` da própria página venceria a folha adotada. Nenhum dado é lido
+ * nem trocado: ele só não fica legível.
  *
  * As raízes de shadow DOM recebem o mesmo tratamento, menos as do HUB SNK (o Inspetor e a
  * camada da gravação, `hub-snk-*`), que precisam ficar legíveis.
  */
 
-/** Hosts que recebem o borrão: a base local (`localhost`) e os sistemas da Sankhya. */
-export const HOSTS_DE_TERCEIROS = [
-  'localhost',
-  'experience.sankhya.com.br',
-  'login.sankhya.com.br',
-  'pass.snk.services',
-  'skw.sankhya.com.br',
-];
+/** Hosts reservados para exemplo (RFC 2606): nunca são de um sistema real. */
+const SUFIXOS_FICTICIOS = ['.example', '.test', '.invalid'];
 
 /**
- * O que continua legível. Cuidado ao aumentar: um seletor largo demais deixa dado à
- * mostra. A cada tela nova, conferir na folha de contato.
+ * Os únicos textos que continuam legíveis, e só quando são filhos diretos destes
+ * elementos. Botões, títulos, abas e menus saem borrados: podem trazer dado (nome do
+ * usuário num botão, registro num título). Cuidado ao aumentar esta lista.
  */
-const ESTRUTURA = [
-  'label',
-  'button',
-  'h1',
-  'h2',
-  'h3',
-  'h4',
-  'legend',
-  'th',
-  '[role="tab"]',
-  '[role="menuitem"]',
-  '[role="columnheader"]',
-  '.ag-header-cell-text',
-  '.breadcrumbs',
-];
-
-/**
- * Página em que só os valores de campo e as imagens saem borrados: o `system.jsp` do
- * SankhyaOm é a moldura (logo, guias das telas, busca do menu), sem dado de cliente. As
- * telas abrem em iframes, que têm o borrão inteiro.
- */
-const PAGINAS_SO_DE_ESTRUTURA = [/^\/mge\/system\.jsp$/];
+const ESTRUTURA = ['label', 'legend', 'th', '[role="columnheader"]', '.ag-header-cell-text'];
 
 const SOMBRA = '0 0 10px rgba(90, 90, 90, 0.95)';
+const BORRAO_DE_IMAGEM = 'blur(14px)';
+/** Ciclo da conferência dentro da página: imagens de fundo que chegam por classe. */
+const VARREDURA_NA_PAGINA_MS = 1500;
+/** Ciclo da conferência de fora, em todos os frames. */
+const VARREDURA_DOS_FRAMES_MS = 2000;
 
-const CSS_DO_TEXTO_BORRADO = `
+const CSS_DO_BORRAO = `
 [data-hub-borrado] {
   color: transparent !important;
   -webkit-text-fill-color: transparent !important;
   text-shadow: ${SOMBRA} !important;
 }
 :is(svg, text, tspan)[data-hub-borrado] { filter: blur(6px) !important; }
-`;
-
-const CSS_DOS_CAMPOS_E_IMAGENS = `
 input:not([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"]),
 textarea, select, [contenteditable=""], [contenteditable="true"] {
   color: transparent !important;
@@ -74,24 +64,59 @@ textarea, select, [contenteditable=""], [contenteditable="true"] {
   caret-color: transparent !important;
 }
 ::placeholder { text-shadow: none !important; color: #8a8a8a !important; -webkit-text-fill-color: #8a8a8a !important; }
-:is(img, canvas, video, picture, object, embed) { filter: blur(14px) !important; }
+:is(img, canvas, video, picture, object, embed, [data-hub-fundo-borrado]) { filter: ${BORRAO_DE_IMAGEM} !important; }
 `;
 
 /**
- * Roda dentro da página (por isso autocontido). Recebe a configuração como argumento,
- * porque `addInitScript` serializa a função.
+ * Roda dentro da página (por isso autocontido: o Playwright serializa a função). Com
+ * `modo: 'instalar'` borra o documento; com `modo: 'estado'` só diz se ele precisa de borrão,
+ * se já tem e se há texto na tela.
  */
-export function instalarBorrao({ hosts, estrutura, paginasSoDeEstrutura, cssTexto, cssCampos }) {
-  // Pode chegar duas vezes ao mesmo documento (rota e página já aberta): uma basta.
-  if (!hosts.includes(location.hostname) || document.__hubSnkBorrao) return;
+export function borraoNaPagina(configuracao) {
+  const { modo = 'instalar', origensDoHub, hostsFicticios, sufixosFicticios } = configuracao;
+
+  function origemEfetiva() {
+    if (location.protocol === 'file:') return 'file:';
+    if (self.origin && self.origin !== 'null') return self.origin;
+    // `data:` e afins têm origem opaca: vale a do frame que os contém.
+    const ancestrais = [...(location.ancestorOrigins ?? [])].filter((o) => o !== 'null');
+    return ancestrais[0] ?? 'null';
+  }
+
+  function precisaDeBorrao() {
+    const origem = origemEfetiva();
+    if (origem.startsWith('file:') || origensDoHub.includes(origem)) return false;
+    const host = URL.canParse(origem) ? new URL(origem).hostname : '';
+    if (hostsFicticios.includes(host)) return false;
+    return !sufixosFicticios.some((sufixo) => host.endsWith(sufixo));
+  }
+
+  if (modo === 'estado') {
+    return {
+      precisa: precisaDeBorrao(),
+      borrado: document.__hubSnkBorrao === true,
+      temTexto: (document.body?.innerText ?? '').trim().length > 0,
+    };
+  }
+  // Pode chegar mais de uma vez ao mesmo documento (rota, script de início, vigia).
+  if (!precisaDeBorrao() || document.__hubSnkBorrao) return undefined;
   document.__hubSnkBorrao = true;
-  const soEstrutura = paginasSoDeEstrutura.some((padrao) =>
-    new RegExp(padrao).test(location.pathname),
-  );
-  const css = soEstrutura ? cssCampos : cssCampos + cssTexto;
-  const ATRIBUTO = 'data-hub-borrado';
+
+  const { estrutura, css, sombra, borraoDeImagem, varreduraMs } = configuracao;
+  const MARCA_DO_TEXTO = 'data-hub-borrado';
+  const MARCA_DO_FUNDO = 'data-hub-fundo-borrado';
   const PREFIXO_DO_HUB = 'HUB-SNK-';
   const seletorLegivel = estrutura.join(', ');
+  const SELETOR_DE_CAMPO =
+    'input:not([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"]), textarea, select, [contenteditable=""], [contenteditable="true"]';
+  const SELETOR_DE_IMAGEM = 'img, canvas, video, picture, object, embed';
+  const TEXTO_BORRADO = {
+    color: 'transparent',
+    '-webkit-text-fill-color': 'transparent',
+    'text-shadow': sombra,
+  };
+  const IMAGEM_BORRADA = { filter: borraoDeImagem };
+  const raizes = new Set();
 
   function aplicarEstilo(raiz) {
     const folha = new CSSStyleSheet();
@@ -99,11 +124,41 @@ export function instalarBorrao({ hosts, estrutura, paginasSoDeEstrutura, cssText
     raiz.adoptedStyleSheets = [...raiz.adoptedStyleSheets, folha];
   }
 
+  /** Inline com `!important`: vence até o `style` inline com `!important` da página. */
+  function fixar(elemento, propriedades) {
+    for (const [nome, valor] of Object.entries(propriedades)) {
+      const atual = elemento.style.getPropertyValue(nome);
+      if (atual === valor && elemento.style.getPropertyPriority(nome) === 'important') continue;
+      elemento.style.setProperty(nome, valor, 'important');
+    }
+  }
+
+  function doHub(elemento) {
+    return elemento.closest('[class^="hub-snk"]') || elemento.tagName.startsWith(PREFIXO_DO_HUB);
+  }
+
   function marcarTexto(texto) {
     const pai = texto.parentElement;
-    if (!pai || pai.hasAttribute(ATRIBUTO) || !texto.data.trim()) return;
-    if (pai.closest(seletorLegivel)) return;
-    pai.setAttribute(ATRIBUTO, '');
+    if (!pai || !texto.data.trim() || doHub(pai)) return;
+    // Só o filho direto do rótulo fica legível: um dado dentro dele sai borrado.
+    if (pai.matches(seletorLegivel)) return;
+    pai.setAttribute(MARCA_DO_TEXTO, '');
+    fixar(pai, TEXTO_BORRADO);
+  }
+
+  function temImagemDeFundo(elemento) {
+    return getComputedStyle(elemento).backgroundImage.includes('url(');
+  }
+
+  function borrarElemento(elemento) {
+    if (doHub(elemento)) return;
+    if (elemento.matches(SELETOR_DE_CAMPO)) fixar(elemento, TEXTO_BORRADO);
+    if (elemento.matches(SELETOR_DE_IMAGEM)) fixar(elemento, IMAGEM_BORRADA);
+    if (elemento.hasAttribute(MARCA_DO_TEXTO)) fixar(elemento, TEXTO_BORRADO);
+    if (!elemento.hasAttribute(MARCA_DO_FUNDO) && temImagemDeFundo(elemento)) {
+      elemento.setAttribute(MARCA_DO_FUNDO, '');
+      fixar(elemento, IMAGEM_BORRADA);
+    }
   }
 
   function marcarArvore(no) {
@@ -111,28 +166,47 @@ export function instalarBorrao({ hosts, estrutura, paginasSoDeEstrutura, cssText
       marcarTexto(no);
       return;
     }
-    if (no.nodeType !== Node.ELEMENT_NODE && no.nodeType !== Node.DOCUMENT_FRAGMENT_NODE) return;
-    const percurso = document.createTreeWalker(no, NodeFilter.SHOW_TEXT);
-    while (percurso.nextNode()) marcarTexto(percurso.currentNode);
+    // O próprio `document` entra: instalado num documento já carregado, o texto que já
+    // estava na tela também precisa da marca (antes ele ficava de fora).
+    const tiposDeRaiz = [Node.ELEMENT_NODE, Node.DOCUMENT_FRAGMENT_NODE, Node.DOCUMENT_NODE];
+    if (!tiposDeRaiz.includes(no.nodeType)) return;
+    if (no.nodeType === Node.ELEMENT_NODE) borrarElemento(no);
+    const percurso = document.createTreeWalker(no, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    while (percurso.nextNode()) {
+      const atual = percurso.currentNode;
+      if (atual.nodeType === Node.TEXT_NODE) marcarTexto(atual);
+      else borrarElemento(atual);
+    }
   }
 
   function observar(raiz) {
+    raizes.add(raiz);
     new MutationObserver((mudancas) => {
       for (const mudanca of mudancas) {
         if (mudanca.type === 'characterData') marcarTexto(mudanca.target);
+        // A página reescreveu o `style` (ou a classe) de um elemento: reaplica o borrão.
+        if (mudanca.type === 'attributes') borrarElemento(mudanca.target);
         for (const no of mudanca.addedNodes) marcarArvore(no);
       }
-    }).observe(raiz, { childList: true, subtree: true, characterData: true });
+    }).observe(raiz, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['style', 'class'],
+    });
     marcarArvore(raiz);
+  }
+
+  function borrarRaiz(raiz) {
+    aplicarEstilo(raiz);
+    observar(raiz);
   }
 
   const anexarSombraOriginal = Element.prototype.attachShadow;
   Element.prototype.attachShadow = function (...argumentos) {
     const raiz = anexarSombraOriginal.apply(this, argumentos);
-    if (!this.tagName.startsWith(PREFIXO_DO_HUB)) {
-      aplicarEstilo(raiz);
-      if (!soEstrutura) observar(raiz);
-    }
+    if (!this.tagName.startsWith(PREFIXO_DO_HUB)) borrarRaiz(raiz);
     return raiz;
   };
 
@@ -140,59 +214,99 @@ export function instalarBorrao({ hosts, estrutura, paginasSoDeEstrutura, cssText
   function borrarSombrasExistentes(raiz) {
     for (const elemento of raiz.querySelectorAll('*')) {
       if (!elemento.shadowRoot || elemento.tagName.startsWith(PREFIXO_DO_HUB)) continue;
-      aplicarEstilo(elemento.shadowRoot);
-      if (!soEstrutura) observar(elemento.shadowRoot);
+      if (raizes.has(elemento.shadowRoot)) continue;
+      borrarRaiz(elemento.shadowRoot);
       borrarSombrasExistentes(elemento.shadowRoot);
     }
   }
 
-  aplicarEstilo(document);
-  if (!soEstrutura) observar(document);
+  borrarRaiz(document);
   borrarSombrasExistentes(document);
+  // Imagem de fundo aplicada por classe ou folha nova não gera mutação no elemento.
+  setInterval(() => {
+    for (const raiz of raizes) {
+      for (const elemento of raiz.querySelectorAll('*')) borrarElemento(elemento);
+    }
+    borrarSombrasExistentes(document);
+  }, varreduraMs);
+  return undefined;
 }
 
-/** Argumento de `instalarBorrao` com a configuração deste módulo. */
-export const CONFIGURACAO_DO_BORRAO = {
-  hosts: HOSTS_DE_TERCEIROS,
-  estrutura: ESTRUTURA,
-  paginasSoDeEstrutura: PAGINAS_SO_DE_ESTRUTURA.map((padrao) => padrao.source),
-  cssTexto: CSS_DO_TEXTO_BORRADO,
-  cssCampos: CSS_DOS_CAMPOS_E_IMAGENS,
-};
+/**
+ * Configuração de `borraoNaPagina`. `origensDoHub`: a origem do Painel (`http://127.0.0.1:
+ * <porta>`); `hostsFicticios`: hosts que o roteiro serve com páginas fictícias.
+ */
+export function configurarBorrao({ origensDoHub = [], hostsFicticios = [] } = {}) {
+  return {
+    origensDoHub,
+    hostsFicticios,
+    sufixosFicticios: SUFIXOS_FICTICIOS,
+    estrutura: ESTRUTURA,
+    css: CSS_DO_BORRAO,
+    sombra: SOMBRA,
+    borraoDeImagem: BORRAO_DE_IMAGEM,
+    varreduraMs: VARREDURA_NA_PAGINA_MS,
+  };
+}
 
-/** Fora do ASCII vira \\uXXXX: o script entra em HTML de qualquer codificação. */
-const SCRIPT_DO_BORRAO =
-  `<script>(${instalarBorrao})(${JSON.stringify(CONFIGURACAO_DO_BORRAO)});</script>`.replace(
+/** O mesmo critério de `borraoNaPagina`, do lado de fora, pela URL do pedido. */
+export function urlDoHub(url, configuracao) {
+  if (!URL.canParse(url)) return true;
+  const { protocol, origin, hostname } = new URL(url);
+  if (protocol === 'file:' || protocol === 'devtools:') return true;
+  if (configuracao.origensDoHub.includes(origin)) return true;
+  if (configuracao.hostsFicticios.includes(hostname)) return true;
+  return configuracao.sufixosFicticios.some((sufixo) => hostname.endsWith(sufixo));
+}
+
+/** Fora do ASCII vira \uXXXX: o script entra em HTML de qualquer codificação. */
+function scriptDoBorrao(configuracao) {
+  return `<script>(${borraoNaPagina})(${JSON.stringify(configuracao)});</script>`.replace(
     /[^\x00-\x7f]/g,
     (caractere) => `\\u${caractere.charCodeAt(0).toString(16).padStart(4, '0')}`,
   );
+}
+
 const CABECALHOS_QUE_A_INJECAO_INVALIDA = [
   'content-length',
   'content-encoding',
   'content-security-policy',
 ];
+/** `<head>` e `<html>` de verdade: `<header>` e `<html-...>` não contam. */
+const ABERTURA_DO_HEAD = /<head(?:\s[^>]*)?>/i;
+const ABERTURA_DO_HTML = /<html(?:\s[^>]*)?>/i;
+/** CSP por `<meta>`: bloquearia o script injetado, como o cabeçalho que já sai da resposta. */
+const CSP_POR_META = /<meta\b[^>]*http-equiv\s*=\s*["']?content-security-policy["']?[^>]*>/gi;
 
-/** O HTML com o script logo depois do `<head>` (ou do `<html>`), sem mexer na codificação. */
-function injetarNoHtml(corpo) {
-  const texto = corpo.toString('latin1');
-  const abertura = /<head[^>]*>/i.exec(texto) ?? /<html[^>]*>/i.exec(texto);
+/** O HTML sem CSP por meta e com o script logo depois do `<head>` (ou do `<html>`). */
+export function injetarNoHtml(corpo, script) {
+  const original = corpo.toString('latin1');
+  const texto = original.replace(CSP_POR_META, '');
+  if (texto !== original) console.warn('  borrão: CSP por <meta> retirado do documento');
+  const abertura = ABERTURA_DO_HEAD.exec(texto) ?? ABERTURA_DO_HTML.exec(texto);
   const posicao = abertura ? abertura.index + abertura[0].length : 0;
-  return Buffer.from(texto.slice(0, posicao) + SCRIPT_DO_BORRAO + texto.slice(posicao), 'latin1');
+  return Buffer.from(texto.slice(0, posicao) + script + texto.slice(posicao), 'latin1');
 }
 
 /**
- * Intercepta, na fase de resposta, os documentos HTML dos hosts de terceiros da página e
- * entrega o HTML com o borrão. É o próprio Chromium que faz a requisição, com os cookies da
- * partição da guia: o `route.fetch` do Playwright refaria a requisição sem eles, e o login
- * do SankhyaOm não passaria.
+ * Intercepta, na fase de resposta, os documentos HTML de fora do HUB e entrega o HTML com o
+ * borrão. É o próprio Chromium que faz a requisição, com os cookies da partição da guia: o
+ * `route.fetch` do Playwright refaria a requisição sem eles, e o login do SankhyaOm não
+ * passaria.
  */
-async function interceptarDocumentos(contexto, pagina) {
+async function interceptarDocumentos(contexto, pagina, configuracao) {
   const sessao = await contexto.newCDPSession(pagina);
+  const script = scriptDoBorrao(configuracao);
   sessao.on('Fetch.requestPaused', async (pausa) => {
-    const { requestId, responseStatusCode: status, responseHeaders: cabecalhos = [] } = pausa;
-    const tipo = cabecalhos.find((c) => c.name.toLowerCase() === 'content-type')?.value ?? '';
+    const { requestId, request, responseStatusCode: status, responseHeaders = [] } = pausa;
+    const tipo = responseHeaders.find((c) => c.name.toLowerCase() === 'content-type')?.value ?? '';
     try {
-      if (!status || status >= 300 || !tipo.includes('html')) {
+      if (
+        urlDoHub(request.url, configuracao) ||
+        !status ||
+        status >= 300 ||
+        !tipo.includes('html')
+      ) {
         await sessao.send('Fetch.continueRequest', { requestId });
         return;
       }
@@ -201,10 +315,10 @@ async function interceptarDocumentos(contexto, pagina) {
       await sessao.send('Fetch.fulfillRequest', {
         requestId,
         responseCode: status,
-        responseHeaders: cabecalhos.filter(
+        responseHeaders: responseHeaders.filter(
           (c) => !CABECALHOS_QUE_A_INJECAO_INVALIDA.includes(c.name.toLowerCase()),
         ),
-        body: injetarNoHtml(corpo).toString('base64'),
+        body: injetarNoHtml(corpo, script).toString('base64'),
       });
     } catch (erro) {
       // Página que navegou ou fechou no meio: o pedido já não existe.
@@ -212,48 +326,104 @@ async function interceptarDocumentos(contexto, pagina) {
     }
   });
   await sessao.send('Fetch.enable', {
-    patterns: HOSTS_DE_TERCEIROS.map((host) => ({
-      urlPattern: `*://${host}*`,
-      resourceType: 'Document',
-      requestStage: 'Response',
-    })),
+    patterns: [{ urlPattern: '*', resourceType: 'Document', requestStage: 'Response' }],
   });
 }
 
+/** Recursos estáticos: não são documento, e a rota de espera não precisa vê-los. */
+const RECURSO_ESTATICO = /\.(?:js|mjs|css|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|map)(?:[?#]|$)/i;
+
 /**
- * Liga o borrão em todo o contexto do aplicativo: páginas novas e as já abertas. O script de
- * início cobre o primeiro documento de uma guia nova, antes de a interceptação dela ligar.
+ * Liga o borrão em todo o contexto do aplicativo: páginas novas, popups e as já abertas.
+ * Página de terceiro que já estava carregada é recarregada, para o documento nascer borrado.
  */
-export async function borrarTerceiros(contexto) {
-  await contexto.addInitScript(instalarBorrao, CONFIGURACAO_DO_BORRAO);
-  contexto.on('page', (pagina) => interceptarDocumentos(contexto, pagina).catch(() => {}));
+export async function borrarTerceiros(contexto, opcoes) {
+  const configuracao = configurarBorrao(opcoes);
+  await contexto.addInitScript(borraoNaPagina, configuracao);
+
+  const interceptacoes = new Map();
+  const interceptar = (pagina) => {
+    if (!interceptacoes.has(pagina)) {
+      interceptacoes.set(
+        pagina,
+        interceptarDocumentos(contexto, pagina, configuracao).catch((erro) =>
+          console.warn(`  borrão: ${erro.message}`),
+        ),
+      );
+    }
+    return interceptacoes.get(pagina);
+  };
+  contexto.on('page', interceptar);
+  // A navegação de terceiro espera o `Fetch` da página dela: sem corrida com página nova.
+  await contexto.route(
+    (url) => !RECURSO_ESTATICO.test(url.href) && !urlDoHub(url.href, configuracao),
+    async (rota) => {
+      const pedido = rota.request();
+      if (pedido.isNavigationRequest()) await interceptar(pedido.frame().page());
+      await rota.fallback();
+    },
+  );
+
   for (const pagina of contexto.pages()) {
-    await interceptarDocumentos(contexto, pagina);
-    // Documento de terceiro carregado antes do borrão: recarregado, nasce já borrado. Só
-    // instalar no documento aberto não basta (a lista do Experience saiu legível assim).
-    if (ehDeTerceiro(pagina.url())) await pagina.reload().catch(() => {});
+    await interceptar(pagina);
+    if (!urlDoHub(pagina.url(), configuracao)) await pagina.reload().catch(() => {});
     for (const frame of pagina.frames()) {
-      await frame.evaluate(instalarBorrao, CONFIGURACAO_DO_BORRAO).catch(() => {});
+      await frame.evaluate(borraoNaPagina, configuracao).catch(() => {});
     }
   }
+  return configuracao;
 }
 
-function ehDeTerceiro(url) {
-  return URL.canParse(url) && HOSTS_DE_TERCEIROS.includes(new URL(url).hostname);
-}
+/**
+ * Confere o borrão durante a gravação: a cada frame anexado ou navegado e num ciclo curto.
+ * Documento de fora do HUB sem borrão é borrado na hora; se a gravação já valia e ele tinha
+ * texto, vira falha (`encerrar` devolve a lista, e a gravação é descartada).
+ */
+export function vigiarBorrao(contexto, configuracao) {
+  const falhas = [];
+  let valendo = false;
 
-/** Endereços (sem a query) dos frames de terceiros abertos que estão sem o borrão. */
-export async function framesSemBorrao(contexto) {
-  const faltando = [];
-  for (const pagina of contexto.pages()) {
-    for (const frame of pagina.frames()) {
-      if (!ehDeTerceiro(frame.url())) continue;
-      const borrado = await frame
-        .evaluate(() => document.__hubSnkBorrao === true)
-        .catch(() => null);
-      // `null`: o frame saiu no meio da leitura, não há documento para conferir.
-      if (borrado === false) faltando.push(frame.url().split('?')[0]);
-    }
+  async function conferir(frame) {
+    // No `framenavigated` o documento novo ainda não tem contexto: avaliar ali falharia.
+    await frame.waitForLoadState('domcontentloaded').catch(() => {});
+    const estado = await frame
+      .evaluate(borraoNaPagina, { ...configuracao, modo: 'estado' })
+      .catch(() => null);
+    if (!estado?.precisa || estado.borrado) return true;
+    await frame.evaluate(borraoNaPagina, configuracao).catch(() => {});
+    if (valendo && estado.temTexto)
+      falhas.push(frame.url().split('?')[0] || '(frame sem endereço)');
+    return false;
   }
-  return faltando;
+
+  async function conferirTodos() {
+    const resultados = await Promise.all(
+      contexto.pages().flatMap((pagina) => pagina.frames().map(conferir)),
+    );
+    return resultados.every(Boolean);
+  }
+
+  const vigiar = (pagina) => {
+    pagina.on('frameattached', conferir);
+    pagina.on('framenavigated', conferir);
+  };
+  contexto.pages().forEach(vigiar);
+  contexto.on('page', vigiar);
+  const relogio = setInterval(() => conferirTodos().catch(() => {}), VARREDURA_DOS_FRAMES_MS);
+  // Se o roteiro falhar antes do `encerrar`, o relógio não segura o processo aberto.
+  relogio.unref();
+
+  return {
+    /** Antes de a gravação valer: tudo precisa já estar borrado. */
+    conferirTodos,
+    comecar() {
+      valendo = true;
+    },
+    async encerrar() {
+      await conferirTodos();
+      valendo = false;
+      clearInterval(relogio);
+      return [...new Set(falhas)];
+    },
+  };
 }

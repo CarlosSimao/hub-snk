@@ -8,7 +8,10 @@
  * contato ficam bloqueados aqui. O Salvar contato da conversa só é apontado: a tela
  * fictícia não tem o perfil que o botão lê.
  */
-import { servirComunicacaoFicticia } from '../../captura-wiki/comunicacao-ficticia.mjs';
+import {
+  servirComunicacaoFicticia,
+  HOSTS_DA_COMUNICACAO_FICTICIA,
+} from '../../captura-wiki/comunicacao-ficticia.mjs';
 import { itemDoMenu } from './inspetor.mjs';
 
 export const titulo = 'Contatos e comunicação';
@@ -18,6 +21,9 @@ export const topicos = [
   'WhatsApp e e-mail direto do contato',
   'Barra de comunicação: WhatsApp, Gmail, Chat, Agenda e Meet',
 ];
+
+/** As telas do WhatsApp e do Google são as fictícias da wiki: não levam borrão. */
+export const hostsFicticios = HOSTS_DA_COMUNICACAO_FICTICIA;
 
 const CONTATO = 'Marina Duarte';
 const FILTRO_DO_CONTATO = 'mar';
