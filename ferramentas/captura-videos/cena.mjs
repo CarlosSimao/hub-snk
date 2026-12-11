@@ -20,6 +20,7 @@ const PAUSA_ANTES_DO_CLIQUE_MS = 300;
 const PAUSA_DEPOIS_DO_CLIQUE_MS = 500;
 const INTERVALO_DA_DIGITACAO_MS = 70;
 const TRANSICAO_DA_LEGENDA_MS = 450;
+const TENTATIVAS_DE_MEDIR = 4;
 
 /**
  * Roda dentro da página: instala a camada da cena uma vez por documento. Com um `<dialog>`
@@ -161,10 +162,21 @@ export function criarCena({
     );
   }
 
+  /** Rola até o alvo e mede: o que a página redesenha no meio (lista que se renova) é medido de novo. */
+  async function caixaDe(localizador) {
+    for (let tentativa = 1; ; tentativa++) {
+      try {
+        await localizador.scrollIntoViewIfNeeded();
+        return await localizador.boundingBox();
+      } catch (erro) {
+        if (tentativa >= TENTATIVAS_DE_MEDIR || !/not attached/i.test(erro.message)) throw erro;
+      }
+    }
+  }
+
   async function centroDe(pagina, alvo) {
     const localizador = typeof alvo === 'string' ? pagina.locator(alvo).first() : alvo;
-    await localizador.scrollIntoViewIfNeeded();
-    const caixa = await localizador.boundingBox();
+    const caixa = await caixaDe(localizador);
     if (!caixa) throw new Error(`Alvo sem caixa na tela: ${localizador}`);
     const canto = await localizarGuia(pagina);
     return {
