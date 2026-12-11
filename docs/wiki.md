@@ -26,9 +26,13 @@ aberta vai no endereço: `index.html#<slug>` dá link direto. Cada aba tem um v�
 der play, o painel mostra _Vídeo em gravação_ no lugar do player. Gravado o vídeo, basta
 colocar o `.mp4` e trocar o `.jpg`: o HTML não muda.
 
-Os slugs, na ordem das abas: `clientes-e-bases`, `sankhya-no-hub`, `inspetor`,
-`flash-e-web-connection`, `agenda-e-os`, `cobranca`, `seu-dia`, `contatos-e-comunicacao`,
-`projetos-e-kanban`, `diretorios-e-git`, `ambiente-local`, `atalhos` e `do-seu-jeito`.
+As abas ficam em dois grupos, nesta ordem:
+
+- **Para quem trabalha com Sankhya:** `clientes-e-bases`, `inspetor`, `flash-e-web-connection`,
+  `projetos-e-kanban`, `diretorios-e-git`, `ambiente-local`, `seu-dia`,
+  `contatos-e-comunicacao`, `navegacao-e-atalhos` e `do-seu-jeito`.
+- **Para quem trabalha na Sankhya** (sempre por último): `sankhya-no-hub`, `agenda-e-os` e
+  `cobranca`.
 
 ## Onde ficam os prints
 

@@ -250,6 +250,28 @@
         top: 16px;
       }
 
+      /* Rótulo do grupo: quem trabalha com o Sankhya e quem trabalha na Sankhya. */
+      .grupo-de-abas,
+      .grupo-atual {
+        color: var(--marca-forte);
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .grupo-de-abas {
+        padding: 4px 14px;
+      }
+
+      .grupo-de-abas ~ .grupo-de-abas {
+        margin-top: 14px;
+      }
+
+      .grupo-atual {
+        display: none;
+      }
+
       .lista-de-abas [role='tab'] {
         padding: 9px 14px;
         border: 1px solid transparent;
@@ -499,6 +521,23 @@
           scroll-snap-type: x proximity;
         }
 
+        .grupo-atual {
+          display: block;
+          margin: 0;
+        }
+
+        .grupo-de-abas {
+          flex: none;
+          align-self: center;
+          white-space: nowrap;
+        }
+
+        .grupo-de-abas ~ .grupo-de-abas {
+          margin: 0 0 0 14px;
+          padding-left: 18px;
+          border-left: 1px solid var(--border-strong);
+        }
+
         .lista-de-abas [role='tab'] {
           flex: none;
           white-space: nowrap;
@@ -644,11 +683,15 @@
         </p>
         <div class="abas">
           <div class="lista-de-abas" role="tablist" aria-label="Funcionalidades do HUB SNK">
+            <div class="grupo-de-abas" role="none" id="grupo-com-sankhya">
+              Para quem trabalha com Sankhya
+            </div>
             <button
               type="button"
               role="tab"
               id="aba-clientes-e-bases"
               aria-controls="painel-clientes-e-bases"
+              aria-describedby="grupo-com-sankhya"
               aria-selected="true"
             >
               Clientes e bases
@@ -656,18 +699,9 @@
             <button
               type="button"
               role="tab"
-              id="aba-sankhya-no-hub"
-              aria-controls="painel-sankhya-no-hub"
-              aria-selected="false"
-              tabindex="-1"
-            >
-              Sankhya dentro do HUB
-            </button>
-            <button
-              type="button"
-              role="tab"
               id="aba-inspetor"
               aria-controls="painel-inspetor"
+              aria-describedby="grupo-com-sankhya"
               aria-selected="false"
               tabindex="-1"
             >
@@ -678,56 +712,18 @@
               role="tab"
               id="aba-flash-e-web-connection"
               aria-controls="painel-flash-e-web-connection"
+              aria-describedby="grupo-com-sankhya"
               aria-selected="false"
               tabindex="-1"
             >
-              Telas Flash e Web Connection
-            </button>
-            <button
-              type="button"
-              role="tab"
-              id="aba-agenda-e-os"
-              aria-controls="painel-agenda-e-os"
-              aria-selected="false"
-              tabindex="-1"
-            >
-              Agenda e OS
-            </button>
-            <button
-              type="button"
-              role="tab"
-              id="aba-cobranca"
-              aria-controls="painel-cobranca"
-              aria-selected="false"
-              tabindex="-1"
-            >
-              Cobrança de tarefa
-            </button>
-            <button
-              type="button"
-              role="tab"
-              id="aba-seu-dia"
-              aria-controls="painel-seu-dia"
-              aria-selected="false"
-              tabindex="-1"
-            >
-              Seu dia e seus avisos
-            </button>
-            <button
-              type="button"
-              role="tab"
-              id="aba-contatos-e-comunicacao"
-              aria-controls="painel-contatos-e-comunicacao"
-              aria-selected="false"
-              tabindex="-1"
-            >
-              Contatos e comunicação
+              Telas legadas e Web Connection
             </button>
             <button
               type="button"
               role="tab"
               id="aba-projetos-e-kanban"
               aria-controls="painel-projetos-e-kanban"
+              aria-describedby="grupo-com-sankhya"
               aria-selected="false"
               tabindex="-1"
             >
@@ -738,6 +734,7 @@
               role="tab"
               id="aba-diretorios-e-git"
               aria-controls="painel-diretorios-e-git"
+              aria-describedby="grupo-com-sankhya"
               aria-selected="false"
               tabindex="-1"
             >
@@ -748,6 +745,7 @@
               role="tab"
               id="aba-ambiente-local"
               aria-controls="painel-ambiente-local"
+              aria-describedby="grupo-com-sankhya"
               aria-selected="false"
               tabindex="-1"
             >
@@ -756,24 +754,85 @@
             <button
               type="button"
               role="tab"
-              id="aba-atalhos"
-              aria-controls="painel-atalhos"
+              id="aba-seu-dia"
+              aria-controls="painel-seu-dia"
+              aria-describedby="grupo-com-sankhya"
               aria-selected="false"
               tabindex="-1"
             >
-              Atalhos
+              Seu dia e seus avisos
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="aba-contatos-e-comunicacao"
+              aria-controls="painel-contatos-e-comunicacao"
+              aria-describedby="grupo-com-sankhya"
+              aria-selected="false"
+              tabindex="-1"
+            >
+              Contatos e comunicação
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="aba-navegacao-e-atalhos"
+              aria-controls="painel-navegacao-e-atalhos"
+              aria-describedby="grupo-com-sankhya"
+              aria-selected="false"
+              tabindex="-1"
+            >
+              Navegação e atalhos
             </button>
             <button
               type="button"
               role="tab"
               id="aba-do-seu-jeito"
               aria-controls="painel-do-seu-jeito"
+              aria-describedby="grupo-com-sankhya"
               aria-selected="false"
               tabindex="-1"
             >
               Seu HUB do seu jeito
             </button>
+            <div class="grupo-de-abas" role="none" id="grupo-na-sankhya">
+              Para quem trabalha na Sankhya
+            </div>
+            <button
+              type="button"
+              role="tab"
+              id="aba-sankhya-no-hub"
+              aria-controls="painel-sankhya-no-hub"
+              aria-describedby="grupo-na-sankhya"
+              aria-selected="false"
+              tabindex="-1"
+            >
+              SankhyaOm e Experience no HUB
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="aba-agenda-e-os"
+              aria-controls="painel-agenda-e-os"
+              aria-describedby="grupo-na-sankhya"
+              aria-selected="false"
+              tabindex="-1"
+            >
+              Agenda e OS
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="aba-cobranca"
+              aria-controls="painel-cobranca"
+              aria-describedby="grupo-na-sankhya"
+              aria-selected="false"
+              tabindex="-1"
+            >
+              Cobrança de tarefa
+            </button>
           </div>
+          <p class="grupo-atual" aria-hidden="true">Para quem trabalha com Sankhya</p>
 
           <div
             class="painel-de-aba"
@@ -786,13 +845,14 @@
             <p>
               Cada cliente reúne as bases de Produção e Teste, com a URL, o usuário e a senha, e o
               banco de dados de cada base, Oracle ou SQL Server, com os dados de conexão trazidos do
-              Vault com um clique. Com o usuário e a senha salvos, a base abre já logada. Os acessos
-              das bases saem num texto pronto para mandar a alguém, no mesmo formato que a
-              importação lê do outro lado.
+              Vault com um clique. Com o usuário e a senha salvos, a base abre numa guia própria do
+              HUB SNK, já logada, inclusive no login em duas etapas. Os acessos das bases saem num
+              texto pronto para mandar a alguém, no mesmo formato que a importação lê do outro lado.
             </p>
             <ul>
               <li>Cadastro de clientes</li>
               <li>Bases de Produção e Teste</li>
+              <li>Abrir a base já logada</li>
               <li>Banco de dados vinculado à base</li>
               <li>Compartilhar as bases do cliente</li>
             </ul>
@@ -811,48 +871,6 @@
                 preload="none"
                 muted
                 aria-label="Vídeo: clientes e bases no HUB SNK"
-              ></video>
-            </div>
-          </div>
-
-          <div
-            class="painel-de-aba"
-            role="tabpanel"
-            id="painel-sankhya-no-hub"
-            aria-labelledby="aba-sankhya-no-hub"
-            tabindex="0"
-            hidden
-          >
-            <h3>Sankhya dentro do HUB</h3>
-            <p>
-              O SankhyaOm e o Experience ficam em guias fixas do HUB SNK, e cada base do cliente
-              abre numa guia própria, já logada. O SankhyaOm entra com a sua conta Google, pelo
-              Sankhya Pass, e a senha salva, cifrada pelo sistema, vale só para o Experience. Quando
-              a sessão vence, o HUB SNK entra de novo sozinho; se pedirem um código, é você quem
-              digita. O menu ☰ reúne as ações do aplicativo, e a barra de guias tem os atalhos da
-              Wiki e da Ajuda.
-            </p>
-            <ul>
-              <li>SankhyaOm e Experience em guias</li>
-              <li>Abrir a base já logada</li>
-              <li>Login automático</li>
-              <li>Menu ☰ e os atalhos de Wiki e Ajuda</li>
-            </ul>
-            <p class="na-wiki">
-              Passo a passo na wiki: <a href="wiki/guias-e-navegacao.html">Guias e navegação</a> ·
-              <a href="wiki/sankhya-id.html">Sankhya ID</a>
-            </p>
-            <div class="midia">
-              <video
-                src="videos/sankhya-no-hub.mp4"
-                poster="videos/sankhya-no-hub.jpg"
-                width="1920"
-                height="1080"
-                controls
-                playsinline
-                preload="none"
-                muted
-                aria-label="Vídeo: o SankhyaOm e o Experience dentro do HUB SNK"
               ></video>
             </div>
           </div>
@@ -906,7 +924,7 @@
             tabindex="0"
             hidden
           >
-            <h3>Telas Flash e Web Connection</h3>
+            <h3>Telas legadas e Web Connection</h3>
             <p>
               As telas antigas do SankhyaOm feitas em Flash abrem dentro do HUB SNK pelo Ruffle, um
               emulador de Flash, sem o Flash Player. A letra W, no topo do Painel, mostra se o
@@ -934,166 +952,6 @@
                 preload="none"
                 muted
                 aria-label="Vídeo: telas Flash e o Sankhya Web Connection no HUB SNK"
-              ></video>
-            </div>
-          </div>
-
-          <div
-            class="painel-de-aba"
-            role="tabpanel"
-            id="painel-agenda-e-os"
-            aria-labelledby="aba-agenda-e-os"
-            tabindex="0"
-            hidden
-          >
-            <h3>Agenda e OS</h3>
-            <p>
-              Seus eventos da Agenda de Recursos num calendário, sem abrir o SankhyaOm, só os do seu
-              código de usuário. Cada evento com parceiro mostra se o dia já tem tarefa ou OS no
-              Experience, e a OS do dia é lançada pelo próprio evento, com os horários já
-              preenchidos. Férias, folgas e atestados entram na agenda como ocorrência, direto no
-              SankhyaOm.
-            </p>
-            <ul>
-              <li>Agenda de Recursos em calendário</li>
-              <li>Situação do evento no Experience</li>
-              <li>Lançar OS pelo evento</li>
-              <li>Lançar ocorrência (férias, folga, atestado)</li>
-            </ul>
-            <p class="na-wiki">
-              Passo a passo na wiki: <a href="wiki/agenda-de-recursos.html">Agenda de Recursos</a> ·
-              <a href="wiki/ordens-de-servico.html">Ordens de Serviço</a>
-            </p>
-            <div class="midia">
-              <video
-                src="videos/agenda-e-os.mp4"
-                poster="videos/agenda-e-os.jpg"
-                width="1920"
-                height="1080"
-                controls
-                playsinline
-                preload="none"
-                muted
-                aria-label="Vídeo: a Agenda de Recursos e as OS no HUB SNK"
-              ></video>
-            </div>
-          </div>
-
-          <div
-            class="painel-de-aba"
-            role="tabpanel"
-            id="painel-cobranca"
-            aria-labelledby="aba-cobranca"
-            tabindex="0"
-            hidden
-          >
-            <h3>Cobrança de tarefa</h3>
-            <p>
-              Quando um dia da agenda fica sem tarefa no Experience, o alerta vai por e-mail pedindo
-              a abertura da tarefa, com o parceiro, o dia e o horário do evento e o bloco Cobrado
-              por com os seus dados; os contatos escolhidos vão em cópia, e quem responder fala com
-              você. No dia útil de atraso que você escolher, o e-mail daquele evento pausa e você
-              decide a cobrança: só no HUB, e-mail sem o gestor ou com o gestor do solicitante da DS
-              em cópia, confirmado antes de valer.
-            </p>
-            <ul>
-              <li>Cobrar a tarefa por e-mail</li>
-              <li>Cobrança do evento, envolvendo a gerência</li>
-            </ul>
-            <p class="na-wiki">
-              Passo a passo na wiki:
-              <a href="wiki/lembretes-e-notificacoes.html#alerta-da-agenda">Alerta da agenda</a> ·
-              <a href="wiki/lembretes-e-notificacoes.html#cobrar-por-email">Cobrar por e-mail</a>
-            </p>
-            <div class="midia">
-              <video
-                src="videos/cobranca.mp4"
-                poster="videos/cobranca.jpg"
-                width="1920"
-                height="1080"
-                controls
-                playsinline
-                preload="none"
-                muted
-                aria-label="Vídeo: a cobrança de tarefa por e-mail no HUB SNK"
-              ></video>
-            </div>
-          </div>
-
-          <div
-            class="painel-de-aba"
-            role="tabpanel"
-            id="painel-seu-dia"
-            aria-labelledby="aba-seu-dia"
-            tabindex="0"
-            hidden
-          >
-            <h3>Seu dia e seus avisos</h3>
-            <p>
-              O HUB SNK abre no Resumo do dia: a agenda de hoje, os lembretes, as OS não concluídas
-              e os repositórios com pendência numa tela só. O sino reúne as notificações, que chegam
-              na hora, com som. Os lembretes, únicos ou recorrentes e por cliente ou projeto, avisam
-              no sistema e no sino e, se você quiser, por e-mail, com os contatos em cópia.
-            </p>
-            <ul>
-              <li>Resumo do dia</li>
-              <li>Painel de notificações (sino)</li>
-              <li>Lembretes únicos ou recorrentes</li>
-              <li>Lembrete por e-mail com os contatos em cópia</li>
-            </ul>
-            <p class="na-wiki">
-              Passo a passo na wiki: <a href="wiki/resumo-do-dia.html">Resumo do dia</a> ·
-              <a href="wiki/lembretes-e-notificacoes.html">Lembretes e notificações</a>
-            </p>
-            <div class="midia">
-              <video
-                src="videos/seu-dia.mp4"
-                poster="videos/seu-dia.jpg"
-                width="1920"
-                height="1080"
-                controls
-                playsinline
-                preload="none"
-                muted
-                aria-label="Vídeo: o Resumo do dia, as notificações e os lembretes"
-              ></video>
-            </div>
-          </div>
-
-          <div
-            class="painel-de-aba"
-            role="tabpanel"
-            id="painel-contatos-e-comunicacao"
-            aria-labelledby="aba-contatos-e-comunicacao"
-            tabindex="0"
-            hidden
-          >
-            <h3>Contatos e comunicação</h3>
-            <p>
-              Os contatos de cada cliente, com cargo, telefone, e-mail, gestor e o selo de gerente,
-              filtrados por nome e por cliente. Do contato, você conversa no WhatsApp ou escreve um
-              e-mail. A barra de comunicação, na lateral, abre o WhatsApp Web, o Gmail, o Google
-              Chat, a Agenda e o Meet, cada um com o seu login salvo, e avisa das mensagens novas.
-            </p>
-            <ul>
-              <li>Contatos</li>
-              <li>Barra de comunicação</li>
-            </ul>
-            <p class="na-wiki">
-              Passo a passo na wiki: <a href="wiki/contatos.html">Contatos</a> ·
-              <a href="wiki/comunicacao.html">WhatsApp, Gmail e Google</a>
-            </p>
-            <div class="midia">
-              <video
-                src="videos/contatos-e-comunicacao.mp4"
-                poster="videos/contatos-e-comunicacao.jpg"
-                width="1920"
-                height="1080"
-                controls
-                playsinline
-                preload="none"
-                muted
-                aria-label="Vídeo: os contatos e a barra de comunicação"
               ></video>
             </div>
           </div>
@@ -1226,38 +1084,121 @@
           <div
             class="painel-de-aba"
             role="tabpanel"
-            id="painel-atalhos"
-            aria-labelledby="aba-atalhos"
+            id="painel-seu-dia"
+            aria-labelledby="aba-seu-dia"
             tabindex="0"
             hidden
           >
-            <h3>Atalhos</h3>
+            <h3>Seu dia e seus avisos</h3>
             <p>
-              Com qualquer programa na frente, e até com o HUB SNK escondido na bandeja,
-              <code>Ctrl+Shift+Espaço</code> traz a janela com a Busca rápida aberta. A Busca rápida
-              (<code>Ctrl+K</code>) procura em todo o cadastro, de clientes e bases a repositórios,
-              projetos e contatos, e abre o que achar. O raio, no topo, inicia os programas que você
-              cadastrou.
+              O HUB SNK abre no Resumo do dia, com os lembretes de hoje e os repositórios com
+              pendência numa tela só. O sino reúne as notificações, que chegam na hora, com som. Os
+              lembretes, únicos ou recorrentes e por cliente ou projeto, avisam no sistema e no sino
+              e, se você quiser, por e-mail, com os contatos em cópia.
             </p>
             <ul>
-              <li>Atalho global <code>Ctrl+Shift+Espaço</code></li>
-              <li>Busca rápida (<code>Ctrl+K</code>)</li>
-              <li>Atalhos de programas (raio)</li>
+              <li>Resumo do dia</li>
+              <li>Painel de notificações (sino)</li>
+              <li>Lembretes únicos ou recorrentes</li>
+              <li>Lembrete por e-mail com os contatos em cópia</li>
             </ul>
             <p class="na-wiki">
-              Passo a passo na wiki: <a href="wiki/buscas-e-atalhos.html">Buscas e atalhos</a>
+              Passo a passo na wiki: <a href="wiki/resumo-do-dia.html">Resumo do dia</a> ·
+              <a href="wiki/lembretes-e-notificacoes.html">Lembretes e notificações</a>
             </p>
             <div class="midia">
               <video
-                src="videos/atalhos.mp4"
-                poster="videos/atalhos.jpg"
+                src="videos/seu-dia.mp4"
+                poster="videos/seu-dia.jpg"
                 width="1920"
                 height="1080"
                 controls
                 playsinline
                 preload="none"
                 muted
-                aria-label="Vídeo: o atalho global, a Busca rápida e os atalhos de programas"
+                aria-label="Vídeo: o Resumo do dia, as notificações e os lembretes"
+              ></video>
+            </div>
+          </div>
+
+          <div
+            class="painel-de-aba"
+            role="tabpanel"
+            id="painel-contatos-e-comunicacao"
+            aria-labelledby="aba-contatos-e-comunicacao"
+            tabindex="0"
+            hidden
+          >
+            <h3>Contatos e comunicação</h3>
+            <p>
+              Os contatos de cada cliente, com cargo, telefone, e-mail, gestor e o selo de gerente,
+              filtrados por nome e por cliente. Do contato, você conversa no WhatsApp ou escreve um
+              e-mail. A barra de comunicação, na lateral, abre o WhatsApp Web, o Gmail, o Google
+              Chat, a Agenda e o Meet, cada um com o seu login salvo, e avisa das mensagens novas.
+            </p>
+            <ul>
+              <li>Contatos</li>
+              <li>Barra de comunicação</li>
+            </ul>
+            <p class="na-wiki">
+              Passo a passo na wiki: <a href="wiki/contatos.html">Contatos</a> ·
+              <a href="wiki/comunicacao.html">WhatsApp, Gmail e Google</a>
+            </p>
+            <div class="midia">
+              <video
+                src="videos/contatos-e-comunicacao.mp4"
+                poster="videos/contatos-e-comunicacao.jpg"
+                width="1920"
+                height="1080"
+                controls
+                playsinline
+                preload="none"
+                muted
+                aria-label="Vídeo: os contatos e a barra de comunicação"
+              ></video>
+            </div>
+          </div>
+
+          <div
+            class="painel-de-aba"
+            role="tabpanel"
+            id="painel-navegacao-e-atalhos"
+            aria-labelledby="aba-navegacao-e-atalhos"
+            tabindex="0"
+            hidden
+          >
+            <h3>Navegação e atalhos</h3>
+            <p>
+              O menu ☰, à esquerda da guia Painel, reúne as ações do aplicativo, cada uma com a sua
+              tecla de atalho, e a barra de guias tem os atalhos da Wiki e da Ajuda. Com qualquer
+              programa na frente, e até com o HUB SNK escondido na bandeja,
+              <code>Ctrl+Shift+Espaço</code> traz a janela com a Busca rápida aberta. A Busca rápida
+              (<code>Ctrl+K</code>) procura em todo o cadastro, de clientes e bases a repositórios,
+              projetos e contatos, e abre o que achar. O raio, no topo, inicia os programas que você
+              cadastrou.
+            </p>
+            <ul>
+              <li>Menu ☰ e os atalhos de Wiki e Ajuda</li>
+              <li>Atalho global <code>Ctrl+Shift+Espaço</code></li>
+              <li>Busca rápida (<code>Ctrl+K</code>)</li>
+              <li>Atalhos de programas (raio)</li>
+            </ul>
+            <p class="na-wiki">
+              Passo a passo na wiki:
+              <a href="wiki/guias-e-navegacao.html#menu-do-aplicativo">Menu ☰</a> ·
+              <a href="wiki/buscas-e-atalhos.html">Buscas e atalhos</a>
+            </p>
+            <div class="midia">
+              <video
+                src="videos/navegacao-e-atalhos.mp4"
+                poster="videos/navegacao-e-atalhos.jpg"
+                width="1920"
+                height="1080"
+                controls
+                playsinline
+                preload="none"
+                muted
+                aria-label="Vídeo: o menu ☰, o atalho global, a Busca rápida e os atalhos de programas"
               ></video>
             </div>
           </div>
@@ -1274,20 +1215,21 @@
             <p>
               O perfil escolhido no primeiro uso, Consultor, Analista, Gerente de Projetos ou
               Desenvolvedor, define o que aparece, e Configurações › Acessos ajusta tela por tela,
-              sem apagar nenhum dado. Quem não tem login no Sankhya marca Terceiro, e some o que
-              depende do SankhyaOm e do Experience. O tema claro ou escuro troca na hora, os
-              favoritos do navegador viram bases, e uma cópia sempre atual dos dados vai para o seu
-              Google Drive.
+              sem apagar nenhum dado. O <strong>modo Terceiro</strong> é o de quem não é da Sankhya:
+              sem login no SankhyaOm e no Experience, some do HUB SNK tudo o que depende deles. O
+              tema claro ou escuro troca na hora, os favoritos do navegador viram bases, e uma cópia
+              sempre atual dos dados vai para o seu Google Drive.
             </p>
             <ul>
               <li>Acessos por perfil</li>
-              <li>Modo Terceiro</li>
+              <li>Modo Terceiro, para quem não é da Sankhya</li>
               <li>Tema claro e escuro</li>
               <li>Importar favoritos do navegador</li>
               <li>Cópia sempre atual no Google Drive</li>
             </ul>
             <p class="na-wiki">
               Passo a passo na wiki: <a href="wiki/configuracoes.html#acessos">Acessos</a> ·
+              <a href="wiki/sankhya-id.html#sem-login-no-sankhya">Modo Terceiro</a> ·
               <a href="wiki/importar-e-exportar.html#importar-favoritos">Importar favoritos</a> ·
               <a href="wiki/backup.html">Backup e Google Drive</a>
             </p>
@@ -1302,6 +1244,129 @@
                 preload="none"
                 muted
                 aria-label="Vídeo: perfis, tema, importação de favoritos e cópia no Google Drive"
+              ></video>
+            </div>
+          </div>
+
+          <div
+            class="painel-de-aba"
+            role="tabpanel"
+            id="painel-sankhya-no-hub"
+            aria-labelledby="aba-sankhya-no-hub"
+            tabindex="0"
+            hidden
+          >
+            <h3>SankhyaOm e Experience no HUB</h3>
+            <p>
+              O SankhyaOm e o Experience ficam em guias fixas do HUB SNK, já logados com o seu
+              Sankhya ID. No SankhyaOm, o Entrar com Google faz o login com a sua conta Google, pelo
+              Sankhya Pass; a senha salva, cifrada pelo sistema, vale só para o Experience. Quando a
+              sessão vence, o HUB SNK entra de novo sozinho; se pedirem um código, é você quem
+              digita.
+            </p>
+            <ul>
+              <li>Guias SankhyaOm e Experience</li>
+              <li>Login automático</li>
+              <li>Entrar com Google pelo Sankhya Pass</li>
+            </ul>
+            <p class="na-wiki">
+              Passo a passo na wiki:
+              <a href="wiki/guias-e-navegacao.html#guias-fixas">Guias fixas</a> ·
+              <a href="wiki/sankhya-id.html">Sankhya ID</a>
+            </p>
+            <div class="midia">
+              <video
+                src="videos/sankhya-no-hub.mp4"
+                poster="videos/sankhya-no-hub.jpg"
+                width="1920"
+                height="1080"
+                controls
+                playsinline
+                preload="none"
+                muted
+                aria-label="Vídeo: o SankhyaOm e o Experience dentro do HUB SNK"
+              ></video>
+            </div>
+          </div>
+
+          <div
+            class="painel-de-aba"
+            role="tabpanel"
+            id="painel-agenda-e-os"
+            aria-labelledby="aba-agenda-e-os"
+            tabindex="0"
+            hidden
+          >
+            <h3>Agenda e OS</h3>
+            <p>
+              Seus eventos da Agenda de Recursos num calendário, sem abrir o SankhyaOm, só os do seu
+              código de usuário. Cada evento com parceiro mostra se o dia já tem tarefa ou OS no
+              Experience, e a OS do dia é lançada pelo próprio evento, com os horários já
+              preenchidos. Férias, folgas e atestados entram na agenda como ocorrência, direto no
+              SankhyaOm.
+            </p>
+            <ul>
+              <li>Agenda de Recursos em calendário</li>
+              <li>Situação do evento no Experience</li>
+              <li>Lançar OS pelo evento</li>
+              <li>Lançar ocorrência (férias, folga, atestado)</li>
+            </ul>
+            <p class="na-wiki">
+              Passo a passo na wiki: <a href="wiki/agenda-de-recursos.html">Agenda de Recursos</a> ·
+              <a href="wiki/ordens-de-servico.html">Ordens de Serviço</a>
+            </p>
+            <div class="midia">
+              <video
+                src="videos/agenda-e-os.mp4"
+                poster="videos/agenda-e-os.jpg"
+                width="1920"
+                height="1080"
+                controls
+                playsinline
+                preload="none"
+                muted
+                aria-label="Vídeo: a Agenda de Recursos e as OS no HUB SNK"
+              ></video>
+            </div>
+          </div>
+
+          <div
+            class="painel-de-aba"
+            role="tabpanel"
+            id="painel-cobranca"
+            aria-labelledby="aba-cobranca"
+            tabindex="0"
+            hidden
+          >
+            <h3>Cobrança de tarefa</h3>
+            <p>
+              Quando um dia da agenda fica sem tarefa no Experience, o alerta vai por e-mail pedindo
+              a abertura da tarefa, com o parceiro, o dia e o horário do evento e o bloco Cobrado
+              por com os seus dados; os contatos escolhidos vão em cópia, e quem responder fala com
+              você. No dia útil de atraso que você escolher, o e-mail daquele evento pausa e você
+              decide a cobrança: só no HUB, e-mail sem o gestor ou com o gestor do solicitante da DS
+              em cópia, confirmado antes de valer.
+            </p>
+            <ul>
+              <li>Cobrar a tarefa por e-mail</li>
+              <li>Cobrança do evento, envolvendo a gerência</li>
+            </ul>
+            <p class="na-wiki">
+              Passo a passo na wiki:
+              <a href="wiki/lembretes-e-notificacoes.html#alerta-da-agenda">Alerta da agenda</a> ·
+              <a href="wiki/lembretes-e-notificacoes.html#cobrar-por-email">Cobrar por e-mail</a>
+            </p>
+            <div class="midia">
+              <video
+                src="videos/cobranca.mp4"
+                poster="videos/cobranca.jpg"
+                width="1920"
+                height="1080"
+                controls
+                playsinline
+                preload="none"
+                muted
+                aria-label="Vídeo: a cobrança de tarefa por e-mail no HUB SNK"
               ></video>
             </div>
           </div>
@@ -1466,6 +1531,7 @@
        */
       const listaDeAbas = document.querySelector('.lista-de-abas');
       const abas = [...listaDeAbas.querySelectorAll('[role="tab"]')];
+      const grupoAtual = document.querySelector('.grupo-atual');
       const PREFIXO_DA_ABA = 'aba-';
       const PASSO_DA_TECLA = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
       // Mesma largura do @media que deita a lista de abas.
@@ -1484,6 +1550,10 @@
           painel.hidden = !ativa;
           if (!ativa) painel.querySelector('video').pause();
         }
+        // Em tela estreita o rótulo do grupo pode estar fora da faixa rolável: repete acima do painel.
+        grupoAtual.textContent = document
+          .getElementById(aba.getAttribute('aria-describedby'))
+          .textContent.trim();
       }
 
       function abrirAba(aba) {
