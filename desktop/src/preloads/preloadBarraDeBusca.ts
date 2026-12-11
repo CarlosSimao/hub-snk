@@ -4,6 +4,16 @@
  */
 import { contextBridge, ipcRenderer } from 'electron';
 
+/*
+ * Tema do Painel nesta tela (aplicado por `telas/tema.js`). Repetido em cada preload porque o
+ * preload com sandbox não importa arquivo local.
+ */
+contextBridge.exposeInMainWorld('temaHub', {
+  /** Lido na carga do preload, síncrono: a tela já nasce no tema certo, sem piscar. */
+  inicial: ipcRenderer.sendSync('tema:atual') as unknown,
+  aoMudar: (cb: (tema: string) => void) => ipcRenderer.on('tema:mudou', (_e, tema) => cb(tema)),
+});
+
 interface ResultadoDaBusca {
   atual: number;
   total: number;
