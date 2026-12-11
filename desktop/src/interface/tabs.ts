@@ -22,6 +22,11 @@ import * as cofre from '../sankhya/cofreCredenciais';
 import { prepararParticaoParaRuffle } from './ruffle';
 import { prepararParticaoParaInspetor } from './inspetor';
 import { garantirToken } from '../backend/tokenStore';
+import { estadoDoLogin } from '../sankhya/loginOcultoSankhya';
+import type { SistemaDoLogin } from '../sankhya/estadoDoLogin';
+import { URL_DE_NOVA_TENTATIVA, acompanharCarga, type EstadoDaCarga } from './cargaDaPagina';
+import { urlDaPaginaDeFalha } from './paginaDeFalha';
+import { definirTemaDasTelas, temaDasTelas } from './temaDasTelas';
 
 export type TabId = 'hub' | 'erp' | 'experience';
 
@@ -125,6 +130,36 @@ async function lerAcessoDeTerceiro(): Promise<boolean | null> {
 /** Guias que só funcionam com as credenciais do Sankhya: somem no acesso de terceiro. */
 const GUIAS_DO_SANKHYA: ReadonlySet<string> = new Set<TabId>(['erp', 'experience']);
 
+/** Sistema do login de cada guia do Sankhya: é por ele que a guia sabe que pede login. */
+const SISTEMA_DA_GUIA: Readonly<Partial<Record<string, SistemaDoLogin>>> = {
+  erp: 'sankhya-erp',
+  experience: 'sankhya-experience',
+};
+
+/** A URL denuncia a tela de login nos dois sistemas — ver `#tentarAutoLoginSankhya`. */
+const URL_DE_LOGIN = /login|signin/i;
+
+/** Estado que a barra mostra ao lado do nome da guia. */
+export type EstadoDaGuia = 'carregando' | 'erro' | 'pede-login';
+
+/**
+ * "Reiniciar o HUB" da página de HUB parado. A página é `data:`, sem ponte com o shell: o
+ * botão navega para este endereço, e o `will-navigate` do Painel o troca pelo reinício.
+ */
+const URL_DE_REINICIO_DO_HUB = `${new URL(HUB_URL).origin}/__hub-snk/reiniciar`;
+
+/** Lê o tema do Painel; sem `data-theme`, é o escuro, o padrão dele. */
+const SCRIPT_DO_TEMA_DO_PAINEL = `document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'`;
+
+/** Termina na próxima troca de tema do Painel, com o tema novo. */
+const SCRIPT_DA_PROXIMA_TROCA_DE_TEMA = `new Promise((resolver) => {
+  const observador = new MutationObserver(() => {
+    observador.disconnect();
+    resolver(${SCRIPT_DO_TEMA_DO_PAINEL});
+  });
+  observador.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+})`;
+
 /** A mesma URL escrita de jeitos diferentes (barra final, maiúsculas no host) casa. */
 function urlNormalizada(url: string): string {
   try {
@@ -201,6 +236,15 @@ function origemDe(url: string): string {
   }
 }
 
+/** Host do endereço (`portal.example`); vazio para URL inválida. */
+function hostDe(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return '';
+  }
+}
+
 export function ehEnderecoWeb(url: string): boolean {
   try {
     const { protocol } = new URL(url);
@@ -221,11 +265,15 @@ function origemLocal(origin: string): boolean {
 }
 
 /** Quem guarda o arquivo e mostra a lista de baixados — ver `camadaDoHub.ts`. */
-let acompanharDownload: ((item: Electron.DownloadItem) => void) | null = null;
+type AcompanharDownload = (
+  item: Electron.DownloadItem,
+  sessao: Electron.Session,
+  veioDeEnvio: boolean,
+) => void;
 
-export function definirAcompanhamentoDeDownload(
-  acompanhar: (item: Electron.DownloadItem) => void,
-): void {
+let acompanharDownload: AcompanharDownload | null = null;
+
+export function definirAcompanhamentoDeDownload(acompanhar: AcompanharDownload): void {
   acompanharDownload = acompanhar;
 }
 
@@ -250,9 +298,41 @@ function avisarDownloadConcluido(caminho: string): void {
   notificacao.show();
 }
 
-function registrarDownload(sessaoRotulo: string, janelasFilhas: Set<BrowserWindow>) {
-  return (_evt: unknown, item: Electron.DownloadItem, webContentsOrigem: Electron.WebContents) => {
-    acompanharDownload?.(item);
+/** Quantos endereços de envio (POST e afins) cada sessão lembra, para reconhecer o download. */
+const LIMITE_DE_ENVIOS_LEMBRADOS = 50;
+
+/**
+ * Endereços pedidos com outro método que não GET, por sessão. O `DownloadItem` não diz o
+ * método: é por aqui que o download que veio de um formulário fica sem o "Tentar de novo",
+ * que o reenviaria. É o único `onResponseStarted` das sessões das guias.
+ */
+function lembrarEnvios(sessao: Electron.Session): Set<string> {
+  const envios = new Set<string>();
+  sessao.webRequest.onResponseStarted({ urls: ['http://*/*', 'https://*/*'] }, (detalhes) => {
+    if (detalhes.method === 'GET' || detalhes.method === 'HEAD') return;
+    envios.add(detalhes.url);
+    if (envios.size > LIMITE_DE_ENVIOS_LEMBRADOS) envios.delete(envios.values().next().value!);
+  });
+  return envios;
+}
+
+/**
+ * O `webContents` de origem vem nulo quando o download não nasceu de uma página (o "Tentar
+ * de novo", que baixa pela sessão): aí não há janela para fechar depois.
+ */
+function registrarDownload(
+  sessaoRotulo: string,
+  sessao: Electron.Session,
+  janelasFilhas: Set<BrowserWindow>,
+) {
+  const envios = lembrarEnvios(sessao);
+  return (
+    _evt: unknown,
+    item: Electron.DownloadItem,
+    webContentsOrigem: Electron.WebContents | null,
+  ) => {
+    const veioDeEnvio = item.getURLChain().some((url) => envios.has(url));
+    acompanharDownload?.(item, sessao, veioDeEnvio);
     logEvento('download-iniciado', {
       sessao: sessaoRotulo,
       nome: item.getFilename(),
@@ -264,11 +344,12 @@ function registrarDownload(sessaoRotulo: string, janelasFilhas: Set<BrowserWindo
      * Janela que já mostra uma página (o log ao vivo de uma base local, com o botão
      * Baixar) não foi aberta só para o download: fica aberta depois dele.
      */
-    const paginaDaOrigem = webContentsOrigem.getURL();
+    const paginaDaOrigem = webContentsOrigem?.getURL() ?? '';
     const abertaSoParaODownload =
-      !paginaDaOrigem ||
-      paginaDaOrigem === 'about:blank' ||
-      item.getURLChain().includes(paginaDaOrigem);
+      Boolean(webContentsOrigem) &&
+      (!paginaDaOrigem ||
+        paginaDaOrigem === 'about:blank' ||
+        item.getURLChain().includes(paginaDaOrigem));
     item.once('done', (_e2, estado) => {
       logEvento('download-concluido', { sessao: sessaoRotulo, nome: item.getFilename(), estado });
       if (estado === 'completed') avisarDownloadConcluido(item.getSavePath());
@@ -396,12 +477,25 @@ export class TabManager {
   #aoMudarGuias: (() => void) | null = null;
   #aoTrocarGuiaAtiva: (() => void) | null = null;
   #painelDeComunicacao: PainelDeComunicacao | null = null;
+  /** Quem lê o estado da carga de cada guia aberta. */
+  readonly #cargas = new Map<string, () => EstadoDaCarga>();
+  /** Endereço do Painel (com o `?desktop=1`), para voltar a ele depois de reiniciar o HUB. */
+  #urlDoPainel = HUB_URL;
+  /** O backend saiu sem ninguém pedir: a guia Painel mostra a página de HUB parado. */
+  #hubParado = false;
+  #aoPedirReinicioDoHub: (() => void) | null = null;
+  /** Cada carga do Painel começa uma leitura nova do tema; a anterior para. */
+  #leituraDoTema = 0;
 
   constructor(janela: BrowserWindow) {
     this.#janela = janela;
+    estadoDoLogin.aoMudarPedidos(() => this.#emitirCarga());
     // Sessão padrão: onde as abas de cliente (partição própria por origin) e a
     // navegação de pop-up defensivamente caem — ver comentário em criarAbaPrincipal.
-    session.defaultSession.on('will-download', registrarDownload('default', this.#janelasFilhas));
+    session.defaultSession.on(
+      'will-download',
+      registrarDownload('default', session.defaultSession, this.#janelasFilhas),
+    );
   }
 
   /**
@@ -411,9 +505,8 @@ export class TabManager {
   #registrarDownloadsDaParticao(particao: string): void {
     if (this.#particoesComDownload.has(particao)) return;
     this.#particoesComDownload.add(particao);
-    session
-      .fromPartition(particao)
-      .on('will-download', registrarDownload(particao, this.#janelasFilhas));
+    const sessao = session.fromPartition(particao);
+    sessao.on('will-download', registrarDownload(particao, sessao, this.#janelasFilhas));
   }
 
   aba(id: TabId): WebContentsView | undefined {
@@ -495,10 +588,17 @@ export class TabManager {
     view.webContents.on('did-fail-load', (_e, code, desc, url2) => {
       logEvento('aba-falha-carregar', { id, code, desc, url: url2 });
     });
+    this.#acompanharCarga(id, view, {
+      urlInicial: url,
+      paginaDeFalha: () => (id === 'hub' && this.#hubParado ? this.#paginaDoHubParado() : null),
+    });
     view.webContents.on('did-finish-load', () => {
       logEvento('aba-carregada', { id, url: origemSemQuery(view.webContents.getURL()) });
       // O painel recarrega ao salvar os acessos: é quando o Terceiro pode ter mudado.
-      if (id === 'hub') void this.atualizarAcessoDeTerceiro();
+      if (id === 'hub') {
+        void this.atualizarAcessoDeTerceiro();
+        void this.#acompanharTemaDoPainel(view.webContents);
+      }
       void this.#tentarAutoLoginSankhya(id, view);
     });
     view.webContents.setWindowOpenHandler(({ url: alvo }) => {
@@ -547,9 +647,17 @@ export class TabManager {
       return this.#permitirJanelaFilha(id, alvo, particao);
     });
     if (id === 'hub') {
+      this.#urlDoPainel = url;
       // Link sem `target` navegaria a própria guia do painel para fora dele, sem caminho
       // de volta: o destino abre no navegador do sistema e o painel fica onde está.
       view.webContents.on('will-navigate', (evento, destino) => {
+        if (destino === URL_DE_REINICIO_DO_HUB) {
+          evento.preventDefault();
+          this.#aoPedirReinicioDoHub?.();
+          return;
+        }
+        // O "Tentar de novo" da página de falha: quem trata é o `acompanharCarga`.
+        if (destino === URL_DE_NOVA_TENTATIVA) return;
         const origemDoDestino = origemDe(destino);
         if (origemDoDestino === new URL(HUB_URL).origin) return;
         evento.preventDefault();
@@ -951,7 +1059,20 @@ export class TabManager {
   recarregar(id: string = this.#abaAtiva): boolean {
     const view = this.#abas.get(id);
     if (!view) return false;
-    view.webContents.reload();
+    if (!this.#voltarAoEnderecoQueFalhou(id, view)) view.webContents.reload();
+    return true;
+  }
+
+  /**
+   * Na página de falha, recarregar recarregaria a própria página do shell: volta ao endereço
+   * que não carregou. `false` quando a guia não está na página de falha.
+   */
+  #voltarAoEnderecoQueFalhou(id: string, view: WebContentsView): boolean {
+    const carga = this.#cargas.get(id)?.();
+    if (!carga?.falhou || !ehEnderecoWeb(carga.enderecoQueFalhou)) return false;
+    view.webContents.loadURL(carga.enderecoQueFalhou).catch((erro: unknown) => {
+      logEvento('aba-nova-tentativa-falhou', { id, erro: String(erro) });
+    });
     return true;
   }
 
@@ -963,6 +1084,7 @@ export class TabManager {
   recarregarSemCache(id: string = this.#abaAtiva): boolean {
     const view = this.#abas.get(id);
     if (!view) return false;
+    if (this.#voltarAoEnderecoQueFalhou(id, view)) return true;
     view.webContents.reloadIgnoringCache();
     logEvento('aba-recarregada-sem-cache', { id });
     return true;
@@ -1037,11 +1159,13 @@ export class TabManager {
     return [...this.#abasAvulsas.entries()].flatMap(([id, titulo]) => {
       const conteudo = this.#abas.get(id)?.webContents;
       if (!conteudo) return [];
+      const carga = this.#cargas.get(id)?.();
       return [
         {
           id,
           titulo,
-          url: conteudo.getURL(),
+          // Na página de falha, a barra de endereço mostra o endereço que não carregou.
+          url: carga?.falhou ? carga.enderecoQueFalhou : conteudo.getURL(),
           podeVoltar: conteudo.navigationHistory.canGoBack(),
           podeAvancar: conteudo.navigationHistory.canGoForward(),
           visivel: !this.#escondidas.has(id),
@@ -1068,6 +1192,9 @@ export class TabManager {
       },
     });
     this.#registrarDownloadsDaParticao(PARTICAO_AVULSA);
+    // A carga antes: no `did-navigate` ela limpa a falha, e a lista que a guia manda em
+    // seguida já sai com o endereço novo.
+    this.#acompanharCarga(id, view);
     this.#acompanharAbaAvulsa(id, view);
     this.#carregarNaAvulsa(id, view, url);
     this.#janela.contentView.addChildView(view);
@@ -1179,6 +1306,8 @@ export class TabManager {
     view.webContents.close();
     this.#abas.delete(id);
     this.#escondidas.delete(id);
+    this.#cargas.delete(id);
+    this.#emitirCarga();
   }
 
   /**
@@ -1227,6 +1356,7 @@ export class TabManager {
       prepararParticaoParaInspetor(particao);
       manterHttpsDaBase(particao, origin);
     }
+    this.#acompanharCarga(origin, view, { urlInicial: url });
     view.webContents.on('did-finish-load', () => {
       logEvento('aba-cliente-carregada', {
         clienteId: info.clienteId,
@@ -1326,6 +1456,136 @@ export class TabManager {
     this.#emitirGuias();
     if (this.#abaAtiva === origin) this.mostrar('hub');
     return true;
+  }
+
+  /**
+   * Carga da guia (carregando, falhou) para a barra, e a página de falha no lugar da página
+   * crua do Chromium. `paginaDeFalha` troca a página padrão (a do HUB parado, no Painel).
+   */
+  #acompanharCarga(
+    id: string,
+    view: WebContentsView,
+    opcoes: { urlInicial?: string; paginaDeFalha?: () => string | null } = {},
+  ): void {
+    const lerCarga = acompanharCarga(view.webContents, {
+      nome: (endereco) => (this.#abasAvulsas.has(id) && hostDe(endereco)) || this.#rotuloDaGuia(id),
+      aoMudar: () => this.#emitirCarga(),
+      ...opcoes,
+    });
+    this.#cargas.set(id, lerCarga);
+  }
+
+  #rotuloDaGuia(id: string): string {
+    if (id === 'hub' || id === 'erp' || id === 'experience') return ROTULO_GUIA[id];
+    return this.#abasClientes.get(id)?.titulo ?? this.#abasAvulsas.get(id) ?? 'a página';
+  }
+
+  /**
+   * Guia do SankhyaOm ou do Experience parada na tela de login com um pedido ao usuário em
+   * aberto (sessão caída que só volta com o código): só lê o estado que o shell já tem, sem
+   * nenhuma chamada ao servidor de login.
+   */
+  #pedeLogin(id: string): boolean {
+    const sistema = SISTEMA_DA_GUIA[id];
+    if (!sistema || this.#terceiro || !estadoDoLogin.pedido(sistema)) return false;
+    return URL_DE_LOGIN.test(this.#abas.get(id)?.webContents.getURL() ?? '');
+  }
+
+  estadoDaGuia(id: string): EstadoDaGuia | undefined {
+    const carga = this.#cargas.get(id)?.();
+    if (!carga) return undefined;
+    if (carga.carregando) return 'carregando';
+    if (carga.falhou || (id === 'hub' && this.#hubParado)) return 'erro';
+    return this.#pedeLogin(id) ? 'pede-login' : undefined;
+  }
+
+  /** Só as guias com algo a mostrar: guia quieta não entra. */
+  estadosDasGuias(): Record<string, EstadoDaGuia> {
+    const estados: Record<string, EstadoDaGuia> = {};
+    for (const id of this.#cargas.keys()) {
+      const estado = this.estadoDaGuia(id);
+      if (estado) estados[id] = estado;
+    }
+    return estados;
+  }
+
+  /** Canal próprio, e não o `guias:estado`: este muda a cada carga, e aquele refaz o menu. */
+  #emitirCarga(): void {
+    if (this.#janela.isDestroyed()) return;
+    this.#janela.webContents.send('guias:carga', this.estadosDasGuias());
+  }
+
+  /**
+   * Tema do Painel para as telas do shell. O Painel não tem ponte com o shell: a leitura
+   * espera a próxima troca de `data-theme` dentro da página e começa de novo, até a guia
+   * recarregar (aí a leitura nova desta carga toma o lugar).
+   */
+  async #acompanharTemaDoPainel(conteudo: Electron.WebContents): Promise<void> {
+    const ehOPainel = () => origemDe(conteudo.getURL()) === new URL(HUB_URL).origin;
+    if (!ehOPainel()) return;
+    const leitura = ++this.#leituraDoTema;
+    try {
+      let tema: unknown = await conteudo.executeJavaScript(SCRIPT_DO_TEMA_DO_PAINEL, true);
+      while (leitura === this.#leituraDoTema) {
+        if (tema !== 'light' && tema !== 'dark') return;
+        definirTemaDasTelas(tema);
+        tema = await conteudo.executeJavaScript(SCRIPT_DA_PROXIMA_TROCA_DE_TEMA, true);
+      }
+    } catch (erro) {
+      // A página que recarregou (ou foi para a página do HUB parado) derruba a espera: não é
+      // falha.
+      if (leitura === this.#leituraDoTema && ehOPainel()) {
+        logEvento('tema-do-painel-falhou', { erro: String(erro) });
+      }
+    }
+  }
+
+  /** O "Reiniciar o HUB" da página de HUB parado. */
+  aoPedirReinicioDoHub(callback: () => void): void {
+    this.#aoPedirReinicioDoHub = callback;
+  }
+
+  #paginaDoHubParado(detalhe = ''): string {
+    return urlDaPaginaDeFalha({
+      titulo: 'O HUB SNK parou de responder',
+      motivo:
+        detalhe ||
+        'O serviço do HUB SNK fechou sozinho. O que já estava gravado continua salvo: reinicie para voltar a usar o Painel.',
+      tema: temaDasTelas(),
+      acao: { rotulo: 'Reiniciar o HUB', url: URL_DE_REINICIO_DO_HUB },
+    });
+  }
+
+  #carregarNoPainel(url: string): void {
+    this.#abas
+      .get('hub')
+      ?.webContents.loadURL(url)
+      .catch((erro: unknown) => {
+        logEvento('painel-falhou-carregar', { erro: String(erro) });
+      });
+  }
+
+  /** O backend saiu sem ninguém pedir: a guia Painel explica e oferece o reinício. */
+  mostrarHubParado(detalhe?: string): void {
+    this.#hubParado = true;
+    this.#carregarNoPainel(this.#paginaDoHubParado(detalhe));
+  }
+
+  mostrarHubReiniciando(): void {
+    this.#carregarNoPainel(
+      urlDaPaginaDeFalha({
+        titulo: 'Reiniciando o HUB SNK…',
+        motivo: 'Isso leva alguns segundos. O Painel volta sozinho.',
+        tema: temaDasTelas(),
+        emAndamento: true,
+      }),
+    );
+  }
+
+  /** O backend voltou: o Painel carrega de novo. */
+  retomarHub(): void {
+    this.#hubParado = false;
+    this.#carregarNoPainel(this.#urlDoPainel);
   }
 
   /**

@@ -13,7 +13,7 @@ function criarMarcaDeCheck() {
   const traco = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   traco.setAttribute('d', 'M2 5.2 4.2 7.4 8 2.8');
   traco.setAttribute('fill', 'none');
-  traco.setAttribute('stroke', '#0d1015');
+  traco.setAttribute('stroke', 'currentColor');
   traco.setAttribute('stroke-width', '1.8');
   traco.setAttribute('stroke-linecap', 'round');
   traco.setAttribute('stroke-linejoin', 'round');
@@ -72,7 +72,7 @@ function posicionar(x, y) {
  * Chamado ao abrir e de novo a cada caixa marcada. No redesenho, o foco volta ao mesmo
  * item, para quem usa o teclado não perder o lugar.
  */
-function mostrar({ itens, x, y }) {
+function mostrar({ itens, focarPrimeiro, x, y }) {
   const idFocado = document.activeElement?.dataset?.id;
   const rolagem = cartao.scrollTop;
   cartao.replaceChildren(
@@ -85,9 +85,31 @@ function mostrar({ itens, x, y }) {
   cartao.hidden = false;
   cartao.scrollTop = rolagem;
   posicionar(x, y);
-  const focar = idFocado && cartao.querySelector(`[data-id="${CSS.escape(idFocado)}"]`);
-  if (focar) focar.focus();
+  // Aberto pelo teclado, o foco vai para o primeiro item; pelo mouse, para o cartão (sem
+  // contorno), e a primeira seta já entra na lista.
+  const focar =
+    (idFocado && cartao.querySelector(`[data-id="${CSS.escape(idFocado)}"]`)) ||
+    (focarPrimeiro && cartao.querySelector('.item')) ||
+    cartao;
+  focar.focus();
 }
+
+/** Setas, Home e End andam entre os itens clicáveis; Enter e espaço escolhem (são botões). */
+function itemDestinoDaTecla(tecla, itens, indice) {
+  if (tecla === 'ArrowDown') return itens[(indice + 1) % itens.length];
+  if (tecla === 'ArrowUp') return itens[(indice <= 0 ? itens.length : indice) - 1];
+  if (tecla === 'Home') return itens[0];
+  if (tecla === 'End') return itens[itens.length - 1];
+  return null;
+}
+
+cartao.addEventListener('keydown', (evento) => {
+  const itens = [...cartao.querySelectorAll('.item')];
+  const destino = itemDestinoDaTecla(evento.key, itens, itens.indexOf(document.activeElement));
+  if (!destino) return;
+  evento.preventDefault();
+  destino.focus();
+});
 
 window.menuHub.aoMostrar(mostrar);
 document.getElementById('fundo').addEventListener('mousedown', () => window.menuHub.fechar());
