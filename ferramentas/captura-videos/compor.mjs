@@ -8,7 +8,7 @@
  * sobrepõe cada guia à moldura, no lugar e no intervalo em que ela apareceu.
  */
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { copyFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const FFMPEG = process.env['FFMPEG'] ?? 'ffmpeg';
@@ -162,6 +162,74 @@ export function comporGravacao({
     ],
     pasta,
   );
+}
+
+/** Trechos mantidos: o vídeo inteiro menos os removidos (ignorando os curtos demais). */
+function trechosMantidos(duracaoS, removidos, transicaoS) {
+  const mantidos = [];
+  let inicio = 0;
+  for (const [de, ate] of [...removidos].sort((a, b) => a[0] - b[0])) {
+    if (ate - de <= transicaoS) continue;
+    mantidos.push([inicio, de]);
+    inicio = ate;
+  }
+  mantidos.push([inicio, duracaoS]);
+  return mantidos;
+}
+
+/**
+ * Tira de `video` os `trechos` (`[de, ate]` em segundos), juntando o que sobra com uma
+ * transição suave. Sem trechos, só copia.
+ */
+export function removerTrechos({ video, trechos, transicaoS, pasta, saida }) {
+  const mantidos = trechosMantidos(duracao(video), trechos, transicaoS);
+  if (mantidos.length === 1) {
+    copyFileSync(video, saida);
+    return;
+  }
+  const filtros = [
+    `[0:v]split=${mantidos.length}${mantidos.map((_, i) => `[s${i}]`).join('')}`,
+    ...mantidos.map(
+      ([de, ate], i) => `[s${i}]trim=start=${de}:end=${ate},setpts=PTS-STARTPTS[t${i}]`,
+    ),
+  ];
+  let anterior = '[t0]';
+  let fimDoAnterior = mantidos[0][1] - mantidos[0][0];
+  for (let i = 1; i < mantidos.length; i++) {
+    const rotulo = i === mantidos.length - 1 ? '[saida]' : `[x${i}]`;
+    filtros.push(
+      `${anterior}[t${i}]xfade=transition=fade:duration=${transicaoS}:offset=${(fimDoAnterior - transicaoS).toFixed(3)}${rotulo}`,
+    );
+    fimDoAnterior += mantidos[i][1] - mantidos[i][0] - transicaoS;
+    anterior = rotulo;
+  }
+  const roteiroDoFiltro = join(pasta, 'cortes.txt');
+  writeFileSync(roteiroDoFiltro, filtros.join(';\n'));
+  ffmpeg(
+    [
+      '-i',
+      video,
+      '-/filter_complex',
+      roteiroDoFiltro,
+      '-map',
+      '[saida]',
+      '-c:v',
+      'libx264',
+      '-preset',
+      'veryfast',
+      '-crf',
+      String(CRF_DO_INTERMEDIARIO),
+      saida,
+    ],
+    pasta,
+  );
+}
+
+/** Onde o segundo `t` da gravação cai depois de `removerTrechos`. */
+export function tempoDepoisDosCortes(t, trechos, transicaoS) {
+  return trechos
+    .filter(([de, ate]) => ate - de > transicaoS && ate <= t)
+    .reduce((tempo, [de, ate]) => tempo - (ate - de) - transicaoS, t);
 }
 
 /**

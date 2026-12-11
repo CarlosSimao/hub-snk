@@ -56,6 +56,8 @@ import {
   folhaDeContato,
   montarVideoFinal,
   duracao,
+  removerTrechos,
+  tempoDepoisDosCortes,
 } from './compor.mjs';
 
 // Instância própria da captura (portas e pastas), para não brigar com a captura da wiki.
@@ -95,6 +97,8 @@ const POSICAO_FORA_DA_TELA = { x: -4000, y: 100 };
 const AMOSTRAGEM_DAS_GUIAS_MS = 40;
 const ESPERA_DA_MARCA_MS = 1500;
 const ESPERA_DO_FECHAMENTO_MS = 60_000;
+/** Da espera removida, o que fica de cada lado: o começo e o fim da carga ainda aparecem. */
+const FOLGA_DA_ESPERA_S = 0.6;
 const CARTAO_S = 4;
 const TRANSICAO_S = 0.8;
 const TAMANHO_MAXIMO_BYTES = 8 * 1024 * 1024;
@@ -204,7 +208,10 @@ async function fecharAplicativo(aplicativo) {
   ]);
   if (!fechou) {
     console.error('  o aplicativo não fechou a tempo: encerrando o Electron');
-    aplicativo.process().kill();
+    // A árvore inteira: os processos filhos do Electron seguram a pasta da captura.
+    execFileSync('taskkill', ['/PID', String(aplicativo.process().pid), '/T', '/F'], {
+      stdio: 'ignore',
+    });
   }
 }
 
@@ -276,6 +283,7 @@ async function gravar(slug) {
   });
 
   const marcas = {};
+  const esperas = [];
   const recortes = new Map();
   let linhaDoTempo;
   let inicioMs;
@@ -317,6 +325,7 @@ async function gravar(slug) {
       moldura,
       localizarGuia: localizar,
       marcar: (nome) => (marcas[nome] = Date.now()),
+      registrarEspera: (espera) => esperas.push(espera),
       recortar: async (pagina, retangulo) => recortes.set((await localizar(pagina)).id, retangulo),
     });
     // O que demora e não precisa aparecer (login, carga de telas) fica fora do vídeo.
@@ -357,6 +366,7 @@ async function gravar(slug) {
       inicioMs,
       fimMs,
       marcas,
+      esperas,
     }),
   );
 }
@@ -381,13 +391,25 @@ function publicarNoSite(pasta, slug) {
 function compor(slug) {
   const pasta = join(PASTA_DE_TRABALHO, slug);
   const gravacao = JSON.parse(readFileSync(join(pasta, ARQUIVO_DA_GRAVACAO), 'utf8'));
-  const { inicioMs, fimMs, marcas } = gravacao;
+  const { inicioMs, fimMs, marcas, esperas = [] } = gravacao;
   console.log(`${slug}: compondo`);
-  const composto = join(pasta, 'composto.mp4');
+  const gravado = join(pasta, 'gravado.mp4');
   comporGravacao({
     ...gravacao,
     gravacoes: new Map(gravacao.gravacoes),
     recortes: new Map(gravacao.recortes),
+    pasta,
+    saida: gravado,
+  });
+  const trechosRemovidos = esperas.map(({ de, ate }) => [
+    (de - inicioMs) / 1000 + FOLGA_DA_ESPERA_S,
+    (ate - inicioMs) / 1000 - FOLGA_DA_ESPERA_S,
+  ]);
+  const composto = join(pasta, 'composto.mp4');
+  removerTrechos({
+    video: gravado,
+    trechos: trechosRemovidos,
+    transicaoS: TRANSICAO_S,
     pasta,
     saida: composto,
   });
@@ -403,7 +425,13 @@ function compor(slug) {
     saida: video,
   });
   const segundoDoPoster =
-    CARTAO_S - TRANSICAO_S + ((marcas.poster ?? (inicioMs + fimMs) / 2) - inicioMs) / 1000;
+    CARTAO_S -
+    TRANSICAO_S +
+    tempoDepoisDosCortes(
+      ((marcas.poster ?? (inicioMs + fimMs) / 2) - inicioMs) / 1000,
+      trechosRemovidos,
+      TRANSICAO_S,
+    );
   extrairPoster(video, segundoDoPoster, join(pasta, `${slug}.jpg`));
   mkdirSync(PASTA_DAS_FOLHAS, { recursive: true });
   folhaDeContato(video, join(PASTA_DAS_FOLHAS, `${slug}-folha-de-contato.jpg`), pasta);

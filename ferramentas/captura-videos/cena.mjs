@@ -139,7 +139,15 @@ const CONFIGURACAO_DA_CENA = {
  * Monta o contexto que o roteiro recebe. `localizarGuia(pagina)` devolve o canto da guia na
  * janela (`{ x, y }`), para o cursor seguir de uma guia para a outra.
  */
-export function criarCena({ aplicativo, painel, moldura, localizarGuia, marcar, recortar }) {
+export function criarCena({
+  aplicativo,
+  painel,
+  moldura,
+  localizarGuia,
+  marcar,
+  recortar,
+  registrarEspera,
+}) {
   let posicao = { x: 640, y: 400 };
   let paginaDoCursor = null;
 
@@ -245,6 +253,15 @@ export function criarCena({ aplicativo, painel, moldura, localizarGuia, marcar, 
     },
     /** Marca o quadro que vira o pôster (`<slug>.jpg`). */
     poster: () => marcar('poster'),
+    /**
+     * Espera longa que não precisa aparecer (uma tela que demora a carregar): roda
+     * `tarefa` e o trecho sai do vídeo, com uma transição suave no lugar.
+     */
+    async semEspera(tarefa) {
+      const de = Date.now();
+      await tarefa();
+      registrarEspera({ de, ate: Date.now() });
+    },
     /** Espera a página (guia) que satisfaz `predicado(url)` aparecer. */
     async pagina(predicado, tempoMs = 30_000) {
       const contexto = aplicativo.context();
