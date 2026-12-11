@@ -794,7 +794,7 @@ export async function roteiro({ painel, print }) {
  * A conta do Trello e a publicação do kanban respondidas aqui: o token e o board não
  * existem. Devolve o estado, que o roteiro muda entre um print e outro.
  */
-async function simularTrello(painel) {
+export async function simularTrello(painel) {
   const estado = { conectado: false, ligada: false };
   await painel.route('**/api/trello', (rota) => {
     if (rota.request().method() === 'PUT') estado.conectado = true;
