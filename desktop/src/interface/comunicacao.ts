@@ -31,6 +31,7 @@ import {
 import { janelaEmUso } from './janelaEmUso';
 import { logEvento, origemSemQuery } from '../log';
 import { escolherFonteDeTela } from './seletorDeTela';
+import { acompanharCarga } from './cargaDaPagina';
 import { ehEnderecoWeb } from './tabs';
 
 export interface EstadoServicoComunicacao {
@@ -827,6 +828,7 @@ export class GerenciadorComunicacao {
       }
       return { action: 'deny' };
     });
+    acompanharCarga(nova.webContents, { nome: () => rotulo });
     nova.on('closed', () => this.#reunioes.delete(nova));
     void nova.loadURL(endereco);
     // `/new` vira outra sala quando o Meet redireciona: não serve para reconhecer duplicata.
@@ -908,6 +910,8 @@ export class GerenciadorComunicacao {
         url: origemSemQuery(alvo),
       });
     });
+    // Sem rede ou com o serviço fora do ar, a página do shell explica e tenta de novo.
+    acompanharCarga(painel.webContents, { nome: () => SERVICOS_COMUNICACAO[servico].rotulo });
     painel.webContents.loadURL(endereco);
     this.#paineis.set(servico, painel);
     logEvento('comunicacao-painel-criado', { servico });
