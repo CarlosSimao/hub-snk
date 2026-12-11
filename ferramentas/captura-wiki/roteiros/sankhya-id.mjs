@@ -7,8 +7,8 @@
  * SankhyaOm e do Experience ficam de fora (são de terceiros). A ordem importa: cada passo
  * parte do estado que o anterior deixou na tela.
  */
-const EMAIL_FICTICIO = 'ana.souza@consultoria.example';
-const SENHA_FICTICIA = 'senha-ficticia';
+export const EMAIL_FICTICIO = 'ana.souza@consultoria.example';
+export const SENHA_FICTICIA = 'senha-ficticia';
 const CODUSU_FICTICIO = '4817';
 const HORAS_DE_SESSAO = 8;
 
@@ -16,7 +16,7 @@ const caminhoE = (caminho) => (url) => url.pathname === caminho;
 const comecaCom = (prefixo) => (url) => url.pathname.startsWith(prefixo);
 
 /** Cofre e sessões de mentira, no formato de `/api/sankhya/credenciais`. */
-async function simularCofre(painel, cofre) {
+export async function simularCofre(painel, cofre) {
   const venceEm = (sistema) =>
     cofre.sessoes[sistema] ? new Date(Date.now() + HORAS_DE_SESSAO * 3_600_000).toISOString() : '';
   const status = (sistema) => ({
