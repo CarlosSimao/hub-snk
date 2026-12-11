@@ -151,6 +151,46 @@ trazê-la para a frente, para o clique direito nela › _Recarregar sem cache_.
 O cache em disco não é apagado: ele é da partição, e não da guia — Painel,
 SankhyaOm e Experience dividem a mesma, e apagá-lo valeria para as três.
 
+## Estado das guias no aplicativo desktop
+
+A barra de guias segue o padrão dos [selos de situação](#selos-de-situação), com forma além
+da cor:
+
+- **Carregando:** anel girando ao lado do nome, enquanto a página carrega de verdade
+  (`did-start-loading` até `did-stop-loading`). O botão Recarregar gira junto, só enquanto a
+  guia na tela carrega.
+- **Não carregou:** `!` vermelho. A guia mostra a página do shell com o motivo em português
+  (endereço não encontrado — VPN fora —, conexão recusada, tempo esgotado, sem internet,
+  certificado inválido) e **Tentar de novo**, que volta ao endereço que falhou; Recarregar
+  faz o mesmo. O retorno de um login (`code`, `state`, `token`, `id_token`,
+  `access_token`… na query ou no fragmento) não se repete: volta à URL inicial da guia, ou à
+  origem e caminho sem a query, e a query nunca vai para a página de falha nem para a barra de
+  endereço. A página de falha sai do histórico: **Voltar** leva à última página que abriu. A navegação cancelada (`ERR_ABORTED`, comum no login) não conta. O processo da
+  página que cai (`render-process-gone`) mostra **A página parou de responder**. Vale para
+  as guias fixas, as de base e de link, as avulsas, os painéis de comunicação e a janela do
+  Meet.
+- **Pede login:** ponto âmbar no SankhyaOm ou no Experience parado na tela de login com o
+  pedido ao usuário em aberto ([Login no SankhyaOm e no Experience](#login-no-sankhyaom-e-no-experience)).
+  Só lê o estado que o shell já guarda: nenhuma chamada nova ao servidor de login.
+
+Pelo teclado, as guias são uma lista de guias (`role=tab`, `aria-selected`): `Tab` chega à
+ativa, as setas, `Home` e `End` andam, `Enter` abre e `Delete` fecha a que tem `×`. O menu
+☰ aberto pelo teclado já foca o primeiro item, anda pelas setas e marca Inspetor e Flash como
+`menuitemcheckbox` com `aria-checked`. A barra, o menu, a lista de downloads, a barra de
+busca e a página de falha seguem o tema claro ou escuro do Painel (contraste AA: texto
+`>= 4,5:1`, ícones e pontos `>= 3:1`; contas em `desktop/telas/tema.css`), e nada gira,
+pisca ou pulsa com as animações do sistema desligadas.
+
+**Downloads:** o download que falha deixa um ponto vermelho no botão até a lista ser aberta
+e um aviso de canto com o nome do arquivo. Na lista, a linha diz até onde ele chegou e
+oferece **Tentar de novo**, que baixa o mesmo endereço pela mesma sessão — só para o que veio
+de um GET http(s): download de `blob:`, `data:` ou de um formulário (POST) fica sem o botão,
+e o aviso diz para baixar de novo pela página de origem.
+
+**Atualização:** _Ajuda_ mostra _Verificando atualizações…_, _Baixando a versão X: N%_ e,
+na falha, _A atualização falhou_ com o motivo e **Tentar atualizar de novo**. A versão já
+baixada continua com **Reiniciar para atualizar para a versão X**.
+
 ## Anotações do cliente
 
 O último bloco do detalhe do cliente é uma caixa de texto livre — contatos,
@@ -444,6 +484,12 @@ administrador —, e por isso também aparece em _Gerenciador de Tarefas_ ›
 _Aplicativos de inicialização_; desligar por lá desmarca a caixa, e marcar de novo
 na bandeja religa. Atualizar o HUB SNK mantém a escolha; desinstalar apaga a
 entrada.
+
+Se o backend fechar sem o shell ter pedido, a guia Painel mostra **O HUB SNK parou de
+responder** com **Reiniciar o HUB** (sobe o backend de novo e recarrega o Painel), um aviso
+do Windows sai uma vez e a dica do ícone da bandeja passa a _HUB SNK: parou de responder_
+até o reinício. O encerramento pedido pelo shell — Sair, atualização, boot que não
+respondeu — não mostra nada disso.
 
 ## Atalhos
 

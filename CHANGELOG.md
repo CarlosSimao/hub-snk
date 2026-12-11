@@ -9,6 +9,31 @@ número significa aqui.
 
 ## [Não publicado]
 
+### Adicionado
+
+- **Guia que não carrega explica o motivo**: com a VPN desconectada, o servidor fora do ar
+  ou sem internet, a guia mostra o que houve em português e **Tentar de novo**, no lugar da
+  tela de erro do navegador ou de uma tela branca. Vale para todas as guias, os serviços da
+  barra de comunicação e a reunião do Meet. Página que trava mostra _A página parou de
+  responder_.
+- **Quando o HUB SNK para de responder**, a guia Painel avisa e oferece **Reiniciar o HUB**,
+  um aviso do Windows sai uma vez e o ícone da bandeja mostra o estado.
+- **Estado na guia**: anel girando enquanto carrega, **!** vermelho quando não carregou e
+  ponto âmbar no SankhyaOm ou no Experience quando o Sankhya pede o login de novo.
+- **Download que falha aparece**: ponto vermelho no botão Downloads, aviso no canto com o
+  nome do arquivo e **Tentar de novo** na lista, com o motivo.
+- **Atualização com a situação no menu Ajuda**: _Verificando…_, _Baixando N%_, versão pronta
+  ou _A atualização falhou_ com o motivo e **Tentar atualizar de novo**.
+
+### Alterado
+
+- **Barra de guias, menu ☰, lista de downloads e barra de busca no tema do Painel**: claro ou
+  escuro, com contraste suficiente para leitura.
+- **Teclado na barra de guias**: as setas andam entre as guias, `Enter` abre e `Delete` fecha
+  uma guia de base, de link ou nova; o menu ☰ aberto pelo teclado já começa no primeiro item.
+- **Recarregar gira enquanto a guia carrega de verdade**, e não meio segundo por clique.
+- **Nada pisca, gira ou pulsa no aplicativo** com as animações do Windows desligadas.
+
 ## [2.37.0] - 2026-12-10
 
 ### Alterado
