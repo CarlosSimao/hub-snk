@@ -70,8 +70,14 @@ const PREFIXO_DO_RUFFLE = 'RUFFLE-';
 
 const SOMBRA = '0 0 10px rgba(90, 90, 90, 0.95)';
 const BORRAO_DE_IMAGEM = 'blur(14px)';
-/** Ciclo da conferência dentro da página: imagens de fundo que chegam por classe. */
-const VARREDURA_NA_PAGINA_MS = 1500;
+/**
+ * Varredura das imagens de fundo, sob demanda (folha de estilo nova, `load`), com este
+ * atraso para juntar os pedidos. Uma varredura periódica, com `getComputedStyle` em todos
+ * os elementos, travava a tela Flex do Ruffle durante a gravação.
+ */
+const ATRASO_DA_VARREDURA_MS = 300;
+/** Varreduras de segurança depois da instalação, para folhas que chegam sem evento. */
+const VARREDURAS_DE_SEGURANCA_MS = [1500, 5000];
 /** Ciclo da conferência de fora, em todos os frames. */
 const VARREDURA_DOS_FRAMES_MS = 2000;
 
@@ -121,14 +127,16 @@ export function borraoNaPagina(configuracao) {
     return {
       precisa: precisaDeBorrao(),
       borrado: document.__hubSnkBorrao === true,
-      temTexto: (document.body?.innerText ?? '').trim().length > 0,
+      // `textContent`, e não `innerText`: este forçaria um layout a cada conferência.
+      temTexto: (document.body?.textContent ?? '').trim().length > 0,
     };
   }
   // Pode chegar mais de uma vez ao mesmo documento (rota, script de início, vigia).
   if (!precisaDeBorrao() || document.__hubSnkBorrao) return undefined;
   document.__hubSnkBorrao = true;
 
-  const { estrutura, css, sombra, borraoDeImagem, varreduraMs, prefixoDoRuffle } = configuracao;
+  const { estrutura, css, sombra, borraoDeImagem, prefixoDoRuffle } = configuracao;
+  const { atrasoDaVarreduraMs, varredurasDeSegurancaMs } = configuracao;
   const MARCA_DO_TEXTO = 'data-hub-borrado';
   const MARCA_DO_FUNDO = 'data-hub-fundo-borrado';
   const PREFIXO_DO_HUB = 'HUB-SNK-';
@@ -191,8 +199,9 @@ export function borraoNaPagina(configuracao) {
     // O Ruffle copia os atributos do `<embed>`/`<object>` original, inclusive um `style`
     // com borrão posto antes da troca: no elemento dele, o filtro sai.
     if (elemento.tagName.startsWith(prefixoDoRuffle)) {
-      elemento.style.removeProperty('filter');
-      elemento.removeAttribute(MARCA_DO_FUNDO);
+      // Só quando há o que tirar: mexer no `style` gera nova mutação e repetiria isto em laço.
+      if (elemento.style.getPropertyValue('filter')) elemento.style.removeProperty('filter');
+      if (elemento.hasAttribute(MARCA_DO_FUNDO)) elemento.removeAttribute(MARCA_DO_FUNDO);
       return;
     }
     if (semBorrao(elemento) || elemento.matches(SELETOR_DO_FLASH)) return;
@@ -266,13 +275,35 @@ export function borraoNaPagina(configuracao) {
 
   borrarRaiz(document);
   borrarSombrasExistentes(document);
-  // Imagem de fundo aplicada por classe ou folha nova não gera mutação no elemento.
-  setInterval(() => {
-    for (const raiz of raizes) {
-      for (const elemento of raiz.querySelectorAll('*')) borrarElemento(elemento);
-    }
-    borrarSombrasExistentes(document);
-  }, varreduraMs);
+  // Imagem de fundo que chega por folha de estilo nova não gera mutação no elemento: varre
+  // de novo quando uma folha entra ou termina de carregar, e no `load` da página.
+  let varreduraAgendada = false;
+  function agendarVarredura() {
+    if (varreduraAgendada) return;
+    varreduraAgendada = true;
+    setTimeout(() => {
+      varreduraAgendada = false;
+      for (const raiz of raizes) {
+        for (const elemento of raiz.querySelectorAll('*')) borrarElemento(elemento);
+      }
+      borrarSombrasExistentes(document);
+    }, atrasoDaVarreduraMs);
+  }
+  document.addEventListener(
+    'load',
+    (evento) => {
+      if (evento.target?.matches?.('link[rel~="stylesheet" i]')) agendarVarredura();
+    },
+    true,
+  );
+  new MutationObserver((mudancas) => {
+    const folhaNova = mudancas.some((mudanca) =>
+      [...mudanca.addedNodes].some((no) => no.matches?.('style, link[rel~="stylesheet" i]')),
+    );
+    if (folhaNova) agendarVarredura();
+  }).observe(document, { childList: true, subtree: true });
+  addEventListener('load', agendarVarredura);
+  for (const atraso of varredurasDeSegurancaMs) setTimeout(agendarVarredura, atraso);
   return undefined;
 }
 
@@ -290,7 +321,8 @@ export function configurarBorrao({ origensDoHub = [], hostsFicticios = [] } = {}
     css: CSS_DO_BORRAO,
     sombra: SOMBRA,
     borraoDeImagem: BORRAO_DE_IMAGEM,
-    varreduraMs: VARREDURA_NA_PAGINA_MS,
+    atrasoDaVarreduraMs: ATRASO_DA_VARREDURA_MS,
+    varredurasDeSegurancaMs: VARREDURAS_DE_SEGURANCA_MS,
   };
 }
 
