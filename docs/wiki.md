@@ -119,7 +119,7 @@ cd ferramentas/captura-wiki
 npm install
 node capturar.mjs            # todas as páginas
 node capturar.mjs clientes   # só uma
-node verificar-links.mjs     # links, âncoras e prints quebrados
+node verificar-links.mjs     # links, âncoras e prints quebrados (precisa do site montado: veja "Ver localmente")
 ```
 
 Precisa do binário do Electron (`node desktop/node_modules/electron/install.js`) e do
@@ -162,20 +162,27 @@ E abrir `http://127.0.0.1:8080/wiki/`.
 
 ## Ao publicar uma versão nova
 
-O site é republicado sozinho quando a `main` recebe mudança em `site/`, `public/`,
-`desktop/` ou no capturador, e os prints do HUB SNK saem da tela da versão nova. O que fica
-para fazer à mão, antes do PR da versão:
+O workflow `Site` faz a captura inteira no Actions, em 4 partes paralelas (os roteiros se
+alternam entre elas na ordem alfabética; roteiro novo entra sozinho), e para a publicação
+se um roteiro quebrar ou o `verificar-links.mjs` achar link, âncora ou print faltando,
+inclusive os links `../` para a página inicial. Ele roda em dois momentos:
+
+- **No pull request para a `main`:** captura, monta o site e confere os links, sem publicar.
+  É aqui que se descobre roteiro ou link quebrado, antes do merge.
+- **No push na `main`:** o mesmo, e depois o job `implantar` publica. Se só o deploy falhar,
+  "Re-run failed jobs" refaz só o deploy, sem capturar de novo.
+
+Os dois só rodam quando muda `site/`, `public/`, `desktop/` ou o capturador; teste, script de
+empacotamento e instalador não disparam a captura.
+
+O que fica para fazer à mão, antes do PR da versão:
 
 - **Mudou um botão, um rótulo ou um fluxo?** Ajustar o roteiro da página
-  (`roteiros/<macro>.mjs`) e o texto da seção na wiki, e rodar `node capturar.mjs <macro>`
-  para conferir. Roteiro quebrado derruba a publicação do site.
+  (`roteiros/<macro>.mjs`) e o texto da seção, e capturar **só essa página** para conferir:
+  `node capturar.mjs <macro>`. A captura inteira na máquina não é mais necessária: o PR faz.
 - **Funcionalidade nova?** Nova seção na página da macro (ou página nova, com `pronta: true`
   no `wiki.js`), com roteiro, configurações e dependências.
 - **Mudou uma tela de terceiros** (SankhyaOm, Experience, WhatsApp, Google)? Atualizar a
   `wiki-img` (seção acima).
-- Rodar `node verificar-links.mjs`.
-
-## Teste do workflow
-
-Push na branch `teste/wiki-ci` roda só a captura e deixa os prints no artefato
-`prints-da-wiki` da execução, sem publicar nada. Quem publica é só a `main`.
+- Abrir o PR e esperar o `Site` e o `CI` verdes. Os prints gerados ficam nos artefatos
+  `prints-da-wiki-<parte>` da execução, para conferir sem publicar.

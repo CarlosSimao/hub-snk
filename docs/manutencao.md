@@ -376,7 +376,8 @@ passa por branch e pull request, e a tag nasce depois do merge.
    ```
 
 3. Mova o conteúdo de `## [Não publicado]` do `CHANGELOG.md` para uma seção com o
-   número e a data da versão, e atualize os links do rodapé do arquivo.
+   número e a data da versão, e atualize os links do rodapé do arquivo. Essa seção vira
+   as notas da release sozinha: não é preciso editá-las à mão depois.
 
 4. Suba o número na raiz **e** no `desktop/`, sem deixar o npm criar commit nem
    tag. O instalador leva a versão do `desktop/package.json`, e o workflow de
@@ -390,7 +391,9 @@ passa por branch e pull request, e a tag nasce depois do merge.
 
 5. Gere o instalador com o número novo e passe pelo
    [roteiro de teste de release](#roteiro-de-teste-de-release). Depois, commite,
-   abra o pull request e mergeie com o CI verde:
+   abra o pull request e mergeie com o `CI` e o `Site` verdes. O `Site` do PR captura
+   todos os prints da wiki e confere os links: na sua máquina, capture só as páginas
+   cuja tela mudou (veja [Ao publicar uma versão nova](wiki.md#ao-publicar-uma-versão-nova)).
 
    ```bash
    git commit -am "chore(release): v1.2.0"
@@ -411,8 +414,14 @@ um commit que o merge deixa fora da `main` — a release sairia de um código qu
 não é o publicado.
 
 A tag dispara o workflow `Distribuição`, que monta o instalador
-`HUB-SNK-Setup-<versão>.exe`, cria a release se ela ainda não existir e o anexa.
-Não é preciso rodar `gh release create` à mão. Tag com hífen sai como pre-release (veja
+`HUB-SNK-Setup-<versão>.exe`, o `.deb` e o `.dmg`, confere que o `CI` do mesmo commit
+terminou verde (espera até ~20 min se ainda estiver rodando; vermelho ou sem run barra a
+release), cria a release se ela ainda não existir e anexa os pacotes. As notas da release
+são a seção da versão no `CHANGELOG.md`; sem a seção, ficam as notas geradas dos PRs.
+Não é preciso rodar `gh release create` nem `gh release edit` à mão. Se o `CI` ainda não
+tinha terminado, "Re-run failed jobs" refaz só a publicação.
+
+Tag com hífen sai como pre-release (veja
 [Regra de versão](#regra-de-versão)); a release que já existia antes da tag mantém o
 que estiver marcado nela.
 
