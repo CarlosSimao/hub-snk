@@ -22,25 +22,51 @@
  *   na tela durante a gravação, registra a falha: a gravação inteira é descartada.
  *
  * O que sai borrado: o texto (marca no pai direto de cada nó de texto), os valores de campo,
- * imagens, canvas, vídeo e imagens de fundo. Fica legível só o que é rótulo de fato
- * (`ESTRUTURA`), e só quando o texto é filho direto dele: um dado dentro de um rótulo sai
- * borrado. As propriedades vão também em `style` inline com `!important`, porque o estilo
- * inline com `!important` da própria página venceria a folha adotada. Nenhum dado é lido
+ * imagens, canvas, vídeo e imagens de fundo. Fica legível a estrutura da tela (`ESTRUTURA`:
+ * rótulos, botões, títulos, abas, menus) e a tela Flex do Ruffle, aberta vazia. As
+ * propriedades vão também em `style` inline com `!important`, porque o estilo inline com
+ * `!important` da própria página venceria a folha adotada. Nenhum dado é lido
  * nem trocado: ele só não fica legível.
  *
  * As raízes de shadow DOM recebem o mesmo tratamento, menos as do HUB SNK (o Inspetor e a
- * camada da gravação, `hub-snk-*`), que precisam ficar legíveis.
+ * camada da gravação, `hub-snk-*`) e a do Ruffle, que precisam ficar legíveis.
  */
 
 /** Hosts reservados para exemplo (RFC 2606): nunca são de um sistema real. */
 const SUFIXOS_FICTICIOS = ['.example', '.test', '.invalid'];
 
 /**
- * Os únicos textos que continuam legíveis, e só quando são filhos diretos destes
- * elementos. Botões, títulos, abas e menus saem borrados: podem trazer dado (nome do
- * usuário num botão, registro num título). Cuidado ao aumentar esta lista.
+ * O que continua legível: a estrutura da tela (rótulos, botões, títulos, abas, menus,
+ * breadcrumbs e cabeçalho de grade), no estilo aprovado pelo usuário. Vale o texto dentro
+ * destes elementos, em qualquer nível. Dado, nome do usuário e da empresa e texto de
+ * registro não estão em nenhum deles e saem borrados. Cuidado ao aumentar: um seletor
+ * largo demais deixa dado à mostra; a cada tela nova, conferir em resolução cheia.
  */
-const ESTRUTURA = ['label', 'legend', 'th', '[role="columnheader"]', '.ag-header-cell-text'];
+const ESTRUTURA = [
+  'label',
+  'button',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'legend',
+  'th',
+  '[role="tab"]',
+  '[role="menuitem"]',
+  '[role="columnheader"]',
+  '.ag-header-cell-text',
+  '.breadcrumbs',
+  // SankhyaOm: título da guia da tela aberta e os títulos da lista de telas da busca.
+  '.AppItem-center',
+  '.HistoryTitle',
+];
+
+/**
+ * A tela Flex desenhada pelo Ruffle sai sem borrão (decisão do usuário): o roteiro a abre
+ * vazia, sem pesquisar nem carregar registro. Só o elemento do Ruffle e o que está dentro
+ * dele ficam de fora; o resto do SankhyaOm segue as regras.
+ */
+const PREFIXO_DO_RUFFLE = 'RUFFLE-';
 
 const SOMBRA = '0 0 10px rgba(90, 90, 90, 0.95)';
 const BORRAO_DE_IMAGEM = 'blur(14px)';
@@ -64,7 +90,7 @@ textarea, select, [contenteditable=""], [contenteditable="true"] {
   caret-color: transparent !important;
 }
 ::placeholder { text-shadow: none !important; color: #8a8a8a !important; -webkit-text-fill-color: #8a8a8a !important; }
-:is(img, canvas, video, picture, object, embed, [data-hub-fundo-borrado]) { filter: ${BORRAO_DE_IMAGEM} !important; }
+:is(img, canvas, video, picture, object, embed, [data-hub-fundo-borrado]):not(embed[type*="flash" i], object[type*="flash" i], embed[src*=".swf" i], object[data*=".swf" i]) { filter: ${BORRAO_DE_IMAGEM} !important; }
 `;
 
 /**
@@ -102,7 +128,7 @@ export function borraoNaPagina(configuracao) {
   if (!precisaDeBorrao() || document.__hubSnkBorrao) return undefined;
   document.__hubSnkBorrao = true;
 
-  const { estrutura, css, sombra, borraoDeImagem, varreduraMs } = configuracao;
+  const { estrutura, css, sombra, borraoDeImagem, varreduraMs, prefixoDoRuffle } = configuracao;
   const MARCA_DO_TEXTO = 'data-hub-borrado';
   const MARCA_DO_FUNDO = 'data-hub-fundo-borrado';
   const PREFIXO_DO_HUB = 'HUB-SNK-';
@@ -110,6 +136,9 @@ export function borraoNaPagina(configuracao) {
   const SELETOR_DE_CAMPO =
     'input:not([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"]), textarea, select, [contenteditable=""], [contenteditable="true"]';
   const SELETOR_DE_IMAGEM = 'img, canvas, video, picture, object, embed';
+  /** O Flash que o Ruffle vai desenhar: fica sem borrão, como a tela Flex. */
+  const SELETOR_DO_FLASH =
+    'embed[type*="flash" i], object[type*="flash" i], embed[src*=".swf" i], object[data*=".swf" i]';
   const TEXTO_BORRADO = {
     color: 'transparent',
     '-webkit-text-fill-color': 'transparent',
@@ -133,15 +162,23 @@ export function borraoNaPagina(configuracao) {
     }
   }
 
-  function doHub(elemento) {
-    return elemento.closest('[class^="hub-snk"]') || elemento.tagName.startsWith(PREFIXO_DO_HUB);
+  /** O que não leva borrão: a camada do HUB e a tela Flex do Ruffle. */
+  function semBorrao(elemento) {
+    if (
+      elemento.tagName.startsWith(PREFIXO_DO_HUB) ||
+      elemento.tagName.startsWith(prefixoDoRuffle)
+    ) {
+      return true;
+    }
+    return Boolean(
+      elemento.closest('[class^="hub-snk"], ruffle-player, ruffle-object, ruffle-embed'),
+    );
   }
 
   function marcarTexto(texto) {
     const pai = texto.parentElement;
-    if (!pai || !texto.data.trim() || doHub(pai)) return;
-    // Só o filho direto do rótulo fica legível: um dado dentro dele sai borrado.
-    if (pai.matches(seletorLegivel)) return;
+    if (!pai || !texto.data.trim() || semBorrao(pai)) return;
+    if (pai.closest(seletorLegivel)) return;
     pai.setAttribute(MARCA_DO_TEXTO, '');
     fixar(pai, TEXTO_BORRADO);
   }
@@ -151,7 +188,14 @@ export function borraoNaPagina(configuracao) {
   }
 
   function borrarElemento(elemento) {
-    if (doHub(elemento)) return;
+    // O Ruffle copia os atributos do `<embed>`/`<object>` original, inclusive um `style`
+    // com borrão posto antes da troca: no elemento dele, o filtro sai.
+    if (elemento.tagName.startsWith(prefixoDoRuffle)) {
+      elemento.style.removeProperty('filter');
+      elemento.removeAttribute(MARCA_DO_FUNDO);
+      return;
+    }
+    if (semBorrao(elemento) || elemento.matches(SELETOR_DO_FLASH)) return;
     if (elemento.matches(SELETOR_DE_CAMPO)) fixar(elemento, TEXTO_BORRADO);
     if (elemento.matches(SELETOR_DE_IMAGEM)) fixar(elemento, IMAGEM_BORRADA);
     if (elemento.hasAttribute(MARCA_DO_TEXTO)) fixar(elemento, TEXTO_BORRADO);
@@ -206,14 +250,14 @@ export function borraoNaPagina(configuracao) {
   const anexarSombraOriginal = Element.prototype.attachShadow;
   Element.prototype.attachShadow = function (...argumentos) {
     const raiz = anexarSombraOriginal.apply(this, argumentos);
-    if (!this.tagName.startsWith(PREFIXO_DO_HUB)) borrarRaiz(raiz);
+    if (!semBorrao(this)) borrarRaiz(raiz);
     return raiz;
   };
 
   /** Sombras criadas antes desta instalação (documento já aberto): o patch não as viu. */
   function borrarSombrasExistentes(raiz) {
     for (const elemento of raiz.querySelectorAll('*')) {
-      if (!elemento.shadowRoot || elemento.tagName.startsWith(PREFIXO_DO_HUB)) continue;
+      if (!elemento.shadowRoot || semBorrao(elemento)) continue;
       if (raizes.has(elemento.shadowRoot)) continue;
       borrarRaiz(elemento.shadowRoot);
       borrarSombrasExistentes(elemento.shadowRoot);
@@ -242,6 +286,7 @@ export function configurarBorrao({ origensDoHub = [], hostsFicticios = [] } = {}
     hostsFicticios,
     sufixosFicticios: SUFIXOS_FICTICIOS,
     estrutura: ESTRUTURA,
+    prefixoDoRuffle: PREFIXO_DO_RUFFLE,
     css: CSS_DO_BORRAO,
     sombra: SOMBRA,
     borraoDeImagem: BORRAO_DE_IMAGEM,
@@ -330,6 +375,15 @@ async function interceptarDocumentos(contexto, pagina, configuracao) {
   });
 }
 
+/** Página do pedido, ou `null` quando o frame dele ainda não existe. */
+function paginaDoPedido(pedido) {
+  try {
+    return pedido.frame().page();
+  } catch {
+    return null;
+  }
+}
+
 /** Recursos estáticos: não são documento, e a rota de espera não precisa vê-los. */
 const RECURSO_ESTATICO = /\.(?:js|mjs|css|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|map)(?:[?#]|$)/i;
 
@@ -359,7 +413,10 @@ export async function borrarTerceiros(contexto, opcoes) {
     (url) => !RECURSO_ESTATICO.test(url.href) && !urlDoHub(url.href, configuracao),
     async (rota) => {
       const pedido = rota.request();
-      if (pedido.isNavigationRequest()) await interceptar(pedido.frame().page());
+      // Navegação de página que ainda nasce (popup, guia nova) não tem frame: a primeira carga
+      // dela já está coberta pelo script de início.
+      const pagina = pedido.isNavigationRequest() ? paginaDoPedido(pedido) : null;
+      if (pagina) await interceptar(pagina);
       await rota.fallback();
     },
   );
