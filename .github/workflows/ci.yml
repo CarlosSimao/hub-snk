@@ -8,6 +8,14 @@ on:
     branches: [main]
   pull_request:
 
+# Push novo na branch do PR cancela a conferência do commit anterior. Na `main` não: cada
+# commit dela precisa do próprio CI verde, que é o que a Distribuição confere antes de publicar.
+# Por isso o grupo da `main` é por commit: num grupo só, o terceiro push cancelaria o run que
+# ainda esperava a vez.
+concurrency:
+  group: ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   verificar:
     # O backend continua rodando com o Node do sistema em desenvolvimento
