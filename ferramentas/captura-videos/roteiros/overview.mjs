@@ -79,9 +79,9 @@ export const trilhaSonora = {
  * "cada vez mais rápido". As legendas desses trechos são títulos curtos.
  */
 export const aceleracoes = [
-  { marca: 'clientes', fator: 1.35 },
-  { marca: 'diretorios', fator: 1.7 },
-  { marca: 'sankhya', fator: 2.1 },
+  { marca: 'clientes', fator: 1.2 },
+  { marca: 'diretorios', fator: 1.6 },
+  { marca: 'sankhya', fator: 1.9 },
   { marca: 'rapido', fator: 2.3 },
   { marca: 'maisRapido', fator: 2.8 },
   { marca: 'muitoMais', fator: 1 },
@@ -111,6 +111,8 @@ const CLIENTE_DOS_PROJETOS = 'Fazenda Boa Vista';
 const PROJETO = 'Pesagem de rebanho';
 const TELA_FLEX = 'Ordens de Produção';
 const NOME_DO_CONTAINER = 'dev436';
+const PORTA_DO_CONTAINER = 8081;
+const PAGINA_VAZIA_DO_WPM = '<title>WPM</title><body style="background:#f4f6f8"></body>';
 
 const itemDaLista = (painel, nome) => painel.locator('.item-cliente', { hasText: nome });
 const abaDoCliente = (painel, nome) => painel.locator('.detalhe-abas button', { hasText: nome });
@@ -148,6 +150,13 @@ async function simularTudo({ aplicativo, painel }) {
 export async function preparar(cena) {
   const { painel, pausa } = cena;
   await simularTudo(cena);
+  // O container é simulado: o WPM que a criação abre numa guia não existe e daria a página
+  // de erro de conexão. A guia abre vazia.
+  await cena.aplicativo
+    .context()
+    .route(`http://localhost:${PORTA_DO_CONTAINER}/**`, (rota) =>
+      rota.fulfill({ contentType: 'text/html', body: PAGINA_VAZIA_DO_WPM }),
+    );
   await painel.reload();
   await painel.waitForSelector('#indicador-git-global:not([hidden])');
   await painel.mouse.move(0, 0);
@@ -347,11 +356,16 @@ async function criarEmContainer(cena) {
   );
   await cena.digitar(painel, '#campo-nome-container', NOME_DO_CONTAINER);
   await cena.clicar(painel, '#btn-criar-container-local');
-  await cena.semEspera(() =>
-    painel
+  await cena.semEspera(async () => {
+    await painel
       .locator('#resultado-container-local:not([hidden])')
-      .waitFor({ timeout: ESPERA_DA_TELA_MS }),
-  );
+      .waitFor({ timeout: ESPERA_DA_TELA_MS });
+    // Pronto, o HUB abre o WPM numa guia por cima; o vídeo volta ao resultado na janela.
+    await cena.moldura
+      .locator(`#guias .guia[data-id*="localhost:${PORTA_DO_CONTAINER}"]`)
+      .waitFor({ state: 'attached', timeout: ESPERA_DA_TELA_MS });
+    await guiaDoHub(cena.moldura).click();
+  });
   await cena.apontar(painel, '#resultado-container-local');
   await pausa(LEITURA_MS);
   await cena.clicar(painel, '#btn-cancelar-container-local');
@@ -374,9 +388,11 @@ function paginaDoSankhya(cena) {
 async function abrirParceiros(cena) {
   cena.ritmo(RITMO.sankhya);
   cena.marcar('sankhya');
+  // A base do container é simulada e não abre (daria erro de conexão): volta à guia da base
+  // da máquina, aberta já logada no começo.
   await cena.clicar(
-    cena.painel,
-    cena.painel.locator('#secao-bases-locais [aria-label="Abrir SankhyaOm"]').first(),
+    cena.moldura,
+    cena.moldura.locator(`#guias .guia[data-id*="localhost:${PORTA_DA_BASE_LOCAL}"]`).first(),
   );
   let sankhya;
   await cena.semEspera(async () => {
