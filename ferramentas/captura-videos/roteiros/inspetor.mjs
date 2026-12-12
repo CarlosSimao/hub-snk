@@ -24,6 +24,12 @@ export const topicos = [
   'Telas Flex: a lista dos campos que a tela usa',
 ];
 
+/**
+ * Do Raio-x (a marca do pôster) até o fim o vídeo toca mais depressa: com a tela Flex, o
+ * vídeo passaria dos 90 s.
+ */
+export const aceleracoes = [{ marca: 'poster', fator: 1.3 }];
+
 const LOCAL_JSON_REAL =
   process.env['VIDEOS_LOCAL_JSON'] ??
   join(process.env['LOCALAPPDATA'] ?? '', 'HubSnk', 'dados', 'local.json');

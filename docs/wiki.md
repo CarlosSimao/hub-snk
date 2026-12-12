@@ -124,3 +124,13 @@ para fazer à mão, antes do PR da versão:
 
 Push na branch `teste/wiki-ci` roda só a captura e deixa os prints no artefato
 `prints-da-wiki` da execução, sem publicar nada. Quem publica é só a `main`.
+
+## Vídeos do site (`ferramentas/captura-videos`)
+
+Gravados com `node gravar.mjs <slug>`; as telas de terceiros saem borradas (`borrao.mjs`).
+Os vídeos das abas não têm áudio. Só o `overview.mp4` tem música.
+
+**Trilha do overview:** gerada por síntese em `ferramentas/captura-videos/trilha.mjs` (pad,
+arpejo, baixo e bateria sintetizados no próprio script, semente fixa). Não usa faixa,
+amostra nem loop de terceiros, então não há licença de terceiros a cumprir; é do próprio
+projeto. O ffmpeg normaliza em torno de -16 LUFS, com fade-in e fade-out.
