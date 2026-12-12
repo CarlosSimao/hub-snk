@@ -1,8 +1,9 @@
 /**
  * Vídeo principal do site (`site/videos/overview.mp4`), gravado de verdade: as principais
- * funcionalidades em sequência, começando com calma e acelerando até o "e muito mais". Tem
- * trilha sonora (`trilhaSonora`, gerada por síntese em `trilha.mjs`) que acelera junto,
- * presa às marcas do roteiro.
+ * funcionalidades em sequência, numa velocidade só do começo ao "e muito mais": o mesmo ritmo
+ * de cena, a mesma pausa de leitura em cada legenda e, se o vídeo precisar encurtar, um fator
+ * único no vídeo inteiro (`VELOCIDADE_DO_VIDEO`). Tem trilha sonora (`trilhaSonora`, gerada
+ * por síntese em `trilha.mjs`) com andamento constante.
  *
  * O HUB SNK roda com os dados fictícios da captura da wiki. O SankhyaOm é o da base local
  * da máquina (WildFly na 8080), borrado: a base cadastrada no vídeo aponta para ele, com o
@@ -15,7 +16,6 @@ import {
   HOSTS_DA_COMUNICACAO_FICTICIA,
   servirComunicacaoFicticia,
 } from '../../captura-wiki/comunicacao-ficticia.mjs';
-import { simularAgenda } from '../../captura-wiki/roteiros/agenda-de-recursos.mjs';
 import { simularCriacaoEmContainer } from '../../captura-wiki/roteiros/ambiente-local.mjs';
 import {
   semear as semearAtalhos,
@@ -58,47 +58,34 @@ export const hostsFicticios = HOSTS_DA_COMUNICACAO_FICTICIA;
 /** O vídeo principal é mais longo e tem áudio: teto de 10 MB, e não os 8 MB das abas. */
 export const tamanhoMaximoBytes = 10 * 1024 * 1024;
 
+/** Andamento único da música, do cartão de abertura ao acorde final no "e muito mais". */
+const ANDAMENTO_DA_TRILHA_BPM = 96;
+
 /**
- * A música, presa às marcas do roteiro: calma no começo, ganhando camadas e andamento a
- * cada aceleração, e o acorde final no "e muito mais".
+ * A música, com o mesmo andamento do começo ao fim: só o pad e o arpejo na abertura, a banda
+ * inteira a partir do cadastro, e o acorde final no "e muito mais".
  */
 export const trilhaSonora = {
   trechos: [
-    { bpm: 84, intensidade: 0 },
-    { marca: 'clientes', bpm: 84, intensidade: 1 },
-    { marca: 'diretorios', bpm: 96, intensidade: 2 },
-    { marca: 'sankhya', bpm: 104, intensidade: 2 },
-    { marca: 'rapido', bpm: 116, intensidade: 3 },
-    { marca: 'maisRapido', bpm: 126, intensidade: 3 },
+    { bpm: ANDAMENTO_DA_TRILHA_BPM, intensidade: 1 },
+    { marca: 'clientes', bpm: ANDAMENTO_DA_TRILHA_BPM, intensidade: 3 },
   ],
   marcaDoFinal: 'muitoMais',
 };
 
 /**
- * Além do ritmo da cena, o próprio vídeo toca mais depressa a partir destas marcas: é o
- * "cada vez mais rápido". As legendas desses trechos são títulos curtos.
+ * Fator único de velocidade do vídeo inteiro (1 = tempo real). Se o vídeo passar de ~150 s,
+ * sobe aqui (até ~1,3) e roda `--so-compor`: o fator vale igual para todos os trechos.
  */
-export const aceleracoes = [
-  { marca: 'clientes', fator: 1.2 },
-  { marca: 'diretorios', fator: 1.6 },
-  { marca: 'sankhya', fator: 1.9 },
-  { marca: 'rapido', fator: 2.3 },
-  { marca: 'maisRapido', fator: 2.8 },
-  { marca: 'muitoMais', fator: 1 },
-];
+const VELOCIDADE_DO_VIDEO = 1;
+export const aceleracoes = [{ marca: 'inicio', fator: VELOCIDADE_DO_VIDEO }];
 
-/** Ritmos (1 é o dos vídeos das abas): começa calmo e acelera. */
-const RITMO = {
-  calmo: 1,
-  cadastro: 0.8,
-  andando: 0.6,
-  sankhya: 0.6,
-  rapido: 0.45,
-  maisRapido: 0.32,
-};
-const LEITURA_CURTA_MS = 2500;
-const LEITURA_MS = 4000;
-const LEITURA_LONGA_MS = 5000;
+/** Ritmo da cena (1 é o dos vídeos das abas), o mesmo no vídeo inteiro. */
+const RITMO_DO_VIDEO = 0.6;
+/** Pausa de leitura de cada legenda, igual em todas (vezes o ritmo: 3 s na tela). */
+const LEITURA_MS = 5000;
+/** Pausa curta entre passos de uma mesma funcionalidade. */
+const PAUSA_CURTA_MS = 2500;
 const PAUSA_DA_JANELA_MS = 800;
 const ESPERA_DA_TELA_MS = 90_000;
 const ESPERA_DA_TELA_FLEX_MS = 120_000;
@@ -142,7 +129,6 @@ async function simularTudo({ aplicativo, painel }) {
   await simularAutosync(painel);
   await painel.route(/\/api\/clientes\/[^/]+\/repositorios\/[^/]+\/abrir-/, (rota) => rota.abort());
   await simularCriacaoEmContainer(painel);
-  await simularAgenda(painel, { importadoEm: Date.now() - 20 * 60_000 });
   await painel.route('**/api/email', (rota) => rota.abort());
   await servirComunicacaoFicticia(aplicativo);
 }
@@ -181,7 +167,8 @@ async function esperarSankhyaPronto(sankhya) {
 
 async function abertura(cena) {
   const { painel, legenda, pausa } = cena;
-  cena.ritmo(RITMO.calmo);
+  cena.ritmo(RITMO_DO_VIDEO);
+  cena.marcar('inicio');
   await legenda(painel, titulo, texto);
   await cena.apontar(painel, '#btn-visualizacao-resumo');
   await pausa(LEITURA_MS);
@@ -189,7 +176,6 @@ async function abertura(cena) {
 
 async function cadastrarCliente(cena) {
   const { painel, legenda, pausa } = cena;
-  cena.ritmo(RITMO.cadastro);
   cena.marcar('clientes');
   await cena.clicar(painel, '#btn-visualizacao-clientes');
   await cena.clicar(painel, '#btn-novo-cliente', { pausaDepois: PAUSA_DA_JANELA_MS });
@@ -203,7 +189,7 @@ async function cadastrarCliente(cena) {
     },
   );
   await cena.digitar(painel, '#campo-nome', CLIENTE_NOVO);
-  await pausa(LEITURA_CURTA_MS);
+  await pausa(LEITURA_MS);
   await cena.clicar(painel, '#btn-salvar', { pausaDepois: PAUSA_DA_JANELA_MS });
   await painel.waitForSelector('.aviso');
   await cena.clicar(painel, itemDaLista(painel, CLIENTE_NOVO));
@@ -233,7 +219,7 @@ async function cadastrarBase(cena) {
   // A senha real entra direto no campo (mascarado), sem ser digitada na tela.
   await cena.apontar(painel, '#campo-senha');
   await painel.fill('#campo-senha', base.senha);
-  await pausa(LEITURA_CURTA_MS);
+  await pausa(LEITURA_MS);
   await cena.clicar(painel, '#btn-salvar-base', { pausaDepois: PAUSA_DA_JANELA_MS });
   await painel.locator('.detalhe .linha-recurso', { hasText: URL_DA_BASE }).waitFor();
 }
@@ -246,7 +232,7 @@ async function abrirBaseJaLogada(cena) {
     lado: 'direita',
   });
   await cena.apontar(painel, linha.locator('[aria-label="Abrir em nova aba"]'));
-  await pausa(LEITURA_CURTA_MS);
+  await pausa(LEITURA_MS);
   await cena.clicar(painel, linha.locator('[aria-label="Abrir em nova aba"]'));
   let sankhya;
   await cena.semEspera(async () => {
@@ -264,14 +250,12 @@ async function abrirBaseJaLogada(cena) {
       lado: 'direita',
     },
   );
-  await pausa(LEITURA_CURTA_MS);
+  await pausa(LEITURA_MS);
   await legenda(sankhya, null);
 }
 
 async function mostrarDiretorios(cena) {
   const { painel, moldura, legenda, pausa } = cena;
-  cena.ritmo(RITMO.andando);
-  cena.marcar('diretorios');
   await cena.clicar(moldura, guiaDoHub(moldura));
   await cena.clicar(painel, '#btn-visualizacao-clientes');
   await itemDaLista(painel, CLIENTE_DOS_PROJETOS).waitFor({ timeout: ESPERA_DA_TELA_MS });
@@ -290,7 +274,7 @@ async function mostrarDiretorios(cena) {
   await cena.apontar(painel, selo);
   await pausa(LEITURA_MS);
   await cena.apontar(painel, '#indicador-git-global');
-  await pausa(LEITURA_CURTA_MS);
+  await pausa(PAUSA_CURTA_MS);
 }
 
 async function gerarKanbanComIa(cena) {
@@ -315,7 +299,7 @@ async function gerarKanbanComIa(cena) {
   await cena.clicar(painel, '#campo-kanban-modo-documento');
   // O seletor de arquivos é janela do sistema, que não sai na gravação: o arquivo entra direto.
   await painel.setInputFiles('#campo-kanban-arquivo', caminhos.documentoDaPesagem());
-  await pausa(LEITURA_CURTA_MS);
+  await pausa(PAUSA_CURTA_MS);
   await cena.clicar(painel, '#btn-salvar-kanban-novo');
   await cena.semEspera(async () => {
     await linhaDoKanban.getByText('Analisando com a IA…').waitFor();
@@ -360,10 +344,14 @@ async function criarEmContainer(cena) {
     await painel
       .locator('#resultado-container-local:not([hidden])')
       .waitFor({ timeout: ESPERA_DA_TELA_MS });
-    // Pronto, o HUB abre o WPM numa guia por cima; o vídeo volta ao resultado na janela.
-    await cena.moldura
-      .locator(`#guias .guia[data-id*="localhost:${PORTA_DO_CONTAINER}"]`)
-      .waitFor({ state: 'attached', timeout: ESPERA_DA_TELA_MS });
+    // Pronto, o HUB abre o WPM numa guia por cima. O container é simulado e a guia ficaria
+    // vazia na barra: ela é fechada fora do vídeo, que volta ao resultado na janela.
+    const guiaDoWpm = cena.moldura.locator(
+      `#guias .guia[data-id*="localhost:${PORTA_DO_CONTAINER}"]`,
+    );
+    await guiaDoWpm.waitFor({ state: 'attached', timeout: ESPERA_DA_TELA_MS });
+    await guiaDoWpm.locator('.fechar').click();
+    await guiaDoWpm.waitFor({ state: 'detached' });
     await guiaDoHub(cena.moldura).click();
   });
   await cena.apontar(painel, '#resultado-container-local');
@@ -386,8 +374,6 @@ function paginaDoSankhya(cena) {
  * aberto (tudo borrado). Devolve a guia e o frame da tela.
  */
 async function abrirParceiros(cena) {
-  cena.ritmo(RITMO.sankhya);
-  cena.marcar('sankhya');
   // A base do container é simulada e não abre (daria erro de conexão): volta à guia da base
   // da máquina, aberta já logada no começo.
   await cena.clicar(
@@ -472,7 +458,7 @@ async function inspecionarCampo(cena, sankhya, tela) {
       .first()
       .waitFor({ timeout: ESPERA_DA_TELA_MS }),
   );
-  await pausa(LEITURA_LONGA_MS);
+  await pausa(LEITURA_MS);
   await cena.clicar(sankhya, tela.locator('hub-snk-inspetor button[aria-label="Fechar"]'), {
     cortarEspera: true,
   });
@@ -494,8 +480,6 @@ async function mostrarRaioX(cena, sankhya, tela) {
 
 async function abrirTelaFlex(cena, sankhya) {
   const { legenda, pausa } = cena;
-  cena.ritmo(RITMO.rapido);
-  cena.marcar('rapido');
   await ligarNoMenu(cena, 'Compatibilidade com Flash');
   await cena.clicar(sankhya, 'input[placeholder="Pesquisar"]', { cortarEspera: true });
   const metadados = sankhya.waitForResponse(
@@ -559,8 +543,6 @@ async function fecharBuscaRapida(painel) {
 
 async function mostrarConfiguracoesEAtalhos(cena) {
   const { painel, moldura, legenda, pausa } = cena;
-  cena.ritmo(RITMO.maisRapido);
-  cena.marcar('maisRapido');
   await cena.clicar(moldura, guiaDoHub(moldura));
   await cena.clicar(painel, '#btn-configuracao');
   await painel.waitForSelector('#modal-configuracao[open]');
@@ -574,13 +556,18 @@ async function mostrarConfiguracoesEAtalhos(cena) {
   );
   for (const aba of ['acessos', 'atalhos', 'backup']) {
     await cena.clicar(painel, `#aba-configuracao-${aba}`);
-    await pausa(LEITURA_CURTA_MS);
+    await pausa(PAUSA_CURTA_MS);
   }
   await cena.clicar(painel, '#btn-cancelar-configuracao');
-  await cena.clicar(painel, '#btn-atalhos');
-  await legenda(painel, 'Atalhos', 'Os seus programas a um clique.', { lado: 'direita' });
+  // O atalho global é do Windows e não chega pelo teclado do Playwright: a legenda mostra a
+  // combinação, como no vídeo da aba Navegação e atalhos.
+  await legenda(
+    painel,
+    'Atalho global: Ctrl+Shift+Espaço',
+    'De qualquer programa, o HUB vem com a busca aberta.',
+    { lado: 'direita' },
+  );
   await pausa(LEITURA_MS);
-  await cena.clicar(painel, '#btn-atalhos');
   await painel.keyboard.press('Control+KeyK');
   await painel.waitForSelector('#modal-busca-rapida[open]');
   await legenda(painel, 'Busca rápida: Ctrl+K', 'Clientes, bases, projetos e atalhos.', {
@@ -589,16 +576,10 @@ async function mostrarConfiguracoesEAtalhos(cena) {
   await cena.digitar(painel, '#campo-busca-rapida', 'boa');
   await pausa(LEITURA_MS);
   await fecharBuscaRapida(painel);
-  await cena.clicar(painel, '#btn-visualizacao-agenda');
-  await legenda(painel, 'Agenda e OS', 'A Agenda de Recursos, ligada ao Experience.', {
-    lado: 'direita',
-  });
-  await pausa(LEITURA_MS);
 }
 
 async function fechar(cena) {
   const { painel, legenda, pausa } = cena;
-  cena.ritmo(RITMO.calmo);
   cena.marcar('muitoMais');
   await cena.clicar(painel, '#btn-visualizacao-resumo');
   await legenda(

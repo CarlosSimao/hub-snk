@@ -39,8 +39,11 @@ As abas ficam em dois grupos, nesta ordem:
 Os vídeos saem do HUB SNK desktop de verdade, isolado e sobre os mesmos dados fictícios da
 [captura da wiki](#capturador-ferramentascaptura-wiki). Cada aba é um roteiro em
 `roteiros/<slug>.mjs`, e o `overview` também é gravado de verdade, com as principais
-funcionalidades em sequência, acelerando. As telas do SankhyaOm e do Experience saem borradas
-(`borrao.mjs`); a tela Flex abre vazia, sem registro carregado, e sem borrão.
+funcionalidades em sequência, numa velocidade só: o mesmo ritmo de cena e a mesma pausa de
+leitura em cada legenda, do começo ao fim, em tempo real (se passar de ~150 s, um fator único
+de até ~1,3x no vídeo inteiro, `VELOCIDADE_DO_VIDEO` no roteiro). As telas do SankhyaOm e do
+Experience saem borradas (`borrao.mjs`); a tela Flex abre vazia, sem registro carregado, e sem
+borrão.
 
 Pré-requisitos: os mesmos da captura da wiki, mais o `ffmpeg` no PATH e o ffmpeg do
 Playwright (`npx playwright-core install ffmpeg` em `ferramentas/captura-wiki`). O
@@ -55,9 +58,9 @@ CAPTURA_INSTANCIA=3 node gravar.mjs --so-compor inspetor # refaz só o ffmpeg da
 
 Os vídeos das abas não têm áudio; só o `overview.mp4` tem música. A trilha é gerada por
 síntese em `trilha.mjs` (pad, arpejo, baixo e bateria sintetizados no próprio script, semente
-fixa) e acompanha as acelerações do roteiro. Não usa faixa, amostra nem loop de terceiros,
-então não há licença de terceiros a cumprir: é do próprio projeto. O ffmpeg normaliza em
-torno de -16 LUFS, com fade-in e fade-out.
+fixa), com andamento constante do começo ao acorde final no "E muito mais". Não usa faixa,
+amostra nem loop de terceiros, então não há licença de terceiros a cumprir: é do próprio
+projeto. O ffmpeg normaliza em torno de -16 LUFS, com fade-in e fade-out.
 
 - **Roteiros com o Experience** (`usaSessaoDoExperience`, como `agenda-e-os`): antes, rode
   `node gravar.mjs --entrar`. O aplicativo abre visível num perfil novo; entre na guia
