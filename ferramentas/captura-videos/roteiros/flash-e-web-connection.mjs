@@ -40,10 +40,13 @@ const WEB_CONNECTION_LIGADO = { ligado: true, versao: '2.0b725', tempoLigado: '0
 const ESPERA_DA_TELA_MS = 60_000;
 const INTERVALO_DE_PROCURA_MS = 250;
 /**
- * Do elemento do Ruffle na página até a tela Flex terminar de se desenhar: na base local,
- * uns 25 s (medido na gravação). A espera sai do vídeo (`semEspera`).
+ * A tela Flex está montada quando pede ao servidor os metadados das entidades (o mesmo sinal
+ * que o Inspetor usa); depois disso, um tempo para o Ruffle desenhar. A carga leva de 25 s a
+ * mais de um minuto na base local, e a espera inteira sai do vídeo (`semEspera`).
  */
-const DESENHO_DA_TELA_FLEX_MS = 32_000;
+const PEDIDO_DOS_METADADOS = /serviceName=CRUDServiceProvider\.getMetadados/;
+const ESPERA_DA_TELA_FLEX_MS = 120_000;
+const DESENHO_DA_TELA_FLEX_MS = 6000;
 const LEITURA_CURTA_MS = 2500;
 const LEITURA_MS = 4000;
 const LEITURA_LONGA_MS = 5500;
@@ -160,13 +163,20 @@ async function abrirTelaFlex(cena) {
   await legenda(
     sankhya,
     'Abra a tela Flex',
-    `Aqui, ${TELA_FLEX}, na base local. Os dados aparecem borrados no vídeo.`,
+    `Aqui, ${TELA_FLEX}, na base local, aberta vazia: nenhum registro é carregado.`,
     { lado: 'direita' },
   );
   // A busca se redesenha ao receber o foco: digitar nela perde o campo. A lista de telas
   // recentes, que abre junto, já traz a tela Flex.
   await cena.clicar(sankhya, 'input[placeholder="Pesquisar"]');
   await pausa(LEITURA_CURTA_MS);
+  // Antes do clique: o pedido pode sair logo que a tela começa a carregar.
+  const metadados = sankhya.waitForResponse(
+    (resposta) => PEDIDO_DOS_METADADOS.test(resposta.url()),
+    {
+      timeout: ESPERA_DA_TELA_FLEX_MS,
+    },
+  );
   await cena.clicar(sankhya, sankhya.getByText(TELA_FLEX, { exact: true }).first());
   await legenda(
     sankhya,
@@ -174,9 +184,9 @@ async function abrirTelaFlex(cena) {
     'O Ruffle, um emulador de Flash, desenha a tela Flex dentro do HUB.',
     { lado: 'direita' },
   );
-  // A tela Flex leva uns 25 s para subir no Ruffle: a espera sai do vídeo.
   await cena.semEspera(async () => {
     await esperarTelaFlexNoRuffle();
+    await metadados;
     await pausa(DESENHO_DA_TELA_FLEX_MS);
   });
   cena.poster();

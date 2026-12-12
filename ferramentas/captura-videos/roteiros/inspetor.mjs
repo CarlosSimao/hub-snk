@@ -21,19 +21,36 @@ export const topicos = [
   'Tabela, coluna, tipo e opções do campo',
   'Raio-x: o nome da coluna em cada campo da tela',
   'Objetos do banco: triggers e dependentes da tabela',
+  'Telas Flex: a lista dos campos que a tela usa',
 ];
+
+/**
+ * Do Raio-x (a marca do pôster) até o fim o vídeo toca mais depressa: com a tela Flex, o
+ * vídeo passaria dos 90 s.
+ */
+export const aceleracoes = [{ marca: 'poster', fator: 1.3 }];
 
 const LOCAL_JSON_REAL =
   process.env['VIDEOS_LOCAL_JSON'] ??
   join(process.env['LOCALAPPDATA'] ?? '', 'HubSnk', 'dados', 'local.json');
-const PORTA_DA_BASE_LOCAL = Number(process.env['VIDEOS_PORTA_DA_BASE_LOCAL'] ?? 8080);
+export const PORTA_DA_BASE_LOCAL = Number(process.env['VIDEOS_PORTA_DA_BASE_LOCAL'] ?? 8080);
 const NOME_DA_BASE = 'Base local';
 const ESPERA_DA_TELA_MS = 60_000;
 const LEITURA_CURTA_MS = 2500;
 const LEITURA_MS = 4000;
 const LEITURA_LONGA_MS = 5500;
+const TELA_FLEX = 'Ordens de Produção';
+const ESPERA_DA_TELA_FLEX_MS = 120_000;
+/** O Ruffle termina de desenhar a tela alguns segundos depois de pedir os campos. */
+const DESENHO_DA_TELA_FLEX_MS = 6000;
+const PEDIDO_DOS_METADADOS = /serviceName=CRUDServiceProvider\.getMetadados/;
+const SELETOR_DO_RUFFLE = 'ruffle-embed, ruffle-object, ruffle-player';
 
-export function semear(pastaDeDados) {
+/**
+ * A base local da máquina, com o login gravado no HUB SNK instalado. Lida só na hora de
+ * gravar: usuário e senha nunca vão para o repositório.
+ */
+export function lerBaseLocalReal() {
   const real = JSON.parse(readFileSync(LOCAL_JSON_REAL, 'utf8'));
   const base = real.local?.bases?.find((b) => b.porta === PORTA_DA_BASE_LOCAL);
   if (!base?.usuario || !base?.senha) {
@@ -41,6 +58,11 @@ export function semear(pastaDeDados) {
       `Sem base local na porta ${PORTA_DA_BASE_LOCAL} com login gravado em ${LOCAL_JSON_REAL}.`,
     );
   }
+  return base;
+}
+
+export function semear(pastaDeDados) {
+  const base = lerBaseLocalReal();
   writeFileSync(
     join(pastaDeDados, 'local.json'),
     JSON.stringify({
@@ -245,13 +267,49 @@ export async function roteiro(cena) {
     },
   );
   await pausa(LEITURA_LONGA_MS);
-  await legenda(
-    sankhya,
-    'Também em telas de addon e Flex',
-    'Na tela Flex, a lista dos campos que a tela usa, com busca.',
+  await cena.clicar(sankhya, tela.locator('hub-snk-inspetor button[aria-label="Fechar"]'));
+  await legenda(sankhya, null);
+
+  await mostrarNaTelaFlex(cena);
+}
+
+/**
+ * A tela Flex abre vazia (nenhum registro é carregado) e sem borrão: o Ruffle só desenha a
+ * estrutura. O Inspetor lista os campos que ela pediu ao Sankhya.
+ */
+async function mostrarNaTelaFlex(cena) {
+  const { legenda, pausa } = cena;
+  const menu = await abrirMenuDoHub(cena);
+  await cena.clicar(menu, itemDoMenu(menu, 'Compatibilidade com Flash'));
+  await menu.keyboard.press('Escape').catch(() => {});
+  await cena.clicar(sankhya, 'input[placeholder="Pesquisar"]', { cortarEspera: true });
+  const metadados = sankhya.waitForResponse(
+    (resposta) => PEDIDO_DOS_METADADOS.test(resposta.url()),
     {
-      lado: 'direita',
+      timeout: ESPERA_DA_TELA_FLEX_MS,
     },
   );
-  await pausa(LEITURA_MS);
+  await cena.clicar(sankhya, sankhya.getByText(TELA_FLEX, { exact: true }).first(), {
+    cortarEspera: true,
+  });
+  let telaFlex;
+  await cena.semEspera(async () => {
+    await metadados;
+    await pausa(DESENHO_DA_TELA_FLEX_MS);
+    telaFlex = sankhya.frames().find((frame) => /\.flex(\?|$)/i.test(frame.url()));
+    if (!telaFlex) throw new Error('A tela Flex não abriu.');
+  });
+  await legenda(sankhya, 'Também na tela Flex', 'Aberta vazia: nenhum registro é carregado.', {
+    lado: 'direita',
+  });
+  await pausa(LEITURA_CURTA_MS);
+  await inspecionar(cena, telaFlex, telaFlex.locator(SELETOR_DO_RUFFLE).first());
+  await telaFlex.locator('hub-snk-inspetor .campo-flex').first().waitFor();
+  await legenda(
+    sankhya,
+    'Os campos que a tela usa',
+    'Tabela e coluna de cada um, com busca pelo nome que aparece na tela.',
+    { lado: 'direita' },
+  );
+  await pausa(LEITURA_LONGA_MS);
 }

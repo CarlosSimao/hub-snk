@@ -50,9 +50,11 @@ test('o script entra depois do <head>, não do <header>, e o CSP por meta sai', 
 
 const PAGINA_SINTETICA = `<!doctype html><html><head></head><body>
   <label id="rotulo">Nome</label>
-  <label id="rotulo-com-dado">CPF: <span id="dado-no-rotulo">123.456.789-00</span></label>
-  <button id="botao">JOAO DA SILVA</button>
-  <h1 id="titulo">Cliente Exemplo SA</h1>
+  <button id="botao">Salvar</button>
+  <h1 id="titulo">Parceiros</h1>
+  <div id="registro">200 - PRODUTOR 1</div>
+  <canvas id="canvas-solto" width="10" height="10"></canvas>
+  <ruffle-player id="ruffle"></ruffle-player>
   <div id="inline" style="color: red !important">Valor 1.234,56</div>
   <div id="fundo" style="width:40px;height:40px;background-image:url(data:image/png;base64,iVBORw0KGgo=)"></div>
   <input id="campo" value="dado do campo" style="color: blue !important">
@@ -91,9 +93,23 @@ test(
         );
       const transparente = 'rgba(0, 0, 0, 0)';
       assert.notEqual(await estilo('#rotulo', 'color'), transparente, 'rótulo legível');
-      assert.equal(await estilo('#dado-no-rotulo', 'color'), transparente, 'dado dentro do rótulo');
-      assert.equal(await estilo('#botao', 'color'), transparente, 'texto de botão');
-      assert.equal(await estilo('#titulo', 'color'), transparente, 'título');
+      assert.notEqual(await estilo('#botao', 'color'), transparente, 'botão legível');
+      assert.notEqual(await estilo('#titulo', 'color'), transparente, 'título legível');
+      assert.equal(await estilo('#registro', 'color'), transparente, 'texto de registro');
+      assert.match(await estilo('#canvas-solto', 'filter'), /blur/, 'canvas fora do Ruffle');
+      const noRuffle = await pagina.evaluate(() => {
+        const raiz = document.getElementById('ruffle').attachShadow({ mode: 'open' });
+        raiz.innerHTML = '<canvas id="c"></canvas><span id="t">texto da tela Flex</span>';
+        return new Promise((pronto) =>
+          setTimeout(() => {
+            const filtro = getComputedStyle(raiz.getElementById('c')).filter;
+            const cor = getComputedStyle(raiz.getElementById('t')).color;
+            pronto({ filtro, cor });
+          }, 300),
+        );
+      });
+      assert.equal(noRuffle.filtro, 'none', 'canvas do Ruffle sem borrão');
+      assert.notEqual(noRuffle.cor, transparente, 'texto do Ruffle sem borrão');
       assert.equal(await estilo('#inline', 'color'), transparente, 'inline com !important');
       assert.equal(await estilo('#campo', 'color'), transparente, 'campo com !important');
       assert.match(await estilo('#fundo', 'filter'), /blur/, 'imagem de fundo');

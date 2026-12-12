@@ -19,8 +19,14 @@ const MS_POR_PIXEL = 0.7;
 const PAUSA_ANTES_DO_CLIQUE_MS = 300;
 const PAUSA_DEPOIS_DO_CLIQUE_MS = 500;
 const INTERVALO_DA_DIGITACAO_MS = 70;
+/** Abaixo disto o cursor e a digitação viram salto: o ritmo não encurta mais. */
+const MOVIMENTO_MAIS_RAPIDO_MS = 180;
+const INTERVALO_MAIS_RAPIDO_DA_DIGITACAO_MS = 25;
 const TRANSICAO_DA_LEGENDA_MS = 450;
 const TENTATIVAS_DE_MEDIR = 4;
+const DEPURAR = Boolean(process.env['VIDEOS_DEPURAR']);
+/** Mais que isto num passo (medir, mover sem contar o movimento, clicar) é lentidão. */
+const PASSO_LENTO_MS = 1500;
 
 /**
  * Roda dentro da página: instala a camada da cena uma vez por documento. Com um `<dialog>`
@@ -152,7 +158,11 @@ export function criarCena({
   let posicao = { x: 640, y: 400 };
   let paginaDoCursor = null;
 
-  const pausa = (ms) => new Promise((pronto) => setTimeout(pronto, ms));
+  /** 1 é o ritmo calmo dos vídeos das abas; menor acelera pausas, cursor e digitação. */
+  let fatorDoRitmo = 1;
+  const criadaEm = Date.now();
+  const esperar = (ms) => new Promise((pronto) => setTimeout(pronto, ms));
+  const pausa = (ms) => esperar(ms * fatorDoRitmo);
 
   async function chamar(pagina, metodo, ...argumentos) {
     await pagina.evaluate(instalarCena, CONFIGURACAO_DA_CENA);
@@ -169,7 +179,9 @@ export function criarCena({
         await localizador.scrollIntoViewIfNeeded();
         return await localizador.boundingBox();
       } catch (erro) {
-        if (tentativa >= TENTATIVAS_DE_MEDIR || !/not attached/i.test(erro.message)) throw erro;
+        if (tentativa >= TENTATIVAS_DE_MEDIR || !/not attached/i.test(erro.message)) {
+          throw new Error(`Alvo não apareceu na tela: ${localizador}`, { cause: erro });
+        }
       }
     }
   }
@@ -195,29 +207,56 @@ export function criarCena({
     }
     const distancia = Math.hypot(x - posicao.x, y - posicao.y);
     const ms = Math.round(
-      Math.min(MOVIMENTO_MAXIMO_MS, Math.max(MOVIMENTO_MINIMO_MS, distancia * MS_POR_PIXEL)),
+      Math.max(
+        MOVIMENTO_MAIS_RAPIDO_MS,
+        Math.min(MOVIMENTO_MAXIMO_MS, Math.max(MOVIMENTO_MINIMO_MS, distancia * MS_POR_PIXEL)) *
+          fatorDoRitmo,
+      ),
     );
     await chamar(pagina, 'cursor', x - canto.x, y - canto.y, ms, true);
     paginaDoCursor = pagina;
     posicao = { x, y };
-    await pausa(ms);
+    await esperar(ms);
+  }
+
+  /** Com `VIDEOS_DEPURAR`, mostra cada passo que demorou além do esperado. */
+  async function medir(nome, alvo, passo) {
+    const inicio = Date.now();
+    const resultado = await passo();
+    const ms = Date.now() - inicio;
+    if (DEPURAR && ms > PASSO_LENTO_MS)
+      console.log(`    lento: ${nome} ${ms} ms ${String(alvo).slice(0, 90)}`);
+    return resultado;
   }
 
   async function apontar(pagina, alvo) {
-    const { localizador, x, y } = await centroDe(pagina, alvo);
-    await moverPara(pagina, x, y);
+    const { localizador, x, y } = await medir('medir', alvo, () => centroDe(pagina, alvo));
+    await medir('mover', alvo, () => moverPara(pagina, x, y));
     return localizador;
   }
 
+  /** Roda `tarefa` e tira o trecho do vídeo (ver `compor.mjs`). */
+  async function semEspera(tarefa) {
+    const de = Date.now();
+    const resultado = await tarefa();
+    registrarEspera({ de, ate: Date.now() });
+    return resultado;
+  }
+
+  /**
+   * Com `cortarEspera`, o cursor e a onda aparecem, mas a espera do clique em si (página
+   * ocupada até aceitar o clique, como o SankhyaOm carregando) sai do vídeo.
+   */
   async function clicar(
     pagina,
     alvo,
-    { pausaDepois = PAUSA_DEPOIS_DO_CLIQUE_MS, duplo = false } = {},
+    { pausaDepois = PAUSA_DEPOIS_DO_CLIQUE_MS, duplo = false, cortarEspera = false } = {},
   ) {
     const localizador = await apontar(pagina, alvo);
     await pausa(PAUSA_ANTES_DO_CLIQUE_MS);
-    await chamar(pagina, 'clique');
-    await (duplo ? localizador.dblclick() : localizador.click());
+    await medir('onda', alvo, () => chamar(pagina, 'clique'));
+    const clique = () => (duplo ? localizador.dblclick() : localizador.click());
+    await medir('clique', alvo, () => (cortarEspera ? semEspera(clique) : clique()));
     await pausa(pausaDepois);
     return localizador;
   }
@@ -227,18 +266,29 @@ export function criarCena({
     painel,
     moldura,
     pausa,
+    /** Acelera (fator < 1) ou volta ao calmo (1) as pausas, o cursor e a digitação. */
+    ritmo(fator) {
+      fatorDoRitmo = fator;
+    },
+    /** Marca um instante da gravação (`marcas` do gravacao.json), como o início de um trecho. */
+    marcar,
     apontar,
     clicar,
     /** Clica no campo e digita com calma, letra a letra. */
     async digitar(pagina, alvo, texto) {
       const localizador = await clicar(pagina, alvo, { pausaDepois: 200 });
-      await localizador.pressSequentially(texto, { delay: INTERVALO_DA_DIGITACAO_MS });
+      await localizador.pressSequentially(texto, {
+        delay: Math.max(
+          INTERVALO_MAIS_RAPIDO_DA_DIGITACAO_MS,
+          INTERVALO_DA_DIGITACAO_MS * fatorDoRitmo,
+        ),
+      });
     },
     /** Legenda no canto de baixo da guia (`lado: 'direita'` muda o canto). Sem título, esconde. */
     async legenda(pagina, titulo, texto, { lado = 'esquerda' } = {}) {
-      if (titulo) console.log(`  ${titulo}`);
+      if (titulo) console.log(`  [${((Date.now() - criadaEm) / 1000).toFixed(1)} s] ${titulo}`);
       await chamar(pagina, 'legenda', titulo ?? null, texto ?? null, lado);
-      await pausa(TRANSICAO_DA_LEGENDA_MS);
+      await esperar(TRANSICAO_DA_LEGENDA_MS);
     },
     /**
      * Menu de contexto desenhado onde o cursor está: o nativo do Windows não sai na
@@ -269,11 +319,7 @@ export function criarCena({
      * Espera longa que não precisa aparecer (uma tela que demora a carregar): roda
      * `tarefa` e o trecho sai do vídeo, com uma transição suave no lugar.
      */
-    async semEspera(tarefa) {
-      const de = Date.now();
-      await tarefa();
-      registrarEspera({ de, ate: Date.now() });
-    },
+    semEspera,
     /** Espera a página (guia) que satisfaz `predicado(url)` aparecer. */
     async pagina(predicado, tempoMs = 30_000) {
       const contexto = aplicativo.context();

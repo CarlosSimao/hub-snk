@@ -38,26 +38,35 @@ As abas ficam em dois grupos, nesta ordem:
 
 Os vídeos saem do HUB SNK desktop de verdade, isolado e sobre os mesmos dados fictícios da
 [captura da wiki](#capturador-ferramentascaptura-wiki). Cada aba é um roteiro em
-`roteiros/<slug>.mjs`; o `overview` é montado com trechos dos vídeos já gravados. As telas do
-SankhyaOm e do Experience saem borradas (`borrao.mjs`).
+`roteiros/<slug>.mjs`, e o `overview` também é gravado de verdade, com as principais
+funcionalidades em sequência, acelerando. As telas do SankhyaOm e do Experience saem borradas
+(`borrao.mjs`); a tela Flex abre vazia, sem registro carregado, e sem borrão.
 
 Pré-requisitos: os mesmos da captura da wiki, mais o `ffmpeg` no PATH e o ffmpeg do
-Playwright (`npx playwright-core install ffmpeg` em `ferramentas/captura-wiki`).
+Playwright (`npx playwright-core install ffmpeg` em `ferramentas/captura-wiki`). O
+`overview` usa ainda o SankhyaOm da base local da máquina (WildFly na 8080) e o usuário e a
+senha dele salvos no HUB SNK instalado.
 
 ```bash
 cd ferramentas/captura-videos
 CAPTURA_INSTANCIA=3 node gravar.mjs inspetor cobranca   # grava e copia para site/videos/
 CAPTURA_INSTANCIA=3 node gravar.mjs --so-compor inspetor # refaz só o ffmpeg da última gravação
-CAPTURA_INSTANCIA=3 node gravar.mjs overview             # depois de regravar as abas
 ```
+
+Os vídeos das abas não têm áudio; só o `overview.mp4` tem música. A trilha é gerada por
+síntese em `trilha.mjs` (pad, arpejo, baixo e bateria sintetizados no próprio script, semente
+fixa) e acompanha as acelerações do roteiro. Não usa faixa, amostra nem loop de terceiros,
+então não há licença de terceiros a cumprir: é do próprio projeto. O ffmpeg normaliza em
+torno de -16 LUFS, com fade-in e fade-out.
 
 - **Roteiros com o Experience** (`usaSessaoDoExperience`, como `agenda-e-os`): antes, rode
   `node gravar.mjs --entrar`. O aplicativo abre visível num perfil novo; entre na guia
   Experience com o seu código e feche. A sessão fica guardada no temporário e serve às
   gravações seguintes enquanto valer. Ao terminar, `node gravar.mjs --apagar-sessao`.
 - **Conferir o borrão antes de publicar:** a folha de contato de cada vídeo vai para
-  `VIDEOS_PASTA_DAS_FOLHAS` (fora do repo; padrão no topo de `gravar.mjs`). Olhe todas as cenas com tela de terceiros; nenhum
-  dado de cliente pode ficar legível.
+  `VIDEOS_PASTA_DAS_FOLHAS` (fora do repo; padrão no topo de `gravar.mjs`). A folha reduz cada
+  quadro: confira as cenas com tela de terceiros em resolução cheia, extraindo os quadros com
+  o ffmpeg. Nenhum dado real pode ficar legível.
 - A pasta de trabalho (gravações brutas) fica no temporário e nunca entra no repositório.
 
 ## Onde ficam os prints

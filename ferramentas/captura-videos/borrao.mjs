@@ -15,37 +15,77 @@
  * - o mesmo script como primeiro do `<head>` de cada documento HTML, pelo `Fetch` do CDP na
  *   fase de resposta. Cobre o iframe em que o SankhyaOm abre cada tela: ele reaproveita a
  *   `Window` do `about:blank` inicial, e o Chromium não roda o script de início de novo;
- * - uma rota do contexto que segura cada navegação de terceiro até o `Fetch` da página dela
- *   estar ligado, para não haver corrida com página nova;
+ *   A corrida com página nova (popup, guia) fica coberta pelo script de início na primeira
+ *   carga. Uma rota no contexto para segurar a navegação foi tentada e retirada: ela passava
+ *   cada pedido de terceiro pelo Node, desligava o cache e deixava a gravação inteira lenta;
  * - a vigilância (`vigiarBorrao`): a cada frame anexado ou navegado, e num ciclo curto,
  *   confere se o documento está borrado. Se não estiver, borra na hora e, se já havia texto
  *   na tela durante a gravação, registra a falha: a gravação inteira é descartada.
  *
  * O que sai borrado: o texto (marca no pai direto de cada nó de texto), os valores de campo,
- * imagens, canvas, vídeo e imagens de fundo. Fica legível só o que é rótulo de fato
- * (`ESTRUTURA`), e só quando o texto é filho direto dele: um dado dentro de um rótulo sai
- * borrado. As propriedades vão também em `style` inline com `!important`, porque o estilo
- * inline com `!important` da própria página venceria a folha adotada. Nenhum dado é lido
+ * imagens, canvas, vídeo e imagens de fundo. Fica legível a estrutura da tela (`ESTRUTURA`:
+ * rótulos, botões, títulos, abas, menus) e a tela Flex do Ruffle, aberta vazia. As
+ * propriedades vão também em `style` inline com `!important`, porque o estilo inline com
+ * `!important` da própria página venceria a folha adotada. Nenhum dado é lido
  * nem trocado: ele só não fica legível.
  *
  * As raízes de shadow DOM recebem o mesmo tratamento, menos as do HUB SNK (o Inspetor e a
- * camada da gravação, `hub-snk-*`), que precisam ficar legíveis.
+ * camada da gravação, `hub-snk-*`) e a do Ruffle, que precisam ficar legíveis.
  */
 
 /** Hosts reservados para exemplo (RFC 2606): nunca são de um sistema real. */
 const SUFIXOS_FICTICIOS = ['.example', '.test', '.invalid'];
 
 /**
- * Os únicos textos que continuam legíveis, e só quando são filhos diretos destes
- * elementos. Botões, títulos, abas e menus saem borrados: podem trazer dado (nome do
- * usuário num botão, registro num título). Cuidado ao aumentar esta lista.
+ * O que continua legível: a estrutura da tela (rótulos, botões, títulos, abas, menus,
+ * breadcrumbs e cabeçalho de grade), no estilo aprovado pelo usuário. Vale o texto dentro
+ * destes elementos, em qualquer nível. Dado, nome do usuário e da empresa e texto de
+ * registro não estão em nenhum deles e saem borrados. Cuidado ao aumentar: um seletor
+ * largo demais deixa dado à mostra; a cada tela nova, conferir em resolução cheia.
  */
-const ESTRUTURA = ['label', 'legend', 'th', '[role="columnheader"]', '.ag-header-cell-text'];
+const ESTRUTURA = [
+  'label',
+  'button',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'legend',
+  'th',
+  '[role="tab"]',
+  '[role="menuitem"]',
+  '[role="columnheader"]',
+  '.ag-header-cell-text',
+  '.breadcrumbs',
+  // SankhyaOm: título da guia da tela aberta e os títulos da lista de telas da busca.
+  '.AppItem-center',
+  '.HistoryTitle',
+];
+
+/**
+ * A tela Flex desenhada pelo Ruffle sai sem borrão (decisão do usuário): o roteiro a abre
+ * vazia, sem pesquisar nem carregar registro. Só o elemento do Ruffle e o que está dentro
+ * dele ficam de fora; o resto do SankhyaOm segue as regras.
+ */
+const PREFIXO_DO_RUFFLE = 'RUFFLE-';
 
 const SOMBRA = '0 0 10px rgba(90, 90, 90, 0.95)';
 const BORRAO_DE_IMAGEM = 'blur(14px)';
-/** Ciclo da conferência dentro da página: imagens de fundo que chegam por classe. */
-const VARREDURA_NA_PAGINA_MS = 1500;
+/**
+ * Varredura das imagens de fundo, sob demanda (folha de estilo nova, `load`), com este
+ * atraso para juntar os pedidos. Uma varredura periódica, com `getComputedStyle` em todos
+ * os elementos, travava a tela Flex do Ruffle durante a gravação.
+ */
+const ATRASO_DA_VARREDURA_MS = 300;
+/** Varreduras de segurança depois da instalação, para folhas que chegam sem evento. */
+const VARREDURAS_DE_SEGURANCA_MS = [1500, 5000];
+/** Prazo de cada conferência de frame: sem resposta, fica para a próxima varredura. */
+const PRAZO_DA_CONFERENCIA_MS = 3000;
+const comPrazo = (promessa) =>
+  Promise.race([
+    promessa,
+    new Promise((pronto) => setTimeout(() => pronto(null), PRAZO_DA_CONFERENCIA_MS)),
+  ]);
 /** Ciclo da conferência de fora, em todos os frames. */
 const VARREDURA_DOS_FRAMES_MS = 2000;
 
@@ -64,7 +104,7 @@ textarea, select, [contenteditable=""], [contenteditable="true"] {
   caret-color: transparent !important;
 }
 ::placeholder { text-shadow: none !important; color: #8a8a8a !important; -webkit-text-fill-color: #8a8a8a !important; }
-:is(img, canvas, video, picture, object, embed, [data-hub-fundo-borrado]) { filter: ${BORRAO_DE_IMAGEM} !important; }
+:is(img, canvas, video, picture, object, embed, [data-hub-fundo-borrado]):not(embed[type*="flash" i], object[type*="flash" i], embed[src*=".swf" i], object[data*=".swf" i]) { filter: ${BORRAO_DE_IMAGEM} !important; }
 `;
 
 /**
@@ -95,14 +135,16 @@ export function borraoNaPagina(configuracao) {
     return {
       precisa: precisaDeBorrao(),
       borrado: document.__hubSnkBorrao === true,
-      temTexto: (document.body?.innerText ?? '').trim().length > 0,
+      // `textContent`, e não `innerText`: este forçaria um layout a cada conferência.
+      temTexto: (document.body?.textContent ?? '').trim().length > 0,
     };
   }
   // Pode chegar mais de uma vez ao mesmo documento (rota, script de início, vigia).
   if (!precisaDeBorrao() || document.__hubSnkBorrao) return undefined;
   document.__hubSnkBorrao = true;
 
-  const { estrutura, css, sombra, borraoDeImagem, varreduraMs } = configuracao;
+  const { estrutura, css, sombra, borraoDeImagem, prefixoDoRuffle } = configuracao;
+  const { atrasoDaVarreduraMs, varredurasDeSegurancaMs } = configuracao;
   const MARCA_DO_TEXTO = 'data-hub-borrado';
   const MARCA_DO_FUNDO = 'data-hub-fundo-borrado';
   const PREFIXO_DO_HUB = 'HUB-SNK-';
@@ -110,6 +152,9 @@ export function borraoNaPagina(configuracao) {
   const SELETOR_DE_CAMPO =
     'input:not([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"]), textarea, select, [contenteditable=""], [contenteditable="true"]';
   const SELETOR_DE_IMAGEM = 'img, canvas, video, picture, object, embed';
+  /** O Flash que o Ruffle vai desenhar: fica sem borrão, como a tela Flex. */
+  const SELETOR_DO_FLASH =
+    'embed[type*="flash" i], object[type*="flash" i], embed[src*=".swf" i], object[data*=".swf" i]';
   const TEXTO_BORRADO = {
     color: 'transparent',
     '-webkit-text-fill-color': 'transparent',
@@ -133,15 +178,23 @@ export function borraoNaPagina(configuracao) {
     }
   }
 
-  function doHub(elemento) {
-    return elemento.closest('[class^="hub-snk"]') || elemento.tagName.startsWith(PREFIXO_DO_HUB);
+  /** O que não leva borrão: a camada do HUB e a tela Flex do Ruffle. */
+  function semBorrao(elemento) {
+    if (
+      elemento.tagName.startsWith(PREFIXO_DO_HUB) ||
+      elemento.tagName.startsWith(prefixoDoRuffle)
+    ) {
+      return true;
+    }
+    return Boolean(
+      elemento.closest('[class^="hub-snk"], ruffle-player, ruffle-object, ruffle-embed'),
+    );
   }
 
   function marcarTexto(texto) {
     const pai = texto.parentElement;
-    if (!pai || !texto.data.trim() || doHub(pai)) return;
-    // Só o filho direto do rótulo fica legível: um dado dentro dele sai borrado.
-    if (pai.matches(seletorLegivel)) return;
+    if (!pai || !texto.data.trim() || semBorrao(pai)) return;
+    if (pai.closest(seletorLegivel)) return;
     pai.setAttribute(MARCA_DO_TEXTO, '');
     fixar(pai, TEXTO_BORRADO);
   }
@@ -151,11 +204,51 @@ export function borraoNaPagina(configuracao) {
   }
 
   function borrarElemento(elemento) {
-    if (doHub(elemento)) return;
+    // O Ruffle copia os atributos do `<embed>`/`<object>` original, inclusive um `style`
+    // com borrão posto antes da troca: no elemento dele, o filtro sai.
+    if (elemento.tagName.startsWith(prefixoDoRuffle)) {
+      // Só quando há o que tirar: mexer no `style` gera nova mutação e repetiria isto em laço.
+      if (elemento.style.getPropertyValue('filter')) elemento.style.removeProperty('filter');
+      if (elemento.hasAttribute(MARCA_DO_FUNDO)) elemento.removeAttribute(MARCA_DO_FUNDO);
+      return;
+    }
+    if (semBorrao(elemento) || elemento.matches(SELETOR_DO_FLASH)) return;
     if (elemento.matches(SELETOR_DE_CAMPO)) fixar(elemento, TEXTO_BORRADO);
     if (elemento.matches(SELETOR_DE_IMAGEM)) fixar(elemento, IMAGEM_BORRADA);
     if (elemento.hasAttribute(MARCA_DO_TEXTO)) fixar(elemento, TEXTO_BORRADO);
-    if (!elemento.hasAttribute(MARCA_DO_FUNDO) && temImagemDeFundo(elemento)) {
+    if (!elemento.hasAttribute(MARCA_DO_FUNDO)) conferirFundoDepois(elemento);
+  }
+
+  // Imagem de fundo: conferida em lote, primeiro todas as leituras (`getComputedStyle`) e
+  // depois as escritas. Intercaladas, cada leitura forçaria um recálculo de estilo, e a
+  // página (e a gravação inteira) ficava lenta.
+  const fundosPendentes = new Set();
+  let fundosAgendados = false;
+  function jaBorrado(elemento) {
+    return (
+      elemento.hasAttribute(MARCA_DO_TEXTO) ||
+      elemento.hasAttribute(MARCA_DO_FUNDO) ||
+      elemento.matches(SELETOR_DE_CAMPO) ||
+      elemento.matches(SELETOR_DE_IMAGEM)
+    );
+  }
+
+  function conferirFundoDepois(elemento) {
+    fundosPendentes.add(elemento);
+    if (fundosAgendados) return;
+    fundosAgendados = true;
+    setTimeout(conferirFundos, atrasoDaVarreduraMs);
+  }
+  function conferirFundos() {
+    fundosAgendados = false;
+    const comFundo = [...fundosPendentes].filter(
+      (elemento) =>
+        elemento.isConnected &&
+        !elemento.hasAttribute(MARCA_DO_FUNDO) &&
+        temImagemDeFundo(elemento),
+    );
+    fundosPendentes.clear();
+    for (const elemento of comFundo) {
       elemento.setAttribute(MARCA_DO_FUNDO, '');
       fixar(elemento, IMAGEM_BORRADA);
     }
@@ -184,8 +277,11 @@ export function borraoNaPagina(configuracao) {
     new MutationObserver((mudancas) => {
       for (const mudanca of mudancas) {
         if (mudanca.type === 'characterData') marcarTexto(mudanca.target);
-        // A página reescreveu o `style` (ou a classe) de um elemento: reaplica o borrão.
-        if (mudanca.type === 'attributes') borrarElemento(mudanca.target);
+        // A página reescreveu o `style` de um elemento já borrado: reaplica o borrão. Só
+        // nesses: observar toda troca de estilo e de classe deixava a gravação lenta.
+        if (mudanca.type === 'attributes' && jaBorrado(mudanca.target)) {
+          borrarElemento(mudanca.target);
+        }
         for (const no of mudanca.addedNodes) marcarArvore(no);
       }
     }).observe(raiz, {
@@ -193,7 +289,7 @@ export function borraoNaPagina(configuracao) {
       subtree: true,
       characterData: true,
       attributes: true,
-      attributeFilter: ['style', 'class'],
+      attributeFilter: ['style'],
     });
     marcarArvore(raiz);
   }
@@ -206,14 +302,14 @@ export function borraoNaPagina(configuracao) {
   const anexarSombraOriginal = Element.prototype.attachShadow;
   Element.prototype.attachShadow = function (...argumentos) {
     const raiz = anexarSombraOriginal.apply(this, argumentos);
-    if (!this.tagName.startsWith(PREFIXO_DO_HUB)) borrarRaiz(raiz);
+    if (!semBorrao(this)) borrarRaiz(raiz);
     return raiz;
   };
 
   /** Sombras criadas antes desta instalação (documento já aberto): o patch não as viu. */
   function borrarSombrasExistentes(raiz) {
     for (const elemento of raiz.querySelectorAll('*')) {
-      if (!elemento.shadowRoot || elemento.tagName.startsWith(PREFIXO_DO_HUB)) continue;
+      if (!elemento.shadowRoot || semBorrao(elemento)) continue;
       if (raizes.has(elemento.shadowRoot)) continue;
       borrarRaiz(elemento.shadowRoot);
       borrarSombrasExistentes(elemento.shadowRoot);
@@ -222,13 +318,35 @@ export function borraoNaPagina(configuracao) {
 
   borrarRaiz(document);
   borrarSombrasExistentes(document);
-  // Imagem de fundo aplicada por classe ou folha nova não gera mutação no elemento.
-  setInterval(() => {
-    for (const raiz of raizes) {
-      for (const elemento of raiz.querySelectorAll('*')) borrarElemento(elemento);
-    }
-    borrarSombrasExistentes(document);
-  }, varreduraMs);
+  // Imagem de fundo que chega por folha de estilo nova não gera mutação no elemento: varre
+  // de novo quando uma folha entra ou termina de carregar, e no `load` da página.
+  let varreduraAgendada = false;
+  function agendarVarredura() {
+    if (varreduraAgendada) return;
+    varreduraAgendada = true;
+    setTimeout(() => {
+      varreduraAgendada = false;
+      for (const raiz of raizes) {
+        for (const elemento of raiz.querySelectorAll('*')) borrarElemento(elemento);
+      }
+      borrarSombrasExistentes(document);
+    }, atrasoDaVarreduraMs);
+  }
+  document.addEventListener(
+    'load',
+    (evento) => {
+      if (evento.target?.matches?.('link[rel~="stylesheet" i]')) agendarVarredura();
+    },
+    true,
+  );
+  new MutationObserver((mudancas) => {
+    const folhaNova = mudancas.some((mudanca) =>
+      [...mudanca.addedNodes].some((no) => no.matches?.('style, link[rel~="stylesheet" i]')),
+    );
+    if (folhaNova) agendarVarredura();
+  }).observe(document, { childList: true, subtree: true });
+  addEventListener('load', agendarVarredura);
+  for (const atraso of varredurasDeSegurancaMs) setTimeout(agendarVarredura, atraso);
   return undefined;
 }
 
@@ -242,10 +360,12 @@ export function configurarBorrao({ origensDoHub = [], hostsFicticios = [] } = {}
     hostsFicticios,
     sufixosFicticios: SUFIXOS_FICTICIOS,
     estrutura: ESTRUTURA,
+    prefixoDoRuffle: PREFIXO_DO_RUFFLE,
     css: CSS_DO_BORRAO,
     sombra: SOMBRA,
     borraoDeImagem: BORRAO_DE_IMAGEM,
-    varreduraMs: VARREDURA_NA_PAGINA_MS,
+    atrasoDaVarreduraMs: ATRASO_DA_VARREDURA_MS,
+    varredurasDeSegurancaMs: VARREDURAS_DE_SEGURANCA_MS,
   };
 }
 
@@ -330,9 +450,6 @@ async function interceptarDocumentos(contexto, pagina, configuracao) {
   });
 }
 
-/** Recursos estáticos: não são documento, e a rota de espera não precisa vê-los. */
-const RECURSO_ESTATICO = /\.(?:js|mjs|css|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|map)(?:[?#]|$)/i;
-
 /**
  * Liga o borrão em todo o contexto do aplicativo: páginas novas, popups e as já abertas.
  * Página de terceiro que já estava carregada é recarregada, para o documento nascer borrado.
@@ -354,16 +471,6 @@ export async function borrarTerceiros(contexto, opcoes) {
     return interceptacoes.get(pagina);
   };
   contexto.on('page', interceptar);
-  // A navegação de terceiro espera o `Fetch` da página dela: sem corrida com página nova.
-  await contexto.route(
-    (url) => !RECURSO_ESTATICO.test(url.href) && !urlDoHub(url.href, configuracao),
-    async (rota) => {
-      const pedido = rota.request();
-      if (pedido.isNavigationRequest()) await interceptar(pedido.frame().page());
-      await rota.fallback();
-    },
-  );
-
   for (const pagina of contexto.pages()) {
     await interceptar(pagina);
     if (!urlDoHub(pagina.url(), configuracao)) await pagina.reload().catch(() => {});
@@ -385,10 +492,13 @@ export function vigiarBorrao(contexto, configuracao) {
 
   async function conferir(frame) {
     // No `framenavigated` o documento novo ainda não tem contexto: avaliar ali falharia.
-    await frame.waitForLoadState('domcontentloaded').catch(() => {});
-    const estado = await frame
-      .evaluate(borraoNaPagina, { ...configuracao, modo: 'estado' })
-      .catch(() => null);
+    await frame
+      .waitForLoadState('domcontentloaded', { timeout: PRAZO_DA_CONFERENCIA_MS })
+      .catch(() => {});
+    // Com prazo: frame ocupado (o Ruffle desenhando) não pode segurar a fila de conferências.
+    const estado = await comPrazo(
+      frame.evaluate(borraoNaPagina, { ...configuracao, modo: 'estado' }).catch(() => null),
+    );
     if (!estado?.precisa || estado.borrado) return true;
     await frame.evaluate(borraoNaPagina, configuracao).catch(() => {});
     if (valendo && estado.temTexto)
@@ -409,7 +519,15 @@ export function vigiarBorrao(contexto, configuracao) {
   };
   contexto.pages().forEach(vigiar);
   contexto.on('page', vigiar);
-  const relogio = setInterval(() => conferirTodos().catch(() => {}), VARREDURA_DOS_FRAMES_MS);
+  // Uma varredura por vez: sem isso, varreduras lentas se acumulavam e travavam a gravação.
+  let varrendo = false;
+  const relogio = setInterval(() => {
+    if (varrendo) return;
+    varrendo = true;
+    conferirTodos()
+      .catch(() => {})
+      .finally(() => (varrendo = false));
+  }, VARREDURA_DOS_FRAMES_MS);
   // Se o roteiro falhar antes do `encerrar`, o relógio não segura o processo aberto.
   relogio.unref();
 
