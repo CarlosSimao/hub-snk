@@ -21,8 +21,11 @@
  *   - `usaSessaoDoExperience`, opcional: grava com a sessão do `--entrar`;
  *   - `preparar(cena)`, opcional: o que roda antes de a gravação valer (login, carga);
  *   - `roteiro(cena)`, que atua na tela com o cursor e as legendas de `cena.mjs`;
- *   - ou, no lugar de `roteiro`, `trechosDosVideos` (lista de slugs): o vídeo é montado com
- *     um trecho de cada vídeo já gravado, como o overview.
+ *   - `tamanhoMaximoBytes`, opcional: teto do mp4 (8 MB se não vier);
+ *   - `aceleracoes`, opcional: `[{ marca, fator }]`, da marca até a próxima o vídeo toca
+ *     `fator` vezes mais rápido (1 volta ao normal);
+ *   - `trilhaSonora`, opcional (só o vídeo principal): os trechos da música, presos às marcas
+ *     do roteiro (`cena.marcar`); ver `trilha.mjs`.
  *
  * Como funciona: o Playwright grava cada página do aplicativo (`recordVideo`), enquanto
  * uma amostragem no processo principal anota quais guias estão visíveis e onde. O
@@ -53,6 +56,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { borrarTerceiros, vigiarBorrao } from './borrao.mjs';
 import { criarCena } from './cena.mjs';
+import { gerarTrilha } from './trilha.mjs';
 import {
   comporGravacao,
   extrairPoster,
@@ -61,7 +65,8 @@ import {
   duracao,
   removerTrechos,
   tempoDepoisDosCortes,
-  juntarTrechos,
+  acelerarTrechos,
+  tempoDepoisDeAcelerar,
 } from './compor.mjs';
 
 // Instância própria da captura (portas e pastas), para não brigar com a captura da wiki.
@@ -107,9 +112,6 @@ const CARTAO_S = 4;
 const TRANSICAO_S = 0.8;
 const TAMANHO_MAXIMO_BYTES = 8 * 1024 * 1024;
 const ARQUIVO_DA_GRAVACAO = 'gravacao.json';
-/** Trecho de cada vídeo no overview: começa um pouco antes do pôster. */
-const DURACAO_DO_TRECHO_S = 7;
-const ANTES_DO_POSTER_S = 2;
 const RODAPE_DO_ENCERRAMENTO = 'carlossimao.github.io/hub-snk';
 
 /** Anota, no processo principal, cada mudança nas guias visíveis da janela. */
@@ -305,52 +307,6 @@ async function renderizarCartoes(aplicativo, modulo, pasta) {
   );
 }
 
-/**
- * Vídeo feito de trechos dos vídeos já gravados (o overview): `trechosDosVideos` é a lista
- * de slugs, e de cada um entra o trecho em volta do pôster. Nada é gravado de novo, então
- * as telas de terceiros são as mesmas já conferidas em cada vídeo.
- */
-async function montarDeTrechos(slug, modulo) {
-  const pasta = join(PASTA_DE_TRABALHO, slug);
-  rmSync(pasta, { recursive: true, force: true });
-  mkdirSync(pasta, { recursive: true });
-  console.log(`${slug}: montando com trechos de ${modulo.trechosDosVideos.length} vídeos`);
-  const { aplicativo } = await abrirAplicativo('dark', [], {
-    argumentos: ARGUMENTOS_DO_ELECTRON,
-    largura: LARGURA_DA_JANELA,
-    altura: ALTURA_DA_JANELA,
-  });
-  try {
-    await renderizarCartoes(aplicativo, modulo, pasta);
-  } finally {
-    await fecharAplicativo(aplicativo);
-    apagarPastaDaCaptura();
-  }
-  const trechos = modulo.trechosDosVideos.map(trechoEmVoltaDoPoster);
-  const composto = join(pasta, 'composto.mp4');
-  juntarTrechos({ trechos, transicaoS: TRANSICAO_S, pasta, saida: composto });
-  finalizar(slug, pasta, composto, CARTAO_S + DURACAO_DO_TRECHO_S / 2);
-}
-
-/** O mp4 mais novo do slug: o da pasta de trabalho, se houver, senão o do site. */
-function videoDoSlug(slug) {
-  const daPasta = join(PASTA_DE_TRABALHO, slug, `${slug}.mp4`);
-  return existsSync(daPasta) ? daPasta : join(PASTA_DOS_VIDEOS, `${slug}.mp4`);
-}
-
-function trechoEmVoltaDoPoster(slug) {
-  const video = videoDoSlug(slug);
-  const gravacao = JSON.parse(
-    readFileSync(join(PASTA_DE_TRABALHO, slug, ARQUIVO_DA_GRAVACAO), 'utf8'),
-  );
-  const ultimoInicio = duracao(video) - CARTAO_S - DURACAO_DO_TRECHO_S;
-  const de = Math.min(
-    ultimoInicio,
-    Math.max(CARTAO_S, segundoDoPosterNoVideo(gravacao) - ANTES_DO_POSTER_S),
-  );
-  return { video, de, duracao: DURACAO_DO_TRECHO_S };
-}
-
 async function gravar(slug) {
   const modulo = await import(`./roteiros/${slug}.mjs`);
   const semeadores = modulo.usaSessaoDoExperience
@@ -471,7 +427,7 @@ function publicarNoSite(pasta, slug) {
 }
 
 /** Do que `gravar` deixou na pasta de trabalho até o mp4, o pôster e a folha de contato. */
-function compor(slug) {
+function compor(slug, modulo) {
   const pasta = join(PASTA_DE_TRABALHO, slug);
   const gravacao = JSON.parse(readFileSync(join(pasta, ARQUIVO_DA_GRAVACAO), 'utf8'));
   console.log(`${slug}: compondo`);
@@ -483,28 +439,88 @@ function compor(slug) {
     pasta,
     saida: gravado,
   });
-  const composto = join(pasta, 'composto.mp4');
+  const cortado = join(pasta, 'cortado.mp4');
   removerTrechos({
     video: gravado,
     trechos: trechosDasEsperas(gravacao),
     transicaoS: TRANSICAO_S,
     pasta,
-    saida: composto,
+    saida: cortado,
   });
-  finalizar(slug, pasta, composto, segundoDoPosterNoVideo(gravacao));
+  const acelerados = trechosAcelerados(modulo.aceleracoes ?? [], gravacao);
+  const composto = join(pasta, 'composto.mp4');
+  acelerarTrechos({ video: cortado, trechos: acelerados, pasta, saida: composto });
+  const noVideo = (instanteMs) => segundoNoVideo(instanteMs, gravacao, acelerados);
+  const trilha =
+    modulo.trilhaSonora && gerarTrilhaDoVideo(modulo.trilhaSonora, gravacao, noVideo, pasta);
+  const { inicioMs, fimMs, marcas } = gravacao;
+  finalizar(slug, pasta, composto, noVideo(marcas.poster ?? (inicioMs + fimMs) / 2), {
+    trilha,
+    tamanhoMaximoBytes: modulo.tamanhoMaximoBytes ?? TAMANHO_MAXIMO_BYTES,
+  });
 }
 
-/** Segundo do pôster no vídeo final (com o cartão de abertura e sem as esperas). */
-function segundoDoPosterNoVideo({ inicioMs, fimMs, marcas, esperas = [] }) {
+/** Segundo de um instante da gravação depois dos cortes das esperas. */
+function segundoDepoisDosCortes(instanteMs, gravacao) {
+  return tempoDepoisDosCortes(
+    (instanteMs - gravacao.inicioMs) / 1000,
+    trechosDasEsperas(gravacao),
+    TRANSICAO_S,
+  );
+}
+
+/**
+ * Segundo, no vídeo final, de um instante da gravação: cartão de abertura, cortes das
+ * esperas e trechos acelerados contados.
+ */
+function segundoNoVideo(instanteMs, gravacao, acelerados) {
   return (
     CARTAO_S -
     TRANSICAO_S +
-    tempoDepoisDosCortes(
-      ((marcas.poster ?? (inicioMs + fimMs) / 2) - inicioMs) / 1000,
-      trechosDasEsperas({ inicioMs, esperas }),
-      TRANSICAO_S,
-    )
+    tempoDepoisDeAcelerar(segundoDepoisDosCortes(instanteMs, gravacao), acelerados)
   );
+}
+
+/**
+ * `aceleracoes` do roteiro (`{ marca, fator }`: dessa marca até a próxima) em trechos do
+ * vídeo já sem as esperas.
+ */
+function trechosAcelerados(aceleracoes, gravacao) {
+  const instante = (marca) => {
+    if (!gravacao.marcas[marca]) throw new Error(`Marca da aceleração sem registro: ${marca}`);
+    return segundoDepoisDosCortes(gravacao.marcas[marca], gravacao);
+  };
+  return aceleracoes
+    .map(({ marca, fator }, i) => ({
+      deS: instante(marca),
+      ateS: aceleracoes[i + 1] ? instante(aceleracoes[i + 1].marca) : Infinity,
+      fator,
+    }))
+    .filter(({ fator }) => fator !== 1);
+}
+
+/**
+ * Gera o WAV da trilha com os trechos presos às marcas do roteiro. O primeiro trecho começa
+ * no cartão de abertura; `marcaDoFinal` é onde o ritmo para e entra o acorde final.
+ */
+function gerarTrilhaDoVideo({ trechos, marcaDoFinal }, gravacao, noVideo, pasta) {
+  const instante = (marca) => {
+    if (!gravacao.marcas[marca]) throw new Error(`Marca da trilha sem registro: ${marca}`);
+    return noVideo(gravacao.marcas[marca]);
+  };
+  const duracaoDoComposto = duracao(join(pasta, 'composto.mp4'));
+  const arquivo = join(pasta, 'trilha.wav');
+  gerarTrilha({
+    duracaoS: CARTAO_S * 2 + duracaoDoComposto - TRANSICAO_S * 2,
+    trechos: trechos.map(({ marca, bpm, intensidade }) => ({
+      inicioS: marca ? instante(marca) : 0,
+      bpm,
+      intensidade,
+    })),
+    finalS: instante(marcaDoFinal),
+    arquivo,
+  });
+  return arquivo;
 }
 
 function trechosDasEsperas({ inicioMs, esperas = [] }) {
@@ -515,7 +531,7 @@ function trechosDasEsperas({ inicioMs, esperas = [] }) {
 }
 
 /** Cartões, codificação do mp4, pôster, folha de contato e cópia para o site. */
-function finalizar(slug, pasta, composto, segundoDoPoster) {
+function finalizar(slug, pasta, composto, segundoDoPoster, { trilha, tamanhoMaximoBytes }) {
   const video = join(pasta, `${slug}.mp4`);
   const { duracaoS, kbps } = montarVideoFinal({
     composto,
@@ -523,9 +539,10 @@ function finalizar(slug, pasta, composto, segundoDoPoster) {
     encerramento: join(pasta, 'encerramento.png'),
     cartaoS: CARTAO_S,
     transicaoS: TRANSICAO_S,
-    tamanhoMaximoBytes: TAMANHO_MAXIMO_BYTES,
+    tamanhoMaximoBytes,
     pasta,
     saida: video,
+    trilha,
   });
   extrairPoster(video, segundoDoPoster, join(pasta, `${slug}.jpg`));
   mkdirSync(PASTA_DAS_FOLHAS, { recursive: true });
@@ -544,11 +561,6 @@ if (process.argv.includes('--apagar-sessao')) {
   console.log(`Sessão apagada: ${PASTA_DA_SESSAO}`);
 }
 for (const slug of process.argv.slice(2).filter((argumento) => !argumento.startsWith('--'))) {
-  const modulo = await import(`./roteiros/${slug}.mjs`);
-  if (modulo.trechosDosVideos) {
-    await montarDeTrechos(slug, modulo);
-    continue;
-  }
   if (!soCompor) await gravar(slug);
-  compor(slug);
+  compor(slug, await import(`./roteiros/${slug}.mjs`));
 }

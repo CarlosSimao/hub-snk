@@ -15,8 +15,9 @@
  * - o mesmo script como primeiro do `<head>` de cada documento HTML, pelo `Fetch` do CDP na
  *   fase de resposta. Cobre o iframe em que o SankhyaOm abre cada tela: ele reaproveita a
  *   `Window` do `about:blank` inicial, e o Chromium não roda o script de início de novo;
- * - uma rota do contexto que segura cada navegação de terceiro até o `Fetch` da página dela
- *   estar ligado, para não haver corrida com página nova;
+ *   A corrida com página nova (popup, guia) fica coberta pelo script de início na primeira
+ *   carga. Uma rota no contexto para segurar a navegação foi tentada e retirada: ela passava
+ *   cada pedido de terceiro pelo Node, desligava o cache e deixava a gravação inteira lenta;
  * - a vigilância (`vigiarBorrao`): a cada frame anexado ou navegado, e num ciclo curto,
  *   confere se o documento está borrado. Se não estiver, borra na hora e, se já havia texto
  *   na tela durante a gravação, registra a falha: a gravação inteira é descartada.
@@ -78,6 +79,13 @@ const BORRAO_DE_IMAGEM = 'blur(14px)';
 const ATRASO_DA_VARREDURA_MS = 300;
 /** Varreduras de segurança depois da instalação, para folhas que chegam sem evento. */
 const VARREDURAS_DE_SEGURANCA_MS = [1500, 5000];
+/** Prazo de cada conferência de frame: sem resposta, fica para a próxima varredura. */
+const PRAZO_DA_CONFERENCIA_MS = 3000;
+const comPrazo = (promessa) =>
+  Promise.race([
+    promessa,
+    new Promise((pronto) => setTimeout(() => pronto(null), PRAZO_DA_CONFERENCIA_MS)),
+  ]);
 /** Ciclo da conferência de fora, em todos os frames. */
 const VARREDURA_DOS_FRAMES_MS = 2000;
 
@@ -208,7 +216,39 @@ export function borraoNaPagina(configuracao) {
     if (elemento.matches(SELETOR_DE_CAMPO)) fixar(elemento, TEXTO_BORRADO);
     if (elemento.matches(SELETOR_DE_IMAGEM)) fixar(elemento, IMAGEM_BORRADA);
     if (elemento.hasAttribute(MARCA_DO_TEXTO)) fixar(elemento, TEXTO_BORRADO);
-    if (!elemento.hasAttribute(MARCA_DO_FUNDO) && temImagemDeFundo(elemento)) {
+    if (!elemento.hasAttribute(MARCA_DO_FUNDO)) conferirFundoDepois(elemento);
+  }
+
+  // Imagem de fundo: conferida em lote, primeiro todas as leituras (`getComputedStyle`) e
+  // depois as escritas. Intercaladas, cada leitura forçaria um recálculo de estilo, e a
+  // página (e a gravação inteira) ficava lenta.
+  const fundosPendentes = new Set();
+  let fundosAgendados = false;
+  function jaBorrado(elemento) {
+    return (
+      elemento.hasAttribute(MARCA_DO_TEXTO) ||
+      elemento.hasAttribute(MARCA_DO_FUNDO) ||
+      elemento.matches(SELETOR_DE_CAMPO) ||
+      elemento.matches(SELETOR_DE_IMAGEM)
+    );
+  }
+
+  function conferirFundoDepois(elemento) {
+    fundosPendentes.add(elemento);
+    if (fundosAgendados) return;
+    fundosAgendados = true;
+    setTimeout(conferirFundos, atrasoDaVarreduraMs);
+  }
+  function conferirFundos() {
+    fundosAgendados = false;
+    const comFundo = [...fundosPendentes].filter(
+      (elemento) =>
+        elemento.isConnected &&
+        !elemento.hasAttribute(MARCA_DO_FUNDO) &&
+        temImagemDeFundo(elemento),
+    );
+    fundosPendentes.clear();
+    for (const elemento of comFundo) {
       elemento.setAttribute(MARCA_DO_FUNDO, '');
       fixar(elemento, IMAGEM_BORRADA);
     }
@@ -237,8 +277,11 @@ export function borraoNaPagina(configuracao) {
     new MutationObserver((mudancas) => {
       for (const mudanca of mudancas) {
         if (mudanca.type === 'characterData') marcarTexto(mudanca.target);
-        // A página reescreveu o `style` (ou a classe) de um elemento: reaplica o borrão.
-        if (mudanca.type === 'attributes') borrarElemento(mudanca.target);
+        // A página reescreveu o `style` de um elemento já borrado: reaplica o borrão. Só
+        // nesses: observar toda troca de estilo e de classe deixava a gravação lenta.
+        if (mudanca.type === 'attributes' && jaBorrado(mudanca.target)) {
+          borrarElemento(mudanca.target);
+        }
         for (const no of mudanca.addedNodes) marcarArvore(no);
       }
     }).observe(raiz, {
@@ -246,7 +289,7 @@ export function borraoNaPagina(configuracao) {
       subtree: true,
       characterData: true,
       attributes: true,
-      attributeFilter: ['style', 'class'],
+      attributeFilter: ['style'],
     });
     marcarArvore(raiz);
   }
@@ -407,18 +450,6 @@ async function interceptarDocumentos(contexto, pagina, configuracao) {
   });
 }
 
-/** Página do pedido, ou `null` quando o frame dele ainda não existe. */
-function paginaDoPedido(pedido) {
-  try {
-    return pedido.frame().page();
-  } catch {
-    return null;
-  }
-}
-
-/** Recursos estáticos: não são documento, e a rota de espera não precisa vê-los. */
-const RECURSO_ESTATICO = /\.(?:js|mjs|css|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|map)(?:[?#]|$)/i;
-
 /**
  * Liga o borrão em todo o contexto do aplicativo: páginas novas, popups e as já abertas.
  * Página de terceiro que já estava carregada é recarregada, para o documento nascer borrado.
@@ -440,19 +471,6 @@ export async function borrarTerceiros(contexto, opcoes) {
     return interceptacoes.get(pagina);
   };
   contexto.on('page', interceptar);
-  // A navegação de terceiro espera o `Fetch` da página dela: sem corrida com página nova.
-  await contexto.route(
-    (url) => !RECURSO_ESTATICO.test(url.href) && !urlDoHub(url.href, configuracao),
-    async (rota) => {
-      const pedido = rota.request();
-      // Navegação de página que ainda nasce (popup, guia nova) não tem frame: a primeira carga
-      // dela já está coberta pelo script de início.
-      const pagina = pedido.isNavigationRequest() ? paginaDoPedido(pedido) : null;
-      if (pagina) await interceptar(pagina);
-      await rota.fallback();
-    },
-  );
-
   for (const pagina of contexto.pages()) {
     await interceptar(pagina);
     if (!urlDoHub(pagina.url(), configuracao)) await pagina.reload().catch(() => {});
@@ -474,10 +492,13 @@ export function vigiarBorrao(contexto, configuracao) {
 
   async function conferir(frame) {
     // No `framenavigated` o documento novo ainda não tem contexto: avaliar ali falharia.
-    await frame.waitForLoadState('domcontentloaded').catch(() => {});
-    const estado = await frame
-      .evaluate(borraoNaPagina, { ...configuracao, modo: 'estado' })
-      .catch(() => null);
+    await frame
+      .waitForLoadState('domcontentloaded', { timeout: PRAZO_DA_CONFERENCIA_MS })
+      .catch(() => {});
+    // Com prazo: frame ocupado (o Ruffle desenhando) não pode segurar a fila de conferências.
+    const estado = await comPrazo(
+      frame.evaluate(borraoNaPagina, { ...configuracao, modo: 'estado' }).catch(() => null),
+    );
     if (!estado?.precisa || estado.borrado) return true;
     await frame.evaluate(borraoNaPagina, configuracao).catch(() => {});
     if (valendo && estado.temTexto)
@@ -498,7 +519,15 @@ export function vigiarBorrao(contexto, configuracao) {
   };
   contexto.pages().forEach(vigiar);
   contexto.on('page', vigiar);
-  const relogio = setInterval(() => conferirTodos().catch(() => {}), VARREDURA_DOS_FRAMES_MS);
+  // Uma varredura por vez: sem isso, varreduras lentas se acumulavam e travavam a gravação.
+  let varrendo = false;
+  const relogio = setInterval(() => {
+    if (varrendo) return;
+    varrendo = true;
+    conferirTodos()
+      .catch(() => {})
+      .finally(() => (varrendo = false));
+  }, VARREDURA_DOS_FRAMES_MS);
   // Se o roteiro falhar antes do `encerrar`, o relógio não segura o processo aberto.
   relogio.unref();
 

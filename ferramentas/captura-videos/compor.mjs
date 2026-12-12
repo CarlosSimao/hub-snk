@@ -23,6 +23,9 @@ const BITRATE_MAXIMO_KBPS = 2500;
 /** Folga do alvo de tamanho: nos cartões parados e na tela que muda pouco, o 2-pass passa do alvo (~14% no piloto). */
 const FOLGA_DO_TAMANHO = 0.8;
 const INTERVALO_DA_FOLHA_S = 2;
+const KBPS_DO_AUDIO = 128;
+const FADE_DE_ENTRADA_S = 1.5;
+const FADE_DE_SAIDA_S = 3;
 const COLUNAS_DA_FOLHA = 3;
 const LARGURA_DO_QUADRO_NA_FOLHA = 640;
 
@@ -226,36 +229,37 @@ export function removerTrechos({ video, trechos, transicaoS, pasta, saida }) {
 }
 
 /**
- * Junta trechos de vídeos diferentes (`{ video, de, duracao }`, em segundos), na ordem, com
- * transição suave entre eles.
+ * Toca mais depressa os `trechos` (`{ deS, ateS, fator }`, em segundos, sem sobreposição) e
+ * o resto em velocidade normal. Sem trechos, só copia.
  */
-export function juntarTrechos({ trechos, transicaoS, pasta, saida }) {
-  const filtros = trechos.map(
-    (_, i) =>
-      `[${i}:v]fps=${QUADROS_POR_SEGUNDO},format=yuv420p,setsar=1,setpts=PTS-STARTPTS[t${i}]`,
-  );
-  let anterior = '[t0]';
-  let fimDoAnterior = trechos[0].duracao;
-  for (let i = 1; i < trechos.length; i++) {
-    const rotulo = i === trechos.length - 1 ? '[saida]' : `[x${i}]`;
-    filtros.push(
-      `${anterior}[t${i}]xfade=transition=fade:duration=${transicaoS}:offset=${(fimDoAnterior - transicaoS).toFixed(3)}${rotulo}`,
-    );
-    fimDoAnterior += trechos[i].duracao - transicaoS;
-    anterior = rotulo;
+export function acelerarTrechos({ video, trechos, pasta, saida }) {
+  if (!trechos.length) {
+    copyFileSync(video, saida);
+    return;
   }
-  const roteiroDoFiltro = join(pasta, 'trechos.txt');
+  const total = duracao(video);
+  const partes = [];
+  let inicio = 0;
+  for (const { deS, ateS, fator } of [...trechos].sort((a, b) => a.deS - b.deS)) {
+    if (deS > inicio) partes.push({ deS: inicio, ateS: deS, fator: 1 });
+    partes.push({ deS, ateS: Math.min(ateS, total), fator });
+    inicio = Math.min(ateS, total);
+  }
+  if (inicio < total) partes.push({ deS: inicio, ateS: total, fator: 1 });
+  const filtros = [
+    `[0:v]split=${partes.length}${partes.map((_, i) => `[s${i}]`).join('')}`,
+    ...partes.map(
+      ({ deS, ateS, fator }, i) =>
+        `[s${i}]trim=start=${deS.toFixed(3)}:end=${ateS.toFixed(3)},setpts=(PTS-STARTPTS)/${fator}[p${i}]`,
+    ),
+    `${partes.map((_, i) => `[p${i}]`).join('')}concat=n=${partes.length}:v=1:a=0,fps=${QUADROS_POR_SEGUNDO}[saida]`,
+  ];
+  const roteiroDoFiltro = join(pasta, 'aceleracao.txt');
   writeFileSync(roteiroDoFiltro, filtros.join(';\n'));
   ffmpeg(
     [
-      ...trechos.flatMap(({ video, de, duracao: segundos }) => [
-        '-ss',
-        de.toFixed(3),
-        '-t',
-        String(segundos),
-        '-i',
-        video,
-      ]),
+      '-i',
+      video,
       '-/filter_complex',
       roteiroDoFiltro,
       '-map',
@@ -270,6 +274,14 @@ export function juntarTrechos({ trechos, transicaoS, pasta, saida }) {
     ],
     pasta,
   );
+}
+
+/** Onde o segundo `t` cai depois de `acelerarTrechos`. */
+export function tempoDepoisDeAcelerar(t, trechos) {
+  return trechos.reduce((tempo, { deS, ateS, fator }) => {
+    const acelerado = Math.max(0, Math.min(t, ateS) - deS);
+    return tempo - acelerado + acelerado / fator;
+  }, t);
 }
 
 /** Onde o segundo `t` da gravação cai depois de `removerTrechos`. */
@@ -292,12 +304,14 @@ export function montarVideoFinal({
   tamanhoMaximoBytes,
   pasta,
   saida,
+  trilha,
 }) {
   const duracaoDoComposto = duracao(composto);
   const total = cartaoS * 2 + duracaoDoComposto - transicaoS * 2;
+  const kbpsDoAudio = trilha ? KBPS_DO_AUDIO : 0;
   const kbps = Math.min(
     BITRATE_MAXIMO_KBPS,
-    Math.floor((tamanhoMaximoBytes * 8 * FOLGA_DO_TAMANHO) / total / 1000),
+    Math.floor((tamanhoMaximoBytes * 8 * FOLGA_DO_TAMANHO) / total / 1000) - kbpsDoAudio,
   );
   const filtro = [
     `[0:v]scale=${LARGURA}:${ALTURA},fps=${QUADROS_POR_SEGUNDO},format=yuv420p,setsar=1[a]`,
@@ -311,6 +325,14 @@ export function montarVideoFinal({
     ...['-i', composto],
     ...['-loop', '1', '-t', String(cartaoS), '-i', encerramento],
   ];
+  // Trilha (só o vídeo principal): eco leve, fades e volume normalizado em torno de -16 LUFS.
+  const audio = trilha
+    ? {
+        entrada: ['-i', trilha],
+        filtro: `;[3:a]atrim=0:${total.toFixed(3)},lowpass=f=9000,aecho=0.8:0.5:70|140:0.2|0.12,afade=t=in:st=0:d=${FADE_DE_ENTRADA_S},afade=t=out:st=${(total - FADE_DE_SAIDA_S).toFixed(3)}:d=${FADE_DE_SAIDA_S},loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000[audio]`,
+        mapa: ['-map', '[audio]', '-c:a', 'aac', '-b:a', `${KBPS_DO_AUDIO}k`, '-ac', '2'],
+      }
+    : { entrada: [], filtro: '', mapa: ['-an'] };
   const codificacao = [
     '-map',
     '[saida]',
@@ -322,20 +344,32 @@ export function montarVideoFinal({
     `${kbps}k`,
     '-pix_fmt',
     'yuv420p',
-    '-an',
     '-passlogfile',
     join(pasta, 'dois-passos'),
   ];
-  ffmpeg(
-    [...entradas, '-filter_complex', filtro, ...codificacao, '-pass', '1', '-f', 'mp4', 'NUL'],
-    pasta,
-  );
   ffmpeg(
     [
       ...entradas,
       '-filter_complex',
       filtro,
       ...codificacao,
+      '-an',
+      '-pass',
+      '1',
+      '-f',
+      'mp4',
+      'NUL',
+    ],
+    pasta,
+  );
+  ffmpeg(
+    [
+      ...entradas,
+      ...audio.entrada,
+      '-filter_complex',
+      filtro + audio.filtro,
+      ...codificacao,
+      ...audio.mapa,
       '-pass',
       '2',
       '-movflags',
