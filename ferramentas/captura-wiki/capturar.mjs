@@ -82,8 +82,15 @@ const CHAVE_DO_TEMA_NO_PAINEL = 'hub-snk:tema';
 /**
  * Cada roteiro pode exportar `semear(pastaDeDados)`, que grava na pasta de dados fictícia
  * o que só a página dele usa (lembretes, kanban, base local...), antes de o aplicativo abrir.
+ *
+ * `opcoes` serve à gravação dos vídeos do site (`ferramentas/captura-videos`): argumentos a
+ * mais do Electron, o `recordVideo` do Playwright e outra área de janela.
  */
-async function abrirAplicativo(tema, roteiros) {
+export async function abrirAplicativo(
+  tema,
+  roteiros,
+  { argumentos = [], recordVideo, largura = LARGURA_DA_JANELA, altura = ALTURA_DA_JANELA } = {},
+) {
   const pastaDeDados = prepararDados(RAIZ_DA_CAPTURA, PASTA_DOS_REPOSITORIOS);
   for (const { semear } of roteiros) await semear?.(pastaDeDados);
   const aplicativo = await _electron.launch({
@@ -91,7 +98,9 @@ async function abrirAplicativo(tema, roteiros) {
     args: [
       join(RAIZ_DO_REPOSITORIO, 'desktop'),
       `--user-data-dir=${join(RAIZ_DA_CAPTURA, 'perfil')}`,
+      ...argumentos,
     ],
+    recordVideo,
     env: {
       ...process.env,
       HUB_DADOS_DIR: pastaDeDados,
@@ -120,7 +129,7 @@ async function abrirAplicativo(tema, roteiros) {
       janela.unmaximize();
       janela.setContentSize(largura, altura);
     },
-    [LARGURA_DA_JANELA, ALTURA_DA_JANELA],
+    [largura, altura],
   );
 
   const moldura = aplicativo
@@ -324,4 +333,5 @@ async function main() {
   }
 }
 
-await main();
+// A gravação dos vídeos importa este módulo só para usar `abrirAplicativo`.
+if (import.meta.url === pathToFileURL(process.argv[1]).href) await main();

@@ -27,14 +27,14 @@ const AMOSTRAS_INICIAIS = 24;
 const ESPERA_DOS_AVISOS_MS = 3500;
 const AGORA = new Date().toISOString();
 
-const BASE_HOMOLOGACAO = {
+export const BASE_HOMOLOGACAO = {
   id: '3f6c2a1e-8b4d-4c2a-9e1f-5a7b3c9d0e21',
   nome: 'SankhyaOm 4.32 (homologação)',
   pasta: 'sankhya-4.32',
   porta: 8080,
   versao: '4.32b146',
 };
-const BASE_SUPORTE = {
+export const BASE_SUPORTE = {
   id: '7d2e9b40-1c5a-4f3e-8a6d-2b9c4e7f1a03',
   nome: 'SankhyaOm 4.28 (suporte)',
   pasta: 'sankhya-4.28',
@@ -50,7 +50,7 @@ const BANCO_BOAVISTA = {
   usuario: 'SANKHYA',
   senha: 'senha-ficticia',
 };
-const BANCO_ALFA = {
+export const BANCO_ALFA = {
   id: 'e8b3d1f6-2a4c-4b7e-a5d9-1c3f7e9b2a64',
   container: 'oracle-alfa',
   host: 'localhost',
@@ -190,7 +190,8 @@ function criarSimulacao() {
 
 const idDaUrl = (url) => new URL(url).pathname.split('/').at(-2);
 
-async function simularRotas(painel) {
+/** Também usadas pelo vídeo da aba Ambiente local (`ferramentas/captura-videos`). */
+export async function simularRotas(painel) {
   const simulacao = criarSimulacao();
 
   await painel.route('**/api/local/bases', async (rota) => {
@@ -450,8 +451,11 @@ function eventosDaCriacao() {
   return saida.map((trecho) => evento('saida', trecho)).join('') + evento('concluida', resultado);
 }
 
-/** Nada chega ao Docker: a criação é respondida inteira por rota, já terminada. */
-async function criarEmContainer(painel, print, botao) {
+/**
+ * Nada chega ao Docker: a criação é respondida inteira por rota, já terminada. Também usada
+ * pelo vídeo da aba Ambiente local (`ferramentas/captura-videos`).
+ */
+export async function simularCriacaoEmContainer(painel) {
   await painel.route('**/api/local/containers/em-andamento', (rota) =>
     rota.fulfill({ json: { id: null } }),
   );
@@ -461,6 +465,10 @@ async function criarEmContainer(painel, print, botao) {
   await painel.route(`**/api/local/containers/${ID_DA_CRIACAO}/stream`, (rota) =>
     rota.fulfill({ headers: { 'content-type': 'text/event-stream' }, body: eventosDaCriacao() }),
   );
+}
+
+async function criarEmContainer(painel, print, botao) {
+  await simularCriacaoEmContainer(painel);
   // O fim abre o WPM numa guia, que não é desta captura.
   await painel.evaluate(() => {
     window.open = () => null;

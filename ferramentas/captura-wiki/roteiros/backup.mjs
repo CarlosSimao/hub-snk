@@ -11,7 +11,7 @@ import { join } from 'node:path';
 
 const HORA_MS = 3_600_000;
 const PASTA_DO_BACKUP = 'D:\\Backups\\HUB SNK';
-const CONTA = 'ana.souza@consultoria.example';
+export const CONTA = 'ana.souza@consultoria.example';
 const ERRO_DO_BACKUP = 'o disco D: não está conectado.';
 
 /** A notificação que uma falha do backup automático deixa no sino. */
@@ -45,7 +45,7 @@ export function semear(pastaDeDados) {
   );
 }
 
-function criarSimulacao() {
+export function criarSimulacao() {
   const agora = Date.now();
   const desconectado = {
     configurado: true,
