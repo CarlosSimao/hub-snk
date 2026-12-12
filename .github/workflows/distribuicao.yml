@@ -36,17 +36,29 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+
+      # O binário do Electron e as ferramentas do electron-builder (NSIS, dmg...), que cada
+      # empacotamento baixaria de novo. Cada sistema guarda numa destas pastas.
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~\AppData\Local\electron\Cache
+            ~\AppData\Local\electron-builder\Cache
+            ~/.cache/electron
+            ~/.cache/electron-builder
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+          key: electron-${{ runner.os }}-${{ hashFiles('desktop/package-lock.json') }}
 
       - name: Instalar dependências
         run: |
           npm ci
           npm --prefix desktop ci
           node desktop/node_modules/electron/install.js
-
-      - name: Conferir tipos e testes
-        run: |
-          npm run typecheck
-          npm test
 
       # Só o HUB SNK: o Git AutoSync tem licença própria e é instalado pela aba Git,
       # que baixa da Release do repositório dele.
@@ -71,7 +83,7 @@ jobs:
           if-no-files-found: error
 
   # Só o .deb: o electron-builder não o gera no Windows, e o AppImage foi descartado
-  # (docs/distribuicao.md). Os testes já rodaram no job do Windows e no CI.
+  # (docs/distribuicao.md). Tipos e testes são do CI, conferido no job `publicar`.
   linux:
     runs-on: ubuntu-latest
 
@@ -93,6 +105,23 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+
+      # O binário do Electron e as ferramentas do electron-builder (NSIS, dmg...), que cada
+      # empacotamento baixaria de novo. Cada sistema guarda numa destas pastas.
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~\AppData\Local\electron\Cache
+            ~\AppData\Local\electron-builder\Cache
+            ~/.cache/electron
+            ~/.cache/electron-builder
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+          key: electron-${{ runner.os }}-${{ hashFiles('desktop/package-lock.json') }}
 
       - name: Instalar dependências
         run: |
@@ -139,6 +168,23 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+
+      # O binário do Electron e as ferramentas do electron-builder (NSIS, dmg...), que cada
+      # empacotamento baixaria de novo. Cada sistema guarda numa destas pastas.
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~\AppData\Local\electron\Cache
+            ~\AppData\Local\electron-builder\Cache
+            ~/.cache/electron
+            ~/.cache/electron-builder
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+          key: electron-${{ runner.os }}-${{ hashFiles('desktop/package-lock.json') }}
 
       - name: Instalar dependências
         run: |
@@ -202,8 +248,64 @@ jobs:
     needs: [windows, linux, mac]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
 
     steps:
+      # Os jobs acima não rodam tipos nem testes: quem roda é o CI, no push da `main`. Aqui só
+      # se confere que o CI do mesmo commit terminou verde, depois dos pacotes prontos, para a
+      # espera correr junto com eles. CI vermelho, ou que não rodou neste commit, barra a
+      # release. Se ainda estiver rodando no fim da espera, basta "Re-run failed jobs".
+      - name: Conferir o CI deste commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TENTATIVAS: 40
+          INTERVALO_EM_SEGUNDOS: 30
+        run: |
+          for _ in $(seq "$TENTATIVAS"); do
+            runs=$(gh run list --repo "$GITHUB_REPOSITORY" --commit "$GITHUB_SHA" --workflow ci.yml \
+              --json status,conclusion,url)
+            if [ "$(jq length <<< "$runs")" -eq 0 ]; then
+              echo "::error::O CI não rodou no commit $GITHUB_SHA."
+              exit 1
+            fi
+            if jq -e 'any(.conclusion == "success")' <<< "$runs" > /dev/null; then
+              echo "CI verde: $(jq -r 'map(select(.conclusion == "success"))[0].url' <<< "$runs")"
+              exit 0
+            fi
+            if jq -e 'all(.status == "completed")' <<< "$runs" > /dev/null; then
+              echo "::error::O CI do commit $GITHUB_SHA falhou: $(jq -r '.[0].url' <<< "$runs")"
+              exit 1
+            fi
+            echo "O CI ainda está rodando; nova consulta em $INTERVALO_EM_SEGUNDOS s."
+            sleep "$INTERVALO_EM_SEGUNDOS"
+          done
+          echo "::error::O CI do commit $GITHUB_SHA não terminou a tempo."
+          exit 1
+
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: CHANGELOG.md
+          sparse-checkout-cone-mode: false
+
+      # As notas da release são a seção da versão no CHANGELOG, sem o cabeçalho e sem os
+      # links do rodapé. Sem a seção, ficam as notas que o GitHub gera dos PRs.
+      - name: Separar as notas da versão do CHANGELOG
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          awk -v cabecalho="## [${TAG#v}]" '
+            index($0, "## [") == 1 { dentro = index($0, cabecalho) == 1; next }
+            dentro && !/^\[[^]]+\]: /
+          ' CHANGELOG.md > "$RUNNER_TEMP/notas.md"
+          if grep -q '[^[:space:]]' "$RUNNER_TEMP/notas.md"; then
+            cat "$RUNNER_TEMP/notas.md"
+          else
+            echo "O CHANGELOG não tem a seção ${TAG#v}: as notas saem dos PRs."
+            rm "$RUNNER_TEMP/notas.md"
+          fi
+
       - uses: actions/download-artifact@v8
         with:
           path: artefatos
@@ -225,13 +327,20 @@ jobs:
           cp artefatos/HUB-SNK-*-arm64.dmg artefatos/HUB-SNK.dmg
           ls -lh artefatos
 
+          notas="$RUNNER_TEMP/notas.md"
           # A tag pode chegar antes de a release existir — nesse caso, cria.
           # Tag com hífen (v2.1.0-beta.1) é versão de teste: sai como pre-release,
           # que o `releases/latest` e o aviso de versão nova do aplicativo ignoram.
-          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+          # A release que já existia só recebe as notas do CHANGELOG, se houver.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            if [ -f "$notas" ]; then
+              gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$notas"
+            fi
+          else
             PRE_RELEASE=""
             case "$TAG" in *-*) PRE_RELEASE="--prerelease" ;; esac
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes $PRE_RELEASE
+            if [ -f "$notas" ]; then ORIGEM_DAS_NOTAS=(--notes-file "$notas"); else ORIGEM_DAS_NOTAS=(--generate-notes); fi
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" "${ORIGEM_DAS_NOTAS[@]}" $PRE_RELEASE
           fi
 
           gh release upload "$TAG" artefatos/* --repo "$GITHUB_REPOSITORY" --clobber
