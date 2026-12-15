@@ -582,6 +582,11 @@ export class GerenciadorComunicacao {
     return true;
   }
 
+  /** Há painel aberto por cima das guias. */
+  get aberto(): boolean {
+    return this.#ativo !== null;
+  }
+
   /** `origem` só entra no log: mostra o que escondeu o painel quando ninguém clicou nele. */
   ocultar(origem = 'externo'): void {
     if (!this.#ativo) return;

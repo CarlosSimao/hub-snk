@@ -16,6 +16,7 @@ import {
   URL_INICIAL_AVULSA,
 } from '../config';
 import { urlDoTextoDigitado } from './enderecoDigitado';
+import { guiaVizinha } from './guiaVizinha';
 import { logEvento, origemSemQuery } from '../log';
 import { tentarAutofill } from '../sankhya/autofill';
 import { autoLoginSankhya, podeTentar } from '../sankhya/autoLoginSankhya';
@@ -939,6 +940,24 @@ export class TabManager {
     if (trocou) this.#aoTrocarGuiaAtiva?.();
     logEvento('aba-ativada', { id });
     return true;
+  }
+
+  /** Ctrl+Tab: só entre as guias da barra, na ordem dela. O foco vai junto para a página. */
+  alternarGuia(passo: 1 | -1): void {
+    const visiveis = this.guiasAbertas().filter((guia) => guia.visivel);
+    const destino = guiaVizinha(
+      visiveis.map((guia) => guia.id),
+      this.#abaAtiva,
+      passo,
+    );
+    if (destino && this.mostrar(destino)) this.viewAtiva()?.webContents.focus();
+  }
+
+  /** Ctrl+W: o mesmo fechar do ×. Guia fixa não é avulsa nem de cliente, e fica. */
+  fecharGuiaAtiva(): void {
+    const id = this.#abaAtiva;
+    if (this.fecharAbaAvulsa(id) || this.fecharAbaCliente(id))
+      this.viewAtiva()?.webContents.focus();
   }
 
   /** As guias de cima, com o rotulo que a barra mostra e se estao visiveis. */

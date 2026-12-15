@@ -6,7 +6,7 @@
  * as teclas da busca rápida no painel) entra fixo.
  */
 import { join } from 'node:path';
-import { BrowserWindow, Menu } from 'electron';
+import { BrowserWindow, Menu, screen } from 'electron';
 import type { SituacaoDoAtalhoGlobal } from './atalhoGlobal';
 import { ATALHO_GLOBAL_DA_BUSCA } from './buscaRapida';
 import { ICONE } from '../config';
@@ -26,7 +26,9 @@ interface SecaoDeAtalhos {
 const COR_DE_FUNDO = '#1b1f27';
 /* Cabe a lista inteira sem rolagem, com as descrições longas numa linha só. */
 const LARGURA = 520;
-const ALTURA = 840;
+const ALTURA = 944;
+/** Barra de título, que fica fora do tamanho da página. */
+const FOLGA_DA_BARRA_DE_TITULO = 40;
 
 const AVISOS_DO_ATALHO_GLOBAL: Record<SituacaoDoAtalhoGlobal, string> = {
   ativo: '',
@@ -100,11 +102,14 @@ export function abrirJanelaDeAtalhos(
     SECAO_DA_BUSCA_NA_PAGINA,
   ];
 
+  // Tela baixa, ou com escala de 125%: a janela encolhe e a lista rola.
+  const alturaDaTela = screen.getDisplayMatching(pai.getBounds()).workAreaSize.height;
+
   const janela = new BrowserWindow({
     parent: pai,
     modal: true,
     width: LARGURA,
-    height: ALTURA,
+    height: Math.min(ALTURA, alturaDaTela - FOLGA_DA_BARRA_DE_TITULO),
     // O tamanho é o da página: a barra de título do Windows fica por fora dele.
     useContentSize: true,
     resizable: false,

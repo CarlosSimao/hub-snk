@@ -141,6 +141,15 @@ uma partição própria e persistente: o login num site vale em todas e continua
 depois de reiniciar o aplicativo, mas nunca enxerga o cookie do SankhyaOm nem o
 token do Experience. As guias avulsas em si não voltam ao reabrir o aplicativo.
 
+## Fechar e alternar guias pelo teclado
+
+`Ctrl+W` — ou _Guias_ › _Fechar guia_ — fecha a guia que está na tela pela mesma rotina do
+`×`; no Painel, no SankhyaOm e no Experience, que não fecham, não faz nada. `Ctrl+Tab` e
+`Ctrl+Shift+Tab` vão para a próxima guia e para a anterior, na ordem da barra, dando a volta
+nas pontas e pulando as escondidas. Valem com o foco dentro da página. Com um painel de
+comunicação aberto, o `Ctrl+W` fecha o painel, e não a guia atrás dele. Em pop-ups e na
+janela do Meet, os três não fazem nada. No Mac são `Cmd+W`, `Ctrl+Tab` e `Ctrl+Shift+Tab`.
+
 ## Permissões das guias
 
 Nas guias do aplicativo (Painel, SankhyaOm, Experience, bases, links e avulsas), a página
