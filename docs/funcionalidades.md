@@ -141,6 +141,19 @@ uma partição própria e persistente: o login num site vale em todas e continua
 depois de reiniciar o aplicativo, mas nunca enxerga o cookie do SankhyaOm nem o
 token do Experience. As guias avulsas em si não voltam ao reabrir o aplicativo.
 
+## Permissões das guias
+
+Nas guias do aplicativo (Painel, SankhyaOm, Experience, bases, links e avulsas), a página
+só recebe acesso à rede local — é por ele que a tela do Sankhya fala com o Web Connection em
+`localhost:9096` —, à área de transferência e à tela cheia. Todo o resto é negado sem
+perguntar: câmera, microfone, localização, notificação do site, captura de tela, USB e a
+abertura de outro programa por link (`mailto:`, `tel:`). Cada pedido negado vai para o log
+como `guia-permissao-negada`, com a permissão e o endereço, sem a query. A lista é
+`PERMISSOES_DAS_GUIAS`, em `desktop/src/interface/permissoesDasGuias.ts`.
+
+A guia de um link do Google divide a partição com os painéis de comunicação e segue a regra
+deles, que também libera notificação, câmera, microfone e apresentação de tela.
+
 ## Recarregar sem cache
 
 `Ctrl+F5` ou `Ctrl+Shift+R` — ou _Hub_ › _Recarregar sem cache_ — recarrega a guia

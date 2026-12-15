@@ -12,6 +12,7 @@ import {
   ICONE,
   PARTICAO_AVULSA,
   PARTICAO_GOOGLE,
+  PERMISSOES_COMUNICACAO,
   URL_INICIAL_AVULSA,
 } from '../config';
 import { urlDoTextoDigitado } from './enderecoDigitado';
@@ -21,6 +22,7 @@ import { autoLoginSankhya, podeTentar } from '../sankhya/autoLoginSankhya';
 import * as cofre from '../sankhya/cofreCredenciais';
 import { prepararParticaoParaRuffle } from './ruffle';
 import { prepararParticaoParaInspetor } from './inspetor';
+import { filtrarPedidosDePermissao, negarPermissoesPorPadrao } from './permissoesDasGuias';
 import { garantirToken } from '../backend/tokenStore';
 import { estadoDoLogin } from '../sankhya/loginOcultoSankhya';
 import type { SistemaDoLogin } from '../sankhya/estadoDoLogin';
@@ -509,6 +511,18 @@ export class TabManager {
     sessao.on('will-download', registrarDownload(particao, sessao, this.#janelasFilhas));
   }
 
+  /** A partição do Google é a dos painéis de comunicação: a guia segue a regra deles. */
+  #restringirPermissoes(particao: string): void {
+    const sessao = session.fromPartition(particao);
+    const aoNegar = (permissao: string, url: string) =>
+      logEvento('guia-permissao-negada', { particao, permissao, origem: origemSemQuery(url) });
+    if (particao === PARTICAO_GOOGLE) {
+      filtrarPedidosDePermissao(sessao, PERMISSOES_COMUNICACAO, aoNegar);
+    } else {
+      negarPermissoesPorPadrao(sessao, aoNegar);
+    }
+  }
+
   aba(id: TabId): WebContentsView | undefined {
     return this.#abas.get(id);
   }
@@ -575,6 +589,7 @@ export class TabManager {
       },
     });
     this.#registrarDownloadsDaParticao(particao);
+    this.#restringirPermissoes(particao);
     prepararParticaoParaRuffle(particao);
     prepararParticaoParaInspetor(particao);
     // Diagnóstico das abas remotas: sem isto, um erro de JS dentro da página do Sankhya
@@ -1192,6 +1207,7 @@ export class TabManager {
       },
     });
     this.#registrarDownloadsDaParticao(PARTICAO_AVULSA);
+    this.#restringirPermissoes(PARTICAO_AVULSA);
     // A carga antes: no `did-navigate` ela limpa a falha, e a lista que a guia manda em
     // seguida já sai com o endereço novo.
     this.#acompanharCarga(id, view);
@@ -1348,6 +1364,7 @@ export class TabManager {
     // listener de `will-download` só existia na sessão padrão e nas partições das abas
     // principais, então baixar de dentro de uma aba de cliente falhava em silêncio.
     this.#registrarDownloadsDaParticao(particao);
+    this.#restringirPermissoes(particao);
     // Partição emprestada (a do Google) é a mesma do Gmail do painel: o preload do Ruffle
     // entraria lá também, e o `onBeforeRequest` é um só por sessão — a guia seguinte de
     // outro host do Google trocaria o da anterior. O Google já força HTTPS por HSTS.
