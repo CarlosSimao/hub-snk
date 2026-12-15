@@ -184,6 +184,7 @@ desktop/                                    shell Electron: o aplicativo que o u
       janelaAgendaOculta.ts                 janela oculta que loga no ERP e consulta a Agenda de Recursos e as negociações
       janelaExperienceOculta.ts             janela oculta que loga no Experience e mantém o JWT para o backend
       autofill.ts                           preenche o login da guia de uma base de cliente
+      senhaRecusada.ts                      memória da senha de base recusada, para ela não ser enviada de novo
       vault.ts                              login no Vault pela janela da interface dele, token em memória e leitura dos segredos
     interface/
       tabs.ts                               guias fixas, por base e avulsas, política de pop-up e de links

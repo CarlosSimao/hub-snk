@@ -121,6 +121,13 @@ configuração — mudar a opção vale no próximo clique, sem reiniciar. As re
 - Só `http` e `https` abrem no navegador do sistema; outro esquema (`file:`,
   `mailto:`) é recusado e fica registrado no log.
 
+**Senha recusada na guia da base.** Quando o Sankhya responde que o usuário ou a senha está
+errado, o HUB SNK para de enviar aquela senha, mesmo fechando e reabrindo a guia, para não
+bloquear o usuário, e mostra o aviso do Windows _Senha recusada_. O login à mão continua
+possível na guia. O preenchimento volta quando o usuário ou a senha muda no cadastro. A recusa
+fica só em memória, sem o texto da senha, e some ao fechar o aplicativo. Só a mensagem de
+recusa conta: erro de rede, servidor fora e sessão expirada não suspendem nada.
+
 Com o painel aberto num navegador comum (só em desenvolvimento, com
 `HUB_SEM_TOKEN=1`), a escolha não se aplica: os links abrem nesse navegador.
 

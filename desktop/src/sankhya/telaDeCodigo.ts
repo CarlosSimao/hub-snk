@@ -18,13 +18,14 @@ export function ehTextoDeTelaDeCodigo(texto: string): boolean {
 }
 
 /**
- * Trecho de script que define `ehTelaDeCodigo()` na página. Vai dentro dos scripts que já
- * leem a tela (o preenchimento do login), para eles pararem nela.
+ * Trecho de script que define na página uma função, `true` quando o texto visível casa com o
+ * padrão. Vai dentro dos scripts que já leem a tela (o preenchimento do login), para eles
+ * pararem na tela do código, e na leitura da senha recusada.
  */
-export function trechoEhTelaDeCodigo(): string {
+export function trechoTelaMostra(nome: string, padrao: RegExp = TEXTO_DA_TELA_DE_CODIGO): string {
   return `
-    const ehTelaDeCodigo = () => {
-      const padrao = new RegExp(${JSON.stringify(TEXTO_DA_TELA_DE_CODIGO.source)}, 'i');
+    const ${nome} = () => {
+      const padrao = new RegExp(${JSON.stringify(padrao.source)}, 'i');
       const textos = [];
       const visitar = (raiz) => {
         const caminhante = (raiz.ownerDocument || raiz).createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
@@ -58,7 +59,7 @@ export function trechoEhTelaDeCodigo(): string {
 export function scriptEhTelaDeCodigo(): string {
   return `(() => {
     try {
-      ${trechoEhTelaDeCodigo()}
+      ${trechoTelaMostra('ehTelaDeCodigo')}
       return ehTelaDeCodigo();
     } catch (e) {
       return false;
