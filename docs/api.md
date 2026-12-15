@@ -186,7 +186,7 @@ container é ligada, parada e lida pelo Docker, e não tem `.sankhya-mcp.env` (a
 | `POST`   | `/api/local/bases`                        | `201` — base local criada                                                    |
 | `PUT`    | `/api/local/bases/:id`                    | `200` — base local atualizada                                                |
 | `DELETE` | `/api/local/bases/:id?removerContainer=`  | `204` — sem conteúdo; com `true`, apaga também o container e os volumes      |
-| `POST`   | `/api/local/bases/:id/senha`              | `200` — `{ senha }` do login da base; só com o token do shell                |
+| `POST`   | `/api/local/bases/:id/senha`              | `200` — `{ usuario, senha }` do login da base; só com o token do shell       |
 | `POST`   | `/api/local/bases/:id/iniciar`            | `204` — WildFly iniciado; `503` quando o comando falha                       |
 | `POST`   | `/api/local/bases/:id/reiniciar`          | `204` — WildFly reiniciado; `503` quando o comando falha                     |
 | `POST`   | `/api/local/bases/:id/parar`              | `204` — WildFly parado; `503` quando o comando falha                         |
@@ -489,7 +489,7 @@ Sem o arquivo, a resposta é `503`; com o token errado, `401`.
 | `POST`   | `/api/sankhya/desktop/sessao/sankhya-experience` | `200` — guarda em memória o JWT da guia Experience (`{ usuario, token, expira? }`)                                                                                                     |
 | `DELETE` | `/api/sankhya/desktop/sessao/sankhya-experience` | `200` — esquece a sessão (logout na guia)                                                                                                                                              |
 | `POST`   | `/api/sistema/sankhya-precisa-do-usuario`        | `204` — o login parou no usuário (`{ sistema, motivo: codigo \| google \| vencida, desde }`) e vira uma notificação com o botão Entrar, uma por sistema e pedido; `400` corpo inválido |
-| `POST`   | `/api/clientes/:id/bases/:idBase/senha`          | `200` — `{ "senha": "..." }`, para o login automático da guia daquela base                                                                                                             |
+| `POST`   | `/api/clientes/:id/bases/:idBase/senha`          | `200` — `{ "usuario": "...", "senha": "..." }`, para o login automático da guia daquela base                                                                                           |
 
 ## Aviso de versão nova
 

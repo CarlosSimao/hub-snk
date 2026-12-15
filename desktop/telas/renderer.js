@@ -261,8 +261,8 @@ function renderizarAbasClientes(lista) {
   setTimeout(informarAlturaTopo, 0);
   redesenharMantendoFoco(containerClientes, () =>
     containerClientes.replaceChildren(
-      ...lista.map(({ origin, titulo, visivel }) =>
-        criarGuiaFechavel(origin, titulo, visivel, window.hub.links.fechar),
+      ...lista.map(({ id, titulo, visivel }) =>
+        criarGuiaFechavel(id, titulo, visivel, window.hub.links.fechar),
       ),
     ),
   );

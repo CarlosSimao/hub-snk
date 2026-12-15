@@ -53,7 +53,7 @@ describe('POST /api/clientes/:id/bases/:idBase/senha', () => {
     });
 
     assert.equal(resposta.statusCode, 200);
-    assert.deepEqual(resposta.json(), { senha: 'senha-da-base' });
+    assert.deepEqual(resposta.json(), { usuario: 'usuario', senha: 'senha-da-base' });
   });
 
   it('não entrega a senha sem o token do shell', async () => {

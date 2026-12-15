@@ -1758,12 +1758,12 @@ function criarAcoesDaLista() {
 }
 
 /** Linha com a URL e, quando ela é navegável, a seta que abre em nova aba. */
-function criarLinhaDeUrl(url, classeExtra) {
+function criarLinhaDeUrl(url, classeExtra, endereco = url) {
   const linha = criarElemento('div', classeExtra ? `recurso-url ${classeExtra}` : 'recurso-url');
   linha.append(criarElemento('span', null, url));
 
   if (ehEnderecoNavegavel(url)) {
-    linha.append(criarLinkDeIcone('btn tiny ghost', ICONES.seta, 'Abrir em nova aba', url));
+    linha.append(criarLinkDeIcone('btn tiny ghost', ICONES.seta, 'Abrir em nova aba', endereco));
   }
 
   return linha;
@@ -1873,6 +1873,18 @@ function criarAcoesDeRecurso({
   return acoes;
 }
 
+/**
+ * Endereço da base com o id dela no fragmento: a mesma URL pode ter vários usuários, e é por
+ * ele que o aplicativo sabe qual guia abrir (`desktop/src/interface/guiaDoAcesso.ts`). Ele
+ * tira o id antes de abrir; num navegador comum ninguém o tiraria, e a URL vai limpa.
+ */
+function enderecoDoAcesso(base) {
+  if (!new URLSearchParams(window.location.search).has('desktop')) {
+    return base.url;
+  }
+  return `${base.url}${base.url.includes('#') ? '&' : '#'}__hubbase=${base.id}`;
+}
+
 function criarLinhaDeBase(cliente, base) {
   const selo = criarElemento(
     'span',
@@ -1884,7 +1896,7 @@ function criarLinhaDeBase(cliente, base) {
 
   const informacoes = criarElemento('div', 'recurso-info');
   informacoes.append(
-    criarLinhaDeUrl(base.url),
+    criarLinhaDeUrl(base.url, undefined, enderecoDoAcesso(base)),
     criarLinhaDeCredencial(base.id, base.usuario, base.senha),
   );
   if (situacao?.versaoDaPlataforma) {
@@ -2199,6 +2211,8 @@ const INTERVALO_DA_VERIFICACAO_DO_WEB_CONNECTION_MS = 30_000;
 /* O Java do Web Connection leva alguns segundos para abrir as portas depois de iniciado. */
 const INTERVALO_DA_ESPERA_DO_WEB_CONNECTION_MS = 2_000;
 const ESPERA_MAXIMA_DO_WEB_CONNECTION_MS = 60_000;
+/* Central de Downloads da Sankhya. A página direta do Web Connection exige login. */
+const URL_DE_DOWNLOAD_DO_WEB_CONNECTION = 'https://downloads.sankhya.com.br/';
 
 let iniciandoWebConnection = false;
 let webConnectionLigado = false;
@@ -2245,6 +2259,16 @@ async function verificarWebConnection() {
   return situacao;
 }
 
+/** `target="_blank"`: o shell manda o endereço de fora do cadastro ao navegador padrão. */
+function criarLinkDeDownloadDoWebConnection() {
+  const link = criarElemento('a', null, 'Baixar na Central de Downloads da Sankhya');
+  link.href = URL_DE_DOWNLOAD_DO_WEB_CONNECTION;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.title = 'No site, menu Navegadores › Web Connection';
+  return link;
+}
+
 /** Sem executável conhecido, abre o seletor uma vez. `false` se a pessoa cancelou. */
 async function pedirInicioDoWebConnection() {
   try {
@@ -2252,9 +2276,17 @@ async function pedirInicioDoWebConnection() {
     return true;
   } catch (erro) {
     if (!erro.caminhoPendente) throw erro;
-    exibirAviso(erro.message);
+    exibirAviso(erro.message, 'sucesso', criarLinkDeDownloadDoWebConnection());
     const escolhido = await api.localizarWebConnection();
-    if (!escolhido) return false;
+    if (!escolhido) {
+      // De novo: o primeiro aviso pode ter sumido atrás do seletor, que cobre a tela.
+      exibirAviso(
+        'Web Connection não encontrado. Se ele não está instalado:',
+        'erro',
+        criarLinkDeDownloadDoWebConnection(),
+      );
+      return false;
+    }
     await api.iniciarWebConnection();
     return true;
   }
@@ -12643,7 +12675,7 @@ async function abrirAtalhoDaBusca({ atalho }) {
 /* Ação do Enter para cada tipo de item. */
 const ACOES_PRINCIPAIS_DA_BUSCA = {
   cliente: ({ cliente }) => abrirClienteDaBusca(cliente.id, null),
-  base: ({ base }) => abrirEnderecoDaBusca(base.url),
+  base: ({ base }) => abrirEnderecoDaBusca(enderecoDoAcesso(base)),
   repositorio: abrirRepositorioDaBusca,
   link: ({ link }) => abrirEnderecoDaBusca(link.url),
   linkDeProjeto: ({ link }) => abrirEnderecoDaBusca(link.url),

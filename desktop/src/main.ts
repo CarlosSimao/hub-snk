@@ -564,8 +564,8 @@ ipcMain.on('tema:atual', (evento) => {
   evento.returnValue = temaDasTelas();
 });
 tratarDaBarraDeGuias('tabs:recarregar', (id: string) => ({ ok: tabs?.recarregar(id) ?? false }));
-tratarDaBarraDeGuias('links:fechar', (origin: string) => ({
-  ok: tabs?.fecharAbaCliente(origin) ?? false,
+tratarDaBarraDeGuias('links:fechar', (id: string) => ({
+  ok: tabs?.fecharAbaCliente(id) ?? false,
 }));
 tratarDaBarraDeGuias('links:lista', () => tabs?.abasClientesAbertas() ?? []);
 tratarDaBarraDeGuias('tabs:recarregarSemCache', (id: string) => ({
@@ -672,6 +672,15 @@ app.whenReady().then(async () => {
       {
         abrirBuscaRapida: abrirBuscaRapidaNaJanela,
         buscarNaPagina: () => barraDeBusca?.abrir(),
+        // O painel de comunicação cobre a guia: com ele aberto, é ele que fecha.
+        fecharGuia: () => {
+          if (comunicacao?.aberto) comunicacao.ocultar('fechar-guia');
+          else tabs?.fecharGuiaAtiva();
+        },
+        alternarGuia: (passo) => {
+          comunicacao?.ocultar('alternar-guia');
+          tabs?.alternarGuia(passo);
+        },
         situacaoDoAtalhoGlobal: () => atalhoGlobal.situacao,
       },
     );

@@ -9,6 +9,34 @@ número significa aqui.
 
 ## [Não publicado]
 
+## [2.39.0] - 2026-12-15
+
+### Adicionado
+
+- **Dois usuários na mesma base ao mesmo tempo**: cada um abre na própria guia, com a própria
+  sessão, e o nome da guia leva o usuário. Trocar o usuário de um acesso no cadastro também abre
+  outra guia, sem a sessão do usuário antigo.
+- **Limpar sessão e recarregar**, no clique direito da guia de uma base ou de um link: apaga os
+  cookies, o armazenamento e o cache só daquela guia.
+- **`Ctrl+W` fecha a guia que está na tela** e **`Ctrl+Tab`** e **`Ctrl+Shift+Tab`** vão para
+  a próxima e a anterior, mesmo com o cursor dentro da página. Painel, SankhyaOm e Experience
+  não fecham.
+- **Link para baixar o Web Connection**: quando o HUB SNK não o encontra ao clicar no **W**, o
+  aviso leva à Central de Downloads da Sankhya, no navegador padrão.
+
+### Corrigido
+
+- **Senha recusada pelo Sankhya não é mais enviada de novo** a cada abertura da guia da base, o
+  que podia bloquear o usuário. Um aviso do Windows avisa da recusa, e o preenchimento volta
+  quando o usuário ou a senha muda no cadastro.
+
+### Segurança
+
+- **Sites abertos nas guias não usam mais câmera, microfone, localização nem notificação**, que
+  eram liberados sem perguntar. Web Connection, copiar e colar e tela cheia continuam. Link que
+  abre outro programa dentro de uma guia deixa de funcionar, menos os de e-mail (`mailto:`) e de
+  telefone (`tel:`).
+
 ## [2.38.0] - 2026-12-11
 
 ### Adicionado
@@ -1568,7 +1596,8 @@ Primeira versão distribuída ao time.
   `HUB_PERMITIR_REDE=1`, dito de propósito. A instalação mostra o que a
   exposição significa antes de gravar.
 
-[não publicado]: https://github.com/CarlosSimao/hub-snk/compare/v2.38.0...HEAD
+[não publicado]: https://github.com/CarlosSimao/hub-snk/compare/v2.39.0...HEAD
+[2.39.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.38.0...v2.39.0
 [2.38.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.37.0...v2.38.0
 [2.37.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.36.0...v2.37.0
 [2.36.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.35.0...v2.36.0

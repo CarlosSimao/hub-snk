@@ -184,9 +184,11 @@ desktop/                                    shell Electron: o aplicativo que o u
       janelaAgendaOculta.ts                 janela oculta que loga no ERP e consulta a Agenda de Recursos e as negociações
       janelaExperienceOculta.ts             janela oculta que loga no Experience e mantém o JWT para o backend
       autofill.ts                           preenche o login da guia de uma base de cliente
+      senhaRecusada.ts                      memória da senha de base recusada, para ela não ser enviada de novo
       vault.ts                              login no Vault pela janela da interface dele, token em memória e leitura dos segredos
     interface/
       tabs.ts                               guias fixas, por base e avulsas, política de pop-up e de links
+      guiaDoAcesso.ts                       guia e sessão de cada usuário, quando a mesma base tem mais de um
       menu.ts                               menu da janela e das guias
       menuFlutuante.ts                      menu em HTML por cima da janela, que não fecha ao marcar caixa
       barraDeBusca.ts                       barra do Ctrl+F na guia ativa
@@ -196,7 +198,9 @@ desktop/                                    shell Electron: o aplicativo que o u
       bandeja.ts                            ícone na bandeja, com a busca, o atalho global e o início automático
       comunicacao.ts                        painel de comunicação: WhatsApp Web, Gmail e Google Chat por cima das guias
       avisosDoHub.ts                        notificação do HUB SNK como aviso do Windows
+      guiaVizinha.ts                        próxima guia e anterior, para o Ctrl+Tab
       enderecoDigitado.ts                   URL ou busca a partir do que foi digitado na guia avulsa
+      permissoesDasGuias.ts                 o que a página de uma guia pode pedir ao navegador; o resto é negado
       janelaEmUso.ts                        diz se a janela está em uso (minimizada não conta)
       ruffle.ts                             compatibilidade com Flash pelo Ruffle, injetado no começo de cada frame
       inspetor.ts                           Inspetor de campos: clique direito, Raio-x e objetos do banco nas telas do Sankhya

@@ -722,7 +722,7 @@ export function registrarRotasDeClientes(
       return resposta.status(404).send({ mensagem: 'Base não encontrada.' });
     }
 
-    return { senha: base.senha };
+    return { usuario: base.usuario, senha: base.senha };
   });
 
   /* Uma base tem no máximo um banco: `PUT` vincula ou substitui, sem `POST`. */

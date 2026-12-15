@@ -106,6 +106,17 @@ configuração — mudar a opção vale no próximo clique, sem reiniciar. As re
   aponta para uma tela da base abre como link, sem o preenchimento do login.
 - Link aberto no HUB SNK com a mesma origem de uma guia já aberta (a da base, por
   exemplo) navega aquela guia até o endereço do link.
+- **Dois usuários na mesma base** abrem em guias separadas, cada uma com os próprios cookies e
+  o login do usuário clicado, e o nome da guia leva o usuário (`Alfa · teste · ana`). Clicar de
+  novo no mesmo acesso foca a guia dele. A guia aberta antes de o segundo usuário ser cadastrado
+  continua com o nome que tinha. Com um usuário só, nada muda. Aqui o acesso clicado vale mais
+  que um link de mesma URL.
+- **Trocar o usuário de um acesso** no cadastro abre, no próximo clique, outra guia com sessão
+  limpa. A guia do usuário antigo, se estiver aberta, continua como está. Trocar só a senha
+  mantém a guia e a sessão.
+- Com mais de uma guia da mesma origem, o link abre na última que você viu, na sessão dela. Com
+  todas fechadas, abre uma guia na sessão do último acesso visto. O pop-up fica sempre na sessão
+  da guia que o abriu.
 - O monitor de log de uma base abre sempre na guia dela.
 - Endereço da própria máquina (`localhost`) abre numa guia do aplicativo, e
   qualquer link que não esteja no cadastro abre no navegador do sistema. Se a
@@ -113,6 +124,13 @@ configuração — mudar a opção vale no próximo clique, sem reiniciar. As re
   nela é preenchido.
 - Só `http` e `https` abrem no navegador do sistema; outro esquema (`file:`,
   `mailto:`) é recusado e fica registrado no log.
+
+**Senha recusada na guia da base.** Quando o Sankhya responde que o usuário ou a senha está
+errado, o HUB SNK para de enviar aquela senha, mesmo fechando e reabrindo a guia, para não
+bloquear o usuário, e mostra o aviso do Windows _Senha recusada_. O login à mão continua
+possível na guia. O preenchimento volta quando o usuário ou a senha muda no cadastro. A recusa
+fica só em memória, sem o texto da senha, e some ao fechar o aplicativo. Só a mensagem de
+recusa conta: erro de rede, servidor fora e sessão expirada não suspendem nada.
 
 Com o painel aberto num navegador comum (só em desenvolvimento, com
 `HUB_SEM_TOKEN=1`), a escolha não se aplica: os links abrem nesse navegador.
@@ -141,6 +159,37 @@ uma partição própria e persistente: o login num site vale em todas e continua
 depois de reiniciar o aplicativo, mas nunca enxerga o cookie do SankhyaOm nem o
 token do Experience. As guias avulsas em si não voltam ao reabrir o aplicativo.
 
+## Fechar e alternar guias pelo teclado
+
+`Ctrl+W` — ou _Guias_ › _Fechar guia_ — fecha a guia que está na tela pela mesma rotina do
+`×`; no Painel, no SankhyaOm e no Experience, que não fecham, não faz nada. `Ctrl+Tab` e
+`Ctrl+Shift+Tab` vão para a próxima guia e para a anterior, na ordem da barra, dando a volta
+nas pontas e pulando as escondidas. Valem com o foco dentro da página. Com um painel de
+comunicação aberto, o `Ctrl+W` fecha o painel, e não a guia atrás dele. Em pop-ups e na
+janela do Meet, os três não fazem nada. No Mac são `Cmd+W`, `Ctrl+Tab` e `Ctrl+Shift+Tab`.
+
+## Baixar o Web Connection
+
+Quando o **W** do topo é clicado e o HUB SNK não encontra o executável do Web Connection, o
+aviso traz o link **Baixar na Central de Downloads da Sankhya**
+(<https://downloads.sankhya.com.br/>), que abre no navegador padrão; ele volta a aparecer se o
+seletor de arquivo for cancelado. No site, o instalador fica em _Navegadores_ › _Web
+Connection_, que pede o login da Sankhya. O HUB SNK não baixa nem instala nada.
+
+## Permissões das guias
+
+Nas guias do aplicativo (Painel, SankhyaOm, Experience, bases, links e avulsas), a página
+só recebe acesso à rede local — é por ele que a tela do Sankhya fala com o Web Connection em
+`localhost:9096` —, à área de transferência e à tela cheia. Todo o resto é negado sem
+perguntar: câmera, microfone, localização, notificação do site, captura de tela e USB. Link que
+abre outro programa só passa quando é `mailto:` ou `tel:`; qualquer outro protocolo é negado.
+Cada pedido negado vai para o log como `guia-permissao-negada`, com a permissão e o endereço da
+página, sem a query; no link de outro programa vai só o protocolo, sem o endereço. A lista é
+`PERMISSOES_DAS_GUIAS`, em `desktop/src/interface/permissoesDasGuias.ts`.
+
+A guia de um link do Google divide a partição com os painéis de comunicação e segue a regra
+deles, que também libera notificação, câmera, microfone e apresentação de tela.
+
 ## Recarregar sem cache
 
 `Ctrl+F5` ou `Ctrl+Shift+R` — ou _Hub_ › _Recarregar sem cache_ — recarrega a guia
@@ -150,6 +199,21 @@ trazê-la para a frente, para o clique direito nela › _Recarregar sem cache_.
 
 O cache em disco não é apagado: ele é da partição, e não da guia — Painel,
 SankhyaOm e Experience dividem a mesma, e apagá-lo valeria para as três.
+
+## Limpar sessão e recarregar
+
+Clique direito na guia de uma base, de um link ou de um endereço local › _Limpar sessão e
+recarregar_: apaga os cookies, o armazenamento e o cache só da sessão daquela guia e volta ao
+endereço em que ela foi aberta. As outras bases e o outro usuário da mesma base não mudam. O
+item não aparece nas guias que dividem a sessão com outras: Painel, SankhyaOm, Experience, as
+avulsas e as de link do Google. Se a limpeza falhar, uma janela mostra o erro, e a guia fica
+como está.
+
+Depois da limpeza, o login da base é preenchido com o usuário e a senha que estão no cadastro
+nessa hora, e a guia passa a ser desse usuário. Se a base saiu do cadastro, mudou de endereço ou
+o cadastro não pôde ser lido, nada é preenchido. O preenchimento também só acontece quando a
+última senha enviada entrou. Senha recusada continua suspensa, e a que ficou sem confirmação (a tela não disse se
+entrou) também não é reenviada por aqui: entre à mão ou reabra a guia.
 
 ## Estado das guias no aplicativo desktop
 

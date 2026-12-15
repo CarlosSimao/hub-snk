@@ -55,10 +55,12 @@ const MENU_EDITAR: MenuItemConstructorOptions = {
   ],
 };
 
-/** O que o menu aciona fora dele: as duas buscas e o estado do atalho global. */
+/** O que o menu aciona fora dele: as buscas, as guias e o estado do atalho global. */
 export interface AcoesDoMenu {
   abrirBuscaRapida(): void;
   buscarNaPagina(): void;
+  fecharGuia(): void;
+  alternarGuia(passo: 1 | -1): void;
   situacaoDoAtalhoGlobal(): SituacaoDoAtalhoGlobal;
 }
 
@@ -74,6 +76,13 @@ export function montarMenu(
   const atualizacao = estadoDaAtualizacao();
   const situacaoDaAtualizacao = rotuloDaAtualizacao(atualizacao);
   const inspetor = preferenciasDoInspetor();
+  // O menu vale também para os pop-ups e a janela do Meet: um Ctrl+W neles não pode fechar a
+  // guia que ficou atrás.
+  const soNaJanelaPrincipal =
+    (acao: () => void): MenuItemConstructorOptions['click'] =>
+    (_item, janelaComFoco) => {
+      if (janelaComFoco && janelaComFoco === janela()) acao();
+    };
   const menu = Menu.buildFromTemplate([
     {
       label: 'Hub',
@@ -175,6 +184,22 @@ export function montarMenu(
           label: 'Nova guia',
           accelerator: 'CmdOrCtrl+T',
           click: () => tabs()?.abrirAbaAvulsa(),
+        },
+        {
+          label: 'Fechar guia',
+          accelerator: 'CmdOrCtrl+W',
+          click: soNaJanelaPrincipal(() => acoes.fecharGuia()),
+        },
+        // Ctrl também no Mac, como nos navegadores: o Cmd+Tab é do sistema.
+        {
+          label: 'Próxima guia',
+          accelerator: 'Ctrl+Tab',
+          click: soNaJanelaPrincipal(() => acoes.alternarGuia(1)),
+        },
+        {
+          label: 'Guia anterior',
+          accelerator: 'Ctrl+Shift+Tab',
+          click: soNaJanelaPrincipal(() => acoes.alternarGuia(-1)),
         },
         // Só agem na guia avulsa: o resto das guias ignora. No Mac, Option+seta pula
         // palavra nos campos de texto: o menu a roubaria de todas as guias.
@@ -279,5 +304,10 @@ export function menuDaGuia(tabs: () => TabManager | null, id: string): Menu {
   return Menu.buildFromTemplate([
     { label: 'Recarregar', click: () => tabs()?.recarregar(id) },
     { label: 'Recarregar sem cache', click: () => tabs()?.recarregarSemCache(id) },
+    {
+      label: 'Limpar sessão e recarregar',
+      visible: tabs()?.podeLimparSessao(id) ?? false,
+      click: () => void tabs()?.limparSessaoERecarregar(id),
+    },
   ]);
 }

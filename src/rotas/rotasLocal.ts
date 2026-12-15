@@ -573,7 +573,7 @@ export function registrarRotasDeLocal(
 
     try {
       const base = await obterBaseOuFalhar(repositorio, parametros.data.id);
-      return { senha: base.senha ?? '' };
+      return { usuario: base.usuario ?? '', senha: base.senha ?? '' };
     } catch (erro) {
       return responderErroDeDominio(resposta, erro);
     }
