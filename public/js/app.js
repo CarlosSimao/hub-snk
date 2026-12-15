@@ -2199,6 +2199,8 @@ const INTERVALO_DA_VERIFICACAO_DO_WEB_CONNECTION_MS = 30_000;
 /* O Java do Web Connection leva alguns segundos para abrir as portas depois de iniciado. */
 const INTERVALO_DA_ESPERA_DO_WEB_CONNECTION_MS = 2_000;
 const ESPERA_MAXIMA_DO_WEB_CONNECTION_MS = 60_000;
+/* Central de Downloads da Sankhya. A página direta do Web Connection exige login. */
+const URL_DE_DOWNLOAD_DO_WEB_CONNECTION = 'https://downloads.sankhya.com.br/';
 
 let iniciandoWebConnection = false;
 let webConnectionLigado = false;
@@ -2245,6 +2247,16 @@ async function verificarWebConnection() {
   return situacao;
 }
 
+/** `target="_blank"`: o shell manda o endereço de fora do cadastro ao navegador padrão. */
+function criarLinkDeDownloadDoWebConnection() {
+  const link = criarElemento('a', null, 'Baixar na Central de Downloads da Sankhya');
+  link.href = URL_DE_DOWNLOAD_DO_WEB_CONNECTION;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.title = 'No site, menu Navegadores › Web Connection';
+  return link;
+}
+
 /** Sem executável conhecido, abre o seletor uma vez. `false` se a pessoa cancelou. */
 async function pedirInicioDoWebConnection() {
   try {
@@ -2252,9 +2264,17 @@ async function pedirInicioDoWebConnection() {
     return true;
   } catch (erro) {
     if (!erro.caminhoPendente) throw erro;
-    exibirAviso(erro.message);
+    exibirAviso(erro.message, 'sucesso', criarLinkDeDownloadDoWebConnection());
     const escolhido = await api.localizarWebConnection();
-    if (!escolhido) return false;
+    if (!escolhido) {
+      // De novo: o primeiro aviso pode ter sumido atrás do seletor, que cobre a tela.
+      exibirAviso(
+        'Web Connection não encontrado. Se ele não está instalado:',
+        'erro',
+        criarLinkDeDownloadDoWebConnection(),
+      );
+      return false;
+    }
     await api.iniciarWebConnection();
     return true;
   }

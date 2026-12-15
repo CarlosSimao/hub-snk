@@ -150,6 +150,14 @@ nas pontas e pulando as escondidas. Valem com o foco dentro da página. Com um p
 comunicação aberto, o `Ctrl+W` fecha o painel, e não a guia atrás dele. Em pop-ups e na
 janela do Meet, os três não fazem nada. No Mac são `Cmd+W`, `Ctrl+Tab` e `Ctrl+Shift+Tab`.
 
+## Baixar o Web Connection
+
+Quando o **W** do topo é clicado e o HUB SNK não encontra o executável do Web Connection, o
+aviso traz o link **Baixar na Central de Downloads da Sankhya**
+(<https://downloads.sankhya.com.br/>), que abre no navegador padrão; ele volta a aparecer se o
+seletor de arquivo for cancelado. No site, o instalador fica em _Navegadores_ › _Web
+Connection_, que pede o login da Sankhya. O HUB SNK não baixa nem instala nada.
+
 ## Permissões das guias
 
 Nas guias do aplicativo (Painel, SankhyaOm, Experience, bases, links e avulsas), a página
