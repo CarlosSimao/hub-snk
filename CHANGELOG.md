@@ -9,10 +9,13 @@ número significa aqui.
 
 ## [Não publicado]
 
+## [2.39.0] - 2026-12-15
+
 ### Adicionado
 
 - **Dois usuários na mesma base ao mesmo tempo**: cada um abre na própria guia, com a própria
-  sessão, e o nome da guia leva o usuário.
+  sessão, e o nome da guia leva o usuário. Trocar o usuário de um acesso no cadastro também abre
+  outra guia, sem a sessão do usuário antigo.
 - **Limpar sessão e recarregar**, no clique direito da guia de uma base ou de um link: apaga os
   cookies, o armazenamento e o cache só daquela guia.
 - **`Ctrl+W` fecha a guia que está na tela** e **`Ctrl+Tab`** e **`Ctrl+Shift+Tab`** vão para
@@ -1593,7 +1596,8 @@ Primeira versão distribuída ao time.
   `HUB_PERMITIR_REDE=1`, dito de propósito. A instalação mostra o que a
   exposição significa antes de gravar.
 
-[não publicado]: https://github.com/CarlosSimao/hub-snk/compare/v2.38.0...HEAD
+[não publicado]: https://github.com/CarlosSimao/hub-snk/compare/v2.39.0...HEAD
+[2.39.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.38.0...v2.39.0
 [2.38.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.37.0...v2.38.0
 [2.37.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.36.0...v2.37.0
 [2.36.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.35.0...v2.36.0
