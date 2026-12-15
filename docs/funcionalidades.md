@@ -165,6 +165,19 @@ trazê-la para a frente, para o clique direito nela › _Recarregar sem cache_.
 O cache em disco não é apagado: ele é da partição, e não da guia — Painel,
 SankhyaOm e Experience dividem a mesma, e apagá-lo valeria para as três.
 
+## Limpar sessão e recarregar
+
+Clique direito na guia de uma base, de um link ou de um endereço local › _Limpar sessão e
+recarregar_: apaga os cookies, o armazenamento e o cache só da sessão daquela guia e volta ao
+endereço em que ela foi aberta. As outras bases e o outro usuário da mesma base não mudam. O
+item não aparece nas guias que dividem a sessão com outras: Painel, SankhyaOm, Experience, as
+avulsas e as de link do Google. Se a limpeza falhar, uma janela mostra o erro, e a guia fica
+como está.
+
+Depois da limpeza, o login da base é preenchido de novo só quando a última senha enviada
+entrou. Senha recusada continua suspensa, e a que ficou sem confirmação (a tela não disse se
+entrou) também não é reenviada por aqui: entre à mão ou reabra a guia.
+
 ## Estado das guias no aplicativo desktop
 
 A barra de guias segue o padrão dos [selos de situação](#selos-de-situação), com forma além

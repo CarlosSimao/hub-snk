@@ -117,6 +117,29 @@ describe('senha recusada da base', { concurrency: true }, () => {
     assert.equal(await abrir(info, ...dentro), 1);
   });
 
+  it('limpar a sessão não reenvia a senha recusada nem a que ficou sem confirmação', async () => {
+    for (const tela of [{ recusa: true }, {}]) {
+      const info = acesso(`limpeza-${Object.keys(tela).length}`);
+      assert.equal(await abrir(info, tela), 1);
+      const limpa = guia(tela);
+      await tentarAutofill(limpa.view, info, ORIGEM, true);
+      await esperar();
+      limpa.webContents.emit('destroyed');
+      assert.equal(limpa.envios(), 0);
+    }
+  });
+
+  it('limpar a sessão entra de novo quando a senha tinha sido aceita', async () => {
+    const info = acesso('aceita');
+    const dentro = [{ campoDeSenha: false }, `${ORIGEM}/mge/system.jsp`] as const;
+    assert.equal(await abrir(info, ...dentro), 1);
+    const limpa = guia(...dentro);
+    await tentarAutofill(limpa.view, info, ORIGEM, true);
+    await esperar();
+    limpa.webContents.emit('destroyed');
+    assert.equal(limpa.envios(), 1);
+  });
+
   it('a senha não vai para o log nem para o aviso', async () => {
     await abrir(acesso('sigilo'), { recusa: true });
     const log = readFileSync(join(perfil, 'log', 'desktop.log'), 'utf8');

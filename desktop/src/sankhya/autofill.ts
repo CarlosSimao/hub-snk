@@ -226,6 +226,13 @@ function avisarSenhaRecusada(info: InfoBaseCliente): void {
   aviso.show();
 }
 
+/** Preenchimento em curso em cada guia: o novo, ou a limpeza da sessão, encerra o anterior. */
+const preenchimentos = new WeakMap<WebContents, AbortController>();
+
+export function pararAutofill(wc: WebContents): void {
+  preenchimentos.get(wc)?.abort();
+}
+
 /** `null` com a página no meio de uma navegação: a próxima leitura resolve. */
 async function lerLogin(wc: WebContents): Promise<LeituraDoLogin | null> {
   return (await wc
@@ -243,16 +250,21 @@ async function acompanharVeredito(
   senha: string,
   enderecoDoLogin: string,
   hostDaBase: string,
+  parada: AbortSignal,
 ): Promise<void> {
+  let saiuDoLogin = false;
   const fim = Date.now() + JANELA_DO_VEREDITO_MS;
   while (Date.now() < fim) {
     await new Promise((resolver) => setTimeout(resolver, INTERVALO_DO_VEREDITO_MS));
-    if (wc.isDestroyed()) return;
+    if (wc.isDestroyed() || parada.aborted) return;
     if (!paginaNoHost(wc, (host) => host === hostDaBase)) continue;
     const leitura = await lerLogin(wc);
-    if (!leitura || wc.isDestroyed()) continue;
+    if (!leitura || wc.isDestroyed() || parada.aborted) continue;
     const resultado = veredito(leitura, origemSemQuery(wc.getURL()) === enderecoDoLogin);
-    if (!resultado) continue;
+    // Duas leituras seguidas: entre uma página e outra, o login pode ainda não ter montado.
+    const confirmado = resultado !== 'aceita' || saiuDoLogin;
+    saiuDoLogin = resultado === 'aceita';
+    if (!resultado || !confirmado) continue;
     if (resultado === 'aceita') {
       esquecerSenha(info.baseId);
     } else {
@@ -268,12 +280,22 @@ async function acompanharVeredito(
 /**
  * `origin` é o da aba da base. A comparação é pelo host, não pelo origin inteiro: base
  * cadastrada em `http` que o servidor promove para `https` continua sendo a mesma base.
+ *
+ * `aposLimparSessao`: a senha só volta a ser enviada se a última entrou. A que ficou sem
+ * confirmação pode ter sido recusada com uma mensagem que o HUB não conhece, e a limpeza
+ * repetida viraria um jeito de insistir nela.
  */
 export async function tentarAutofill(
   view: WebContentsView,
   info: InfoBaseCliente,
   origin: string,
+  aposLimparSessao = false,
 ): Promise<void> {
+  pararAutofill(view.webContents);
+  const controle = new AbortController();
+  preenchimentos.set(view.webContents, controle);
+  const parada = controle.signal;
+
   if (!info.usuario || !info.temSenha) {
     logEvento('autofill-sem-cadastro', { clienteId: info.clienteId, baseId: info.baseId });
     return;
@@ -285,9 +307,10 @@ export async function tentarAutofill(
     return;
   }
 
-  if (situacaoDaSenha(info.baseId, info.usuario, senha) === 'recusada') {
-    logEvento('autofill-suspenso', { clienteId: info.clienteId, baseId: info.baseId });
-    avisarSenhaRecusada(info);
+  const situacao = situacaoDaSenha(info.baseId, info.usuario, senha);
+  if (situacao === 'recusada' || (situacao && aposLimparSessao)) {
+    logEvento('autofill-suspenso', { clienteId: info.clienteId, baseId: info.baseId, situacao });
+    if (situacao === 'recusada') avisarSenhaRecusada(info);
     return;
   }
 
@@ -298,7 +321,7 @@ export async function tentarAutofill(
 
   const intervalo = setInterval(() => {
     void (async () => {
-      if (view.webContents.isDestroyed()) {
+      if (view.webContents.isDestroyed() || parada.aborted) {
         clearInterval(intervalo);
         return;
       }
@@ -324,11 +347,13 @@ export async function tentarAutofill(
           motivo?: string;
           clicouProsseguir?: boolean;
         };
+        if (parada.aborted) return;
         if (resultado.ok && resultado.etapa === 'senha') {
           clearInterval(intervalo);
           // Senha cadastrada = login completo sem clique. Só uma submissão por aba: com
           // a senha errada, a tela mostra o erro do Sankhya em vez de repetir a tentativa.
           const antes = await lerLogin(view.webContents);
+          if (parada.aborted) return;
           const enderecoDoLogin = origemSemQuery(view.webContents.getURL());
           registrarSenha(info.baseId, info.usuario, senha, 'sem-confirmacao');
           const submeteu = (await view.webContents.executeJavaScript(
@@ -342,7 +367,14 @@ export async function tentarAutofill(
           });
           // Recusa que já estava na tela é de uma tentativa à mão: não diz nada desta senha.
           if (submeteu && !antes?.recusa) {
-            void acompanharVeredito(view.webContents, info, senha, enderecoDoLogin, hostDaBase);
+            void acompanharVeredito(
+              view.webContents,
+              info,
+              senha,
+              enderecoDoLogin,
+              hostDaBase,
+              parada,
+            );
           }
         } else if (resultado.ok && resultado.etapa === 'usuario' && !preencheuUsuario) {
           preencheuUsuario = true;

@@ -279,5 +279,10 @@ export function menuDaGuia(tabs: () => TabManager | null, id: string): Menu {
   return Menu.buildFromTemplate([
     { label: 'Recarregar', click: () => tabs()?.recarregar(id) },
     { label: 'Recarregar sem cache', click: () => tabs()?.recarregarSemCache(id) },
+    {
+      label: 'Limpar sessão e recarregar',
+      visible: tabs()?.podeLimparSessao(id) ?? false,
+      click: () => void tabs()?.limparSessaoERecarregar(id),
+    },
   ]);
 }

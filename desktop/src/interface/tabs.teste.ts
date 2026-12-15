@@ -102,6 +102,7 @@ const electronFalso = {
   shell: { openExternal: async () => {} },
   nativeTheme: Object.assign(new EventEmitter(), { shouldUseDarkColors: true }),
   ipcMain: new EventEmitter(),
+  Menu: { buildFromTemplate: (itens: unknown) => itens },
   webContents: { getAllWebContents: () => [] },
 };
 
@@ -130,6 +131,8 @@ const esperar = () => new Promise((resolver) => setTimeout(resolver, 20));
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { TabManager } = require('./tabs') as typeof import('./tabs');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { menuDaGuia } = require('./menu') as typeof import('./menu');
 
 function abrirHub() {
   const janela = {
@@ -149,6 +152,10 @@ function abrirHub() {
     tabs,
     clicarNaBase: (base: BaseDoTeste) => clicar(`${base.url}#__hubbase=${base.id}`),
     clicar,
+    menuDaGuia: (id: string) =>
+      (menuDaGuia(() => tabs, id) as unknown as Electron.MenuItemConstructorOptions[]).filter(
+        (item) => item.visible !== false,
+      ),
     guias: () => tabs.abasClientesAbertas(),
     views: () => ViewFalsa.criadas.filter((view) => view.particao.startsWith('link:')),
   };
@@ -245,5 +252,55 @@ describe('dois usuários na mesma base', () => {
     assert.equal(hub.views().length, 1);
     assert.equal(hub.views()[0]?.particao, `link:${ORIGEM}`);
     assert.equal(hub.guias()[0]?.titulo, 'Alfa');
+  });
+});
+
+describe('limpar sessão e recarregar', () => {
+  const ROTULO = 'Limpar sessão e recarregar';
+
+  it('limpa só a sessão da guia clicada e volta ao endereço da base', async () => {
+    const hub = abrirHub();
+    await hub.clicarNaBase(ANA);
+    await hub.clicarNaBase(BIA);
+    const [daAna, daBia] = hub.views();
+    const idDaBia = hub.guias()[1]!.id;
+    await daBia!.webContents.loadURL(`${BASE}/system.jsp`);
+
+    const item = hub.menuDaGuia(idDaBia).find(({ label }) => label === ROTULO);
+    assert.ok(item, 'o item está no menu da guia');
+    (item.click as () => void)();
+    await esperar();
+
+    assert.deepEqual(sessaoDa(daBia!.particao).limpezas, ['armazenamento', 'cache']);
+    assert.deepEqual(sessaoDa(daAna!.particao).limpezas, []);
+    assert.equal(daBia!.webContents.getURL(), BASE);
+    assert.equal(daAna!.webContents.enderecos.length, 1);
+  });
+
+  it('a limpeza que falha mostra o erro e não recarrega', async () => {
+    const hub = abrirHub();
+    await hub.clicarNaBase(ANA);
+    const [daAna] = hub.views();
+    sessaoDa(daAna!.particao).falhar = true;
+
+    const item = hub.menuDaGuia(ORIGEM).find(({ label }) => label === ROTULO);
+    (item!.click as () => void)();
+    await esperar();
+
+    assert.deepEqual(caixasDeErro, ['disco ocupado']);
+    assert.equal(daAna!.webContents.enderecos.length, 1);
+  });
+
+  it('não aparece no Painel nem na guia que divide a sessão do Google', async () => {
+    links = [{ nome: 'Planilha', url: 'https://docs.google.com/x' }];
+    const hub = abrirHub();
+    await hub.clicar('https://docs.google.com/x');
+    assert.equal(hub.guias().length, 1);
+    for (const id of ['hub', hub.guias()[0]!.id]) {
+      assert.equal(
+        hub.menuDaGuia(id).some(({ label }) => label === ROTULO),
+        false,
+      );
+    }
   });
 });

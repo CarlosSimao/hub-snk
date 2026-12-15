@@ -5,7 +5,15 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { BrowserWindow, Notification, WebContentsView, app, session, shell } from 'electron';
+import {
+  BrowserWindow,
+  Notification,
+  WebContentsView,
+  app,
+  dialog,
+  session,
+  shell,
+} from 'electron';
 import {
   DOMINIOS_POPUP_PERMITIDOS,
   HUB_URL,
@@ -17,7 +25,7 @@ import {
 import { urlDoTextoDigitado } from './enderecoDigitado';
 import { idDaGuiaDoAcesso, separarMarcadorDaBase, temMaisDeUmUsuario } from './guiaDoAcesso';
 import { logEvento, origemSemQuery } from '../log';
-import { tentarAutofill } from '../sankhya/autofill';
+import { pararAutofill, tentarAutofill } from '../sankhya/autofill';
 import { autoLoginSankhya, podeTentar } from '../sankhya/autoLoginSankhya';
 import * as cofre from '../sankhya/cofreCredenciais';
 import { prepararParticaoParaRuffle } from './ruffle';
@@ -488,6 +496,8 @@ export class TabManager {
   #aoMudarGuias: (() => void) | null = null;
   #aoTrocarGuiaAtiva: (() => void) | null = null;
   #painelDeComunicacao: PainelDeComunicacao | null = null;
+  /** Guias com sessão só delas: o que limpar e recarregar em cada uma. */
+  readonly #limpezasDeSessao = new Map<string, () => Promise<void>>();
   /** Quem lê o estado da carga de cada guia aberta. */
   readonly #cargas = new Map<string, () => EstadoDaCarga>();
   /** Endereço do Painel (com o `?desktop=1`), para voltar a ele depois de reiniciar o HUB. */
@@ -1116,6 +1126,48 @@ export class TabManager {
     return true;
   }
 
+  /** Só guia com sessão própria: as fixas, as avulsas e as do Google dividem a delas. */
+  podeLimparSessao(id: string): boolean {
+    return this.#limpezasDeSessao.has(id);
+  }
+
+  async limparSessaoERecarregar(id: string): Promise<void> {
+    try {
+      await this.#limpezasDeSessao.get(id)?.();
+    } catch (erro) {
+      logEvento('sessao-nao-limpa', { id, erro: String(erro) });
+      await dialog.showMessageBox(this.#janela, {
+        type: 'error',
+        title: 'Limpar sessão e recarregar',
+        message: `Não foi possível limpar a sessão de ${this.#rotuloDaGuia(id)}.`,
+        detail: (erro as Error).message,
+      });
+    }
+  }
+
+  /**
+   * Volta ao endereço inicial, e não ao atual: a guia pode estar no monitor de log, que tem um
+   * campo de senha que não é o do login. A senha já recusada continua sem ser enviada.
+   */
+  async #limparSessaoDaBase(
+    view: WebContentsView,
+    particao: string,
+    url: string,
+    preencherLogin: () => Promise<void>,
+  ): Promise<void> {
+    pararAutofill(view.webContents);
+    const sessao = session.fromPartition(particao);
+    await sessao.clearStorageData();
+    await sessao.clearCache();
+    logEvento('sessao-limpa', { url: origemSemQuery(url) });
+    if (view.webContents.isDestroyed()) return;
+    // A falha de carga já mostra a página própria na guia: não é falha da limpeza.
+    await view.webContents.loadURL(url).catch((erro: unknown) => {
+      logEvento('sessao-limpa-nao-recarregou', { erro: String(erro) });
+    });
+    await preencherLogin();
+  }
+
   /** Só guia avulsa: no SankhyaOm e no Experience, voltar derrubaria a tela aberta. */
   voltar(id: string = this.#abaAtiva): boolean {
     const historico = this.#viewAvulsa(id)?.webContents.navigationHistory;
@@ -1333,6 +1385,7 @@ export class TabManager {
     this.#abas.delete(id);
     this.#escondidas.delete(id);
     this.#cargas.delete(id);
+    this.#limpezasDeSessao.delete(id);
     this.#emitirCarga();
   }
 
@@ -1401,6 +1454,16 @@ export class TabManager {
       prepararParticaoParaRuffle(particao);
       prepararParticaoParaInspetor(particao);
       manterHttpsDaBase(particao, origin);
+      this.#limpezasDeSessao.set(id, () =>
+        this.#limparSessaoDaBase(view, particao, url, async () => {
+          if (opcoes.autofill === false) return;
+          // O usuário do cadastro pode ter mudado desde que a guia abriu.
+          await this.carregarCadastro();
+          const acessos = this.#acessosPorOrigin.get(origin) ?? [...this.#basesPorOrigin.values()];
+          const atual = acessos.find((base) => base.baseId === info.baseId) ?? info;
+          await tentarAutofill(view, atual, origin, true);
+        }),
+      );
     }
     this.#acompanharCarga(id, view, { urlInicial: url });
     view.webContents.on('did-finish-load', () => {
