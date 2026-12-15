@@ -672,6 +672,15 @@ app.whenReady().then(async () => {
       {
         abrirBuscaRapida: abrirBuscaRapidaNaJanela,
         buscarNaPagina: () => barraDeBusca?.abrir(),
+        // O painel de comunicação cobre a guia: com ele aberto, é ele que fecha.
+        fecharGuia: () => {
+          if (comunicacao?.aberto) comunicacao.ocultar('fechar-guia');
+          else tabs?.fecharGuiaAtiva();
+        },
+        alternarGuia: (passo) => {
+          comunicacao?.ocultar('alternar-guia');
+          tabs?.alternarGuia(passo);
+        },
         situacaoDoAtalhoGlobal: () => atalhoGlobal.situacao,
       },
     );

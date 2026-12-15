@@ -155,6 +155,37 @@ uma partição própria e persistente: o login num site vale em todas e continua
 depois de reiniciar o aplicativo, mas nunca enxerga o cookie do SankhyaOm nem o
 token do Experience. As guias avulsas em si não voltam ao reabrir o aplicativo.
 
+## Fechar e alternar guias pelo teclado
+
+`Ctrl+W` — ou _Guias_ › _Fechar guia_ — fecha a guia que está na tela pela mesma rotina do
+`×`; no Painel, no SankhyaOm e no Experience, que não fecham, não faz nada. `Ctrl+Tab` e
+`Ctrl+Shift+Tab` vão para a próxima guia e para a anterior, na ordem da barra, dando a volta
+nas pontas e pulando as escondidas. Valem com o foco dentro da página. Com um painel de
+comunicação aberto, o `Ctrl+W` fecha o painel, e não a guia atrás dele. Em pop-ups e na
+janela do Meet, os três não fazem nada. No Mac são `Cmd+W`, `Ctrl+Tab` e `Ctrl+Shift+Tab`.
+
+## Baixar o Web Connection
+
+Quando o **W** do topo é clicado e o HUB SNK não encontra o executável do Web Connection, o
+aviso traz o link **Baixar na Central de Downloads da Sankhya**
+(<https://downloads.sankhya.com.br/>), que abre no navegador padrão; ele volta a aparecer se o
+seletor de arquivo for cancelado. No site, o instalador fica em _Navegadores_ › _Web
+Connection_, que pede o login da Sankhya. O HUB SNK não baixa nem instala nada.
+
+## Permissões das guias
+
+Nas guias do aplicativo (Painel, SankhyaOm, Experience, bases, links e avulsas), a página
+só recebe acesso à rede local — é por ele que a tela do Sankhya fala com o Web Connection em
+`localhost:9096` —, à área de transferência e à tela cheia. Todo o resto é negado sem
+perguntar: câmera, microfone, localização, notificação do site, captura de tela e USB. Link que
+abre outro programa só passa quando é `mailto:` ou `tel:`; qualquer outro protocolo é negado.
+Cada pedido negado vai para o log como `guia-permissao-negada`, com a permissão e o endereço da
+página, sem a query; no link de outro programa vai só o protocolo, sem o endereço. A lista é
+`PERMISSOES_DAS_GUIAS`, em `desktop/src/interface/permissoesDasGuias.ts`.
+
+A guia de um link do Google divide a partição com os painéis de comunicação e segue a regra
+deles, que também libera notificação, câmera, microfone e apresentação de tela.
+
 ## Recarregar sem cache
 
 `Ctrl+F5` ou `Ctrl+Shift+R` — ou _Hub_ › _Recarregar sem cache_ — recarrega a guia

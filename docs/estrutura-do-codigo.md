@@ -198,7 +198,9 @@ desktop/                                    shell Electron: o aplicativo que o u
       bandeja.ts                            ícone na bandeja, com a busca, o atalho global e o início automático
       comunicacao.ts                        painel de comunicação: WhatsApp Web, Gmail e Google Chat por cima das guias
       avisosDoHub.ts                        notificação do HUB SNK como aviso do Windows
+      guiaVizinha.ts                        próxima guia e anterior, para o Ctrl+Tab
       enderecoDigitado.ts                   URL ou busca a partir do que foi digitado na guia avulsa
+      permissoesDasGuias.ts                 o que a página de uma guia pode pedir ao navegador; o resto é negado
       janelaEmUso.ts                        diz se a janela está em uso (minimizada não conta)
       ruffle.ts                             compatibilidade com Flash pelo Ruffle, injetado no começo de cada frame
       inspetor.ts                           Inspetor de campos: clique direito, Raio-x e objetos do banco nas telas do Sankhya

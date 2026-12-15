@@ -31,6 +31,7 @@ class ConteudoFalso extends EventEmitter {
   getURL() {
     return this.enderecos.at(-1) ?? '';
   }
+  focus() {}
   isDestroyed() {
     return false;
   }
@@ -56,7 +57,29 @@ class ViewFalsa {
   setBounds() {}
 }
 
+type TratarPedido = (
+  conteudo: unknown,
+  permissao: string,
+  responder: (concedida: boolean) => void,
+  detalhes: { requestingUrl: string; externalURL?: string },
+) => void;
+
 class SessaoFalsa extends EventEmitter {
+  // Sem handler, o Electron concede tudo.
+  tratarPedido: TratarPedido = (_conteudo, _permissao, responder) => responder(true);
+  checar: (conteudo: unknown, permissao: string) => boolean = () => true;
+  setPermissionRequestHandler(tratar: TratarPedido) {
+    this.tratarPedido = tratar;
+  }
+  setPermissionCheckHandler(checar: SessaoFalsa['checar']) {
+    this.checar = checar;
+  }
+  concede(permissao: string, externalURL?: string): boolean {
+    let concedida = false;
+    const detalhes = { requestingUrl: BASE, externalURL };
+    this.tratarPedido(null, permissao, (resposta) => (concedida = resposta), detalhes);
+    return concedida;
+  }
   limpezas: string[] = [];
   falhar = false;
   webRequest = { onResponseStarted() {}, onBeforeRequest() {} };
@@ -252,6 +275,63 @@ describe('dois usuários na mesma base', () => {
     assert.equal(hub.views().length, 1);
     assert.equal(hub.views()[0]?.particao, `link:${ORIGEM}`);
     assert.equal(hub.guias()[0]?.titulo, 'Alfa');
+  });
+});
+
+describe('permissões e atalhos com dois usuários na mesma base', () => {
+  const conferirFiltro = (particao: string) => {
+    const sessao = sessaoDa(particao);
+    assert.equal(sessao.concede('media'), false, particao);
+    assert.equal(sessao.checar(null, 'geolocation'), false, particao);
+    assert.equal(sessao.concede('local-network-access'), true, particao);
+    assert.equal(sessao.concede('openExternal', 'mailto:ana@alfa.exemplo'), true, particao);
+    assert.equal(sessao.concede('openExternal', 'ms-msdt:/id'), false, particao);
+  };
+
+  it('toda sessão de acesso recebe o filtro, e limpar a sessão não o tira', async () => {
+    const hub = abrirHub();
+    await hub.clicarNaBase(ANA);
+    await hub.clicarNaBase(BIA);
+    const particoes = hub.views().map(({ particao }) => particao);
+    assert.equal(new Set(particoes).size, 2);
+    particoes.forEach(conferirFiltro);
+
+    for (const { id } of hub.guias()) await hub.tabs.limparSessaoERecarregar(id);
+    for (const particao of particoes) {
+      assert.deepEqual(sessaoDa(particao).limpezas, ['armazenamento', 'cache']);
+      conferirFiltro(particao);
+    }
+  });
+
+  it('Ctrl+Tab passa pelas duas guias e Ctrl+W fecha só a que está na tela', async () => {
+    const hub = abrirHub();
+    await hub.clicarNaBase(ANA);
+    await hub.clicarNaBase(BIA);
+    const [daAna, daBia] = hub.views();
+    const naTela = () => hub.tabs.viewAtiva() as unknown;
+    const painel = hub.tabs.aba('hub') as unknown;
+
+    assert.equal(naTela(), daBia);
+    hub.tabs.alternarGuia(1);
+    assert.equal(naTela(), painel);
+    hub.tabs.alternarGuia(1);
+    assert.equal(naTela(), daAna);
+    hub.tabs.alternarGuia(-1);
+    hub.tabs.alternarGuia(-1);
+    assert.equal(naTela(), daBia);
+
+    hub.tabs.fecharGuiaAtiva();
+    assert.deepEqual(
+      hub.guias().map(({ titulo }) => titulo),
+      ['Alfa · ana'],
+    );
+    assert.equal(naTela(), painel);
+    hub.tabs.fecharGuiaAtiva();
+    assert.equal(naTela(), painel, 'o Painel não fecha');
+
+    await hub.clicarNaBase(BIA);
+    assert.equal(hub.views().at(-1)?.particao, daBia?.particao);
+    conferirFiltro(daBia!.particao);
   });
 });
 

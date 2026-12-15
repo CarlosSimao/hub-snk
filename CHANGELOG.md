@@ -9,6 +9,31 @@ número significa aqui.
 
 ## [Não publicado]
 
+### Adicionado
+
+- **Dois usuários na mesma base ao mesmo tempo**: cada um abre na própria guia, com a própria
+  sessão, e o nome da guia leva o usuário.
+- **Limpar sessão e recarregar**, no clique direito da guia de uma base ou de um link: apaga os
+  cookies, o armazenamento e o cache só daquela guia.
+- **`Ctrl+W` fecha a guia que está na tela** e **`Ctrl+Tab`** e **`Ctrl+Shift+Tab`** vão para
+  a próxima e a anterior, mesmo com o cursor dentro da página. Painel, SankhyaOm e Experience
+  não fecham.
+- **Link para baixar o Web Connection**: quando o HUB SNK não o encontra ao clicar no **W**, o
+  aviso leva à Central de Downloads da Sankhya, no navegador padrão.
+
+### Corrigido
+
+- **Senha recusada pelo Sankhya não é mais enviada de novo** a cada abertura da guia da base, o
+  que podia bloquear o usuário. Um aviso do Windows avisa da recusa, e o preenchimento volta
+  quando o usuário ou a senha muda no cadastro.
+
+### Segurança
+
+- **Sites abertos nas guias não usam mais câmera, microfone, localização nem notificação**, que
+  eram liberados sem perguntar. Web Connection, copiar e colar e tela cheia continuam. Link que
+  abre outro programa dentro de uma guia deixa de funcionar, menos os de e-mail (`mailto:`) e de
+  telefone (`tel:`).
+
 ## [2.38.0] - 2026-12-11
 
 ### Adicionado
