@@ -564,8 +564,8 @@ ipcMain.on('tema:atual', (evento) => {
   evento.returnValue = temaDasTelas();
 });
 tratarDaBarraDeGuias('tabs:recarregar', (id: string) => ({ ok: tabs?.recarregar(id) ?? false }));
-tratarDaBarraDeGuias('links:fechar', (origin: string) => ({
-  ok: tabs?.fecharAbaCliente(origin) ?? false,
+tratarDaBarraDeGuias('links:fechar', (id: string) => ({
+  ok: tabs?.fecharAbaCliente(id) ?? false,
 }));
 tratarDaBarraDeGuias('links:lista', () => tabs?.abasClientesAbertas() ?? []);
 tratarDaBarraDeGuias('tabs:recarregarSemCache', (id: string) => ({

@@ -15,6 +15,7 @@ import {
   URL_INICIAL_AVULSA,
 } from '../config';
 import { urlDoTextoDigitado } from './enderecoDigitado';
+import { idDaGuiaDoAcesso, separarMarcadorDaBase, temMaisDeUmUsuario } from './guiaDoAcesso';
 import { logEvento, origemSemQuery } from '../log';
 import { tentarAutofill } from '../sankhya/autofill';
 import { autoLoginSankhya, podeTentar } from '../sankhya/autoLoginSankhya';
@@ -186,6 +187,8 @@ function separarMarcadorDoMonitor(alvo: string): { alvo: string; ehMonitor: bool
 }
 
 export interface AbaClienteInfo {
+  /** A origem da base ou, no segundo usuário da mesma base, ela mais o id do acesso. */
+  id: string;
   origin: string;
   titulo: string;
   visivel: boolean;
@@ -392,12 +395,14 @@ function manterHttpsDaBase(particao: string, origin: string): void {
     });
 }
 
-function tituloBase(info: InfoBaseCliente): string {
+/** Com mais de um usuário na mesma base, só o usuário distingue uma guia da outra. */
+function tituloBase(info: InfoBaseCliente, comUsuario: boolean): string {
+  const usuario = comUsuario && info.usuario ? ` · ${info.usuario}` : '';
   if (info.ambiente && info.ambiente !== 'producao' && info.ambiente !== 'outro') {
     const rotulo = info.ambiente === 'homologacao' ? 'homologação' : info.ambiente;
-    return `${info.clienteNome} · ${rotulo}`;
+    return `${info.clienteNome} · ${rotulo}${usuario}`;
   }
-  return info.clienteNome;
+  return `${info.clienteNome}${usuario}`;
 }
 
 /** O que a barra escreve em cada guia de cima — igual ao HTML de `index.html`. */
@@ -455,6 +460,12 @@ export class TabManager {
    * mesmo cliente podem compartilhar host e diferir só na porta (caso real: prod/teste
    * do mesmo cliente em portas distintas), com usuário/senha diferentes. */
   #basesPorOrigin = new Map<string, InfoBaseCliente>();
+  /** origin -> todas as bases dela, só quando há mais de um usuário cadastrado. */
+  #acessosPorOrigin = new Map<string, InfoBaseCliente[]>();
+  /** origin -> base dona da guia e da sessão da origem — ver `idDaGuiaDoAcesso`. */
+  readonly #donoDaOrigem = new Map<string, string>();
+  /** origin -> guia dela vista por último: é onde um link da mesma origem abre. */
+  readonly #ultimaGuiaDaOrigem = new Map<string, string>();
   /** URL normalizada -> link geral ou de projeto cadastrado. */
   #linksPorUrl = new Map<string, LinkCadastrado>();
   #abaAtiva = 'hub';
@@ -536,21 +547,21 @@ export class TabManager {
   }
 
   /**
-   * A aba de uma base de cliente, pelo origin.
+   * A aba de uma base de cliente, pelo id da guia.
    *
-   * Só devolve se o origin for de uma aba de cliente ABERTA — nunca uma guia principal
-   * nem um origin qualquer. É o que impede o backend de pedir uma execução de script em
+   * Só devolve se o id for de uma aba de cliente ABERTA — nunca uma guia principal
+   * nem um id qualquer. É o que impede o backend de pedir uma execução de script em
    * um destino que não seja uma base cadastrada e já logada pelo usuário.
    */
-  abaCliente(origin: string): WebContentsView | undefined {
-    if (!this.#abasClientes.has(origin)) return undefined;
-    return this.#abas.get(origin);
+  abaCliente(id: string): WebContentsView | undefined {
+    if (!this.#abasClientes.has(id)) return undefined;
+    return this.#abas.get(id);
   }
 
   abasClientesAbertas(): AbaClienteInfo[] {
     return [...this.#abasClientes.values()].map((aba) => ({
       ...aba,
-      visivel: !this.#escondidas.has(aba.origin),
+      visivel: !this.#escondidas.has(aba.id),
     }));
   }
 
@@ -612,7 +623,9 @@ export class TabManager {
       // WildFly na 9990) vira aba do app, isolada como uma base de cliente. Antes caía
       // na lista de pop-ups, que não tem `localhost`, e o clique morria em silêncio. O
       // próprio hub fica de fora: abrir o painel dentro dele mesmo não faz sentido.
-      if (id === 'hub' && this.#origemDeGuiaLocal(alvo)) {
+      // Com o marcador, é uma base de cliente: só o cadastro diz de qual usuário.
+      const baseMarcada = separarMarcadorDaBase(alvo).baseId;
+      if (id === 'hub' && !baseMarcada && this.#origemDeGuiaLocal(alvo)) {
         void this.#abrirEnderecoLocalDoPainel(alvo);
         return { action: 'deny' };
       }
@@ -741,15 +754,26 @@ export class TabManager {
    *  - link geral, de projeto ou de repositório, pela URL exata: guia do HUB SNK ou
    *    navegador padrão. A URL exata vale mais que a origem de uma base, para um link
    *    que aponta para uma tela da base seguir a mesma escolha;
-   *  - base, pela origem: guia com o login preenchido ou navegador padrão;
+   *  - base, pela origem: guia com o login preenchido ou navegador padrão. Com mais de um
+   *    usuário na mesma origem, o marcador do Painel diz qual acesso foi clicado, e ele vale
+   *    mais que o link de mesma URL;
    *  - qualquer outro endereço: navegador padrão.
    */
-  async #abrirLinkDoPainel(alvo: string): Promise<void> {
+  async #abrirLinkDoPainel(alvoDoPainel: string): Promise<void> {
+    const { alvo, baseId } = separarMarcadorDaBase(alvoDoPainel);
     if (this.#desviarReuniao(alvo)) return;
     const [destinoDosLinks] = await Promise.all([lerDestinoDosLinks(), this.carregarCadastro()]);
     const origin = origemDe(alvo);
 
-    const link = this.#linksPorUrl.get(urlNormalizada(alvo));
+    const acesso = this.#acessosPorOrigin
+      .get(origin)
+      ?.find((base) => base.baseId === baseId && base.usuario);
+    if (baseId && !acesso && this.#origemDeGuiaLocal(alvo)) {
+      await this.#abrirEnderecoLocalDoPainel(alvo);
+      return;
+    }
+
+    const link = acesso ? undefined : this.#linksPorUrl.get(urlNormalizada(alvo));
     if (link) {
       logEvento('link-cadastrado-solicitado', {
         tipo: link.tipo,
@@ -764,7 +788,7 @@ export class TabManager {
       return;
     }
 
-    const infoBase = this.#basesPorOrigin.get(origin);
+    const infoBase = acesso ?? this.#basesPorOrigin.get(origin);
     if (infoBase) {
       const monitor = separarMarcadorDoMonitor(alvo);
       logEvento('link-cliente-solicitado', {
@@ -915,6 +939,8 @@ export class TabManager {
       this.#gravarGuiasEscondidas();
       this.#emitirGuias();
     }
+    const daBase = this.#abasClientes.get(id);
+    if (daBase) this.#ultimaGuiaDaOrigem.set(daBase.origin, id);
     const trocou = this.#abaAtiva !== id;
     this.#abaAtiva = id;
     for (const [outroId, view] of this.#abas.entries()) {
@@ -936,9 +962,9 @@ export class TabManager {
         visivel: !this.#escondidas.has(id) && !this.guiaBloqueada(id),
       }));
     const clientes = [...this.#abasClientes.values()].map((aba) => ({
-      id: aba.origin,
+      id: aba.id,
       rotulo: aba.titulo,
-      visivel: !this.#escondidas.has(aba.origin),
+      visivel: !this.#escondidas.has(aba.id),
     }));
     const avulsas = [...this.#abasAvulsas.entries()].map(([id, titulo]) => ({
       id,
@@ -1311,6 +1337,22 @@ export class TabManager {
   }
 
   /**
+   * Link, monitor de log e endereço local não são um acesso: vão para a guia da mesma
+   * origem vista por último, na sessão dela. Base vai para a guia do próprio acesso.
+   */
+  #idDaGuiaDeCliente(origin: string, baseId: string, seguirGuiaAberta: boolean): string {
+    if (seguirGuiaAberta || !baseId) {
+      const ultima = this.#ultimaGuiaDaOrigem.get(origin) ?? origin;
+      if (this.#abas.has(ultima)) return ultima;
+      const aberta = [...this.#abasClientes.values()].find((aba) => aba.origin === origin);
+      if (aberta) return aberta.id;
+    }
+    if (!baseId) return origin;
+    const dono = this.#donoDaOrigem.get(origin);
+    return idDaGuiaDoAcesso(origin, baseId, dono, this.#acessosPorOrigin.has(origin));
+  }
+
+  /**
    * Uma aba por base de cliente, cada uma com PARTIÇÃO PRÓPRIA (efêmera, sem
    * `persist:`, sem preload) — reabrir a mesma base foca a aba existente em vez de
    * duplicar; abrir uma base diferente nunca compartilha cookie com outra (antes só
@@ -1323,16 +1365,20 @@ export class TabManager {
     info: InfoBaseCliente,
     opcoes: { autofill?: boolean; forcarUrl?: boolean; particao?: string } = {},
   ): void {
-    const existente = this.#abas.get(origin);
+    const id = this.#idDaGuiaDeCliente(origin, info.baseId, opcoes.forcarUrl ?? false);
+    const existente = this.#abas.get(id);
     if (existente) {
       // O monitor de log compartilha o origin da base, então cai na mesma aba. Quando é
       // ele que está sendo aberto (`forcarUrl`), navega a aba para o JSP em vez de só
       // focá-la — senão o clique não sairia da tela do Sankhya que já estava aberta.
       if (opcoes.forcarUrl) void existente.webContents.loadURL(url);
-      this.mostrar(origin);
+      this.mostrar(id);
       return;
     }
-    const particao = opcoes.particao ?? `link:${origin}`;
+    if (id === origin && !this.#donoDaOrigem.get(origin)) {
+      this.#donoDaOrigem.set(origin, info.baseId);
+    }
+    const particao = opcoes.particao ?? `link:${id}`;
     const view = new WebContentsView({
       webPreferences: {
         partition: particao,
@@ -1356,7 +1402,7 @@ export class TabManager {
       prepararParticaoParaInspetor(particao);
       manterHttpsDaBase(particao, origin);
     }
-    this.#acompanharCarga(origin, view, { urlInicial: url });
+    this.#acompanharCarga(id, view, { urlInicial: url });
     view.webContents.on('did-finish-load', () => {
       logEvento('aba-cliente-carregada', {
         clienteId: info.clienteId,
@@ -1368,12 +1414,13 @@ export class TabManager {
     );
     view.webContents.loadURL(url);
     this.#janela.contentView.addChildView(view);
-    this.#abas.set(origin, view);
-    this.#abasClientes.set(origin, { origin, titulo: tituloBase(info), visivel: true });
-    this.#escondidas.delete(origin);
+    this.#abas.set(id, view);
+    const titulo = tituloBase(info, this.#acessosPorOrigin.has(origin));
+    this.#abasClientes.set(id, { id, origin, titulo, visivel: true });
+    this.#escondidas.delete(id);
     this.reposicionar();
     this.#emitirGuias();
-    this.mostrar(origin);
+    this.mostrar(id);
     // Um único observador para a vida da aba, não um por navegação: o login é em duas
     // etapas (usuário -> "Prosseguir" -> senha) sem recarregar a página entre elas, e
     // `did-finish-load` só dispararia de novo se houvesse navegação de verdade.
@@ -1449,12 +1496,12 @@ export class TabManager {
     };
   }
 
-  fecharAbaCliente(origin: string): boolean {
-    if (!this.abaCliente(origin)) return false;
-    this.#descartarView(origin);
-    this.#abasClientes.delete(origin);
+  fecharAbaCliente(id: string): boolean {
+    if (!this.abaCliente(id)) return false;
+    this.#descartarView(id);
+    this.#abasClientes.delete(id);
     this.#emitirGuias();
-    if (this.#abaAtiva === origin) this.mostrar('hub');
+    if (this.#abaAtiva === id) this.mostrar('hub');
     return true;
   }
 
@@ -1603,6 +1650,7 @@ export class TabManager {
       const clientes = (await resposta.json()) as ClienteDoCadastro[];
 
       const basesPorOrigin = new Map<string, InfoBaseCliente>();
+      const acessosPorOrigin = new Map<string, InfoBaseCliente[]>();
       const linksPorUrl = new Map<string, LinkCadastrado>();
       for (const cliente of clientes) {
         for (const base of cliente.bases ?? []) {
@@ -1616,6 +1664,7 @@ export class TabManager {
             usuario: base.usuario,
             temSenha: Boolean(base.senha),
           };
+          acessosPorOrigin.set(origin, [...(acessosPorOrigin.get(origin) ?? []), info]);
           const existente = basesPorOrigin.get(origin);
           // Cadastros duplicados acontecem na prática (ex.: import de favoritos criando
           // uma segunda entrada pro mesmo cliente) — quando duas bases caem no mesmo
@@ -1656,6 +1705,9 @@ export class TabManager {
 
       this.#linksPorUrl = linksPorUrl;
       this.#basesPorOrigin = basesPorOrigin;
+      this.#acessosPorOrigin = new Map(
+        [...acessosPorOrigin].filter(([, acessos]) => temMaisDeUmUsuario(acessos)),
+      );
       logEvento('cadastro-carregado', { bases: basesPorOrigin.size, links: linksPorUrl.size });
     } catch (err) {
       logEvento('cadastro-falhou-carregar', { erro: String(err) });

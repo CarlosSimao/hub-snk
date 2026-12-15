@@ -106,6 +106,13 @@ configuração — mudar a opção vale no próximo clique, sem reiniciar. As re
   aponta para uma tela da base abre como link, sem o preenchimento do login.
 - Link aberto no HUB SNK com a mesma origem de uma guia já aberta (a da base, por
   exemplo) navega aquela guia até o endereço do link.
+- **Dois usuários na mesma base** abrem em guias separadas, cada uma com os próprios cookies e
+  o login do usuário clicado, e o nome da guia leva o usuário (`Alfa · teste · ana`). Clicar de
+  novo no mesmo acesso foca a guia dele. A guia aberta antes de o segundo usuário ser cadastrado
+  continua com o nome que tinha. Com um usuário só, nada muda. Aqui o acesso clicado vale mais
+  que um link de mesma URL.
+- Com mais de uma guia da mesma origem, o link abre na última que você viu, na sessão dela; o
+  pop-up fica sempre na sessão da guia que o abriu.
 - O monitor de log de uma base abre sempre na guia dela.
 - Endereço da própria máquina (`localhost`) abre numa guia do aplicativo, e
   qualquer link que não esteja no cadastro abre no navegador do sistema. Se a

@@ -41,9 +41,9 @@ contextBridge.exposeInMainWorld('hub', {
   },
   links: {
     listar: () => ipcRenderer.invoke('links:lista'),
-    fechar: (origin: string) => ipcRenderer.invoke('links:fechar', origin),
+    fechar: (id: string) => ipcRenderer.invoke('links:fechar', id),
     aoAtualizarLista: (
-      cb: (lista: Array<{ origin: string; titulo: string; visivel: boolean }>) => void,
+      cb: (lista: Array<{ id: string; titulo: string; visivel: boolean }>) => void,
     ) => ipcRenderer.on('links:lista', (_e, lista) => cb(lista)),
   },
   avulsas: {

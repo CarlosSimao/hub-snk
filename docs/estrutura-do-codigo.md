@@ -187,6 +187,7 @@ desktop/                                    shell Electron: o aplicativo que o u
       vault.ts                              login no Vault pela janela da interface dele, token em memória e leitura dos segredos
     interface/
       tabs.ts                               guias fixas, por base e avulsas, política de pop-up e de links
+      guiaDoAcesso.ts                       guia e sessão de cada usuário, quando a mesma base tem mais de um
       menu.ts                               menu da janela e das guias
       menuFlutuante.ts                      menu em HTML por cima da janela, que não fecha ao marcar caixa
       barraDeBusca.ts                       barra do Ctrl+F na guia ativa

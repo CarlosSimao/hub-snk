@@ -1758,12 +1758,12 @@ function criarAcoesDaLista() {
 }
 
 /** Linha com a URL e, quando ela é navegável, a seta que abre em nova aba. */
-function criarLinhaDeUrl(url, classeExtra) {
+function criarLinhaDeUrl(url, classeExtra, endereco = url) {
   const linha = criarElemento('div', classeExtra ? `recurso-url ${classeExtra}` : 'recurso-url');
   linha.append(criarElemento('span', null, url));
 
   if (ehEnderecoNavegavel(url)) {
-    linha.append(criarLinkDeIcone('btn tiny ghost', ICONES.seta, 'Abrir em nova aba', url));
+    linha.append(criarLinkDeIcone('btn tiny ghost', ICONES.seta, 'Abrir em nova aba', endereco));
   }
 
   return linha;
@@ -1873,6 +1873,18 @@ function criarAcoesDeRecurso({
   return acoes;
 }
 
+/**
+ * Endereço da base com o id dela no fragmento: a mesma URL pode ter vários usuários, e é por
+ * ele que o aplicativo sabe qual guia abrir (`desktop/src/interface/guiaDoAcesso.ts`). Ele
+ * tira o id antes de abrir; num navegador comum ninguém o tiraria, e a URL vai limpa.
+ */
+function enderecoDoAcesso(base) {
+  if (!new URLSearchParams(window.location.search).has('desktop')) {
+    return base.url;
+  }
+  return `${base.url}${base.url.includes('#') ? '&' : '#'}__hubbase=${base.id}`;
+}
+
 function criarLinhaDeBase(cliente, base) {
   const selo = criarElemento(
     'span',
@@ -1884,7 +1896,7 @@ function criarLinhaDeBase(cliente, base) {
 
   const informacoes = criarElemento('div', 'recurso-info');
   informacoes.append(
-    criarLinhaDeUrl(base.url),
+    criarLinhaDeUrl(base.url, undefined, enderecoDoAcesso(base)),
     criarLinhaDeCredencial(base.id, base.usuario, base.senha),
   );
   if (situacao?.versaoDaPlataforma) {
@@ -12643,7 +12655,7 @@ async function abrirAtalhoDaBusca({ atalho }) {
 /* Ação do Enter para cada tipo de item. */
 const ACOES_PRINCIPAIS_DA_BUSCA = {
   cliente: ({ cliente }) => abrirClienteDaBusca(cliente.id, null),
-  base: ({ base }) => abrirEnderecoDaBusca(base.url),
+  base: ({ base }) => abrirEnderecoDaBusca(enderecoDoAcesso(base)),
   repositorio: abrirRepositorioDaBusca,
   link: ({ link }) => abrirEnderecoDaBusca(link.url),
   linkDeProjeto: ({ link }) => abrirEnderecoDaBusca(link.url),
