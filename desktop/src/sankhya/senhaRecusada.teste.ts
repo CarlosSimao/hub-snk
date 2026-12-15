@@ -1,6 +1,37 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ehTextoDeSenhaRecusada, veredito } from './senhaRecusada';
+import { runInNewContext } from 'node:vm';
+import { ehTextoDeSenhaRecusada, scriptLerLogin, veredito } from './senhaRecusada';
+import { scriptEhTelaDeCodigo } from './telaDeCodigo';
+
+/** Roda o script numa página de mentira, com um nó de texto visível por item. */
+function rodarNaPagina(script: string, textos: string[]): unknown {
+  const pai = { tagName: 'DIV', getClientRects: () => [1] };
+  const document = {
+    readyState: 'complete',
+    querySelectorAll: () => [],
+    createTreeWalker: () => {
+      const nos = textos.map((nodeValue) => ({ nodeValue, parentElement: pai }));
+      return { nextNode: () => nos.shift() ?? null };
+    },
+  };
+  return runInNewContext(script, { document, NodeFilter: { SHOW_TEXT: 4 } });
+}
+
+describe('leitura da tela depois do envio', () => {
+  const recusa = (textos: string[]) =>
+    (rodarNaPagina(scriptLerLogin(), textos) as { recusa: boolean }).recusa;
+
+  it('não junta textos vizinhos numa recusa que a tela não mostra', () => {
+    assert.equal(recusa(['Sessão inválida', 'Usuário', 'Senha']), false);
+    assert.equal(recusa(['Usuário', 'Código inválido']), false);
+    assert.equal(recusa(['Entrar', 'Usuário/Senha inválido.']), true);
+  });
+
+  it('a tela do código continua reconhecida com o texto partido', () => {
+    assert.equal(rodarNaPagina(scriptEhTelaDeCodigo(), ['Código de', 'verificação']), true);
+  });
+});
 
 describe('ehTextoDeSenhaRecusada', () => {
   it('reconhece a mensagem de usuário ou senha errados', () => {

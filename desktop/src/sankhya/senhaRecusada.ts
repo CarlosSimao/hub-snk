@@ -69,7 +69,7 @@ export interface LeituraDoLogin {
 export function scriptLerLogin(): string {
   return `(() => {
     ${trechoTelaMostra('ehTelaDeCodigo')}
-    ${trechoTelaMostra('mostraRecusa', TEXTO_DE_SENHA_RECUSADA)}
+    ${trechoTelaMostra('mostraRecusa', TEXTO_DE_SENHA_RECUSADA, true)}
     const temCampoDeSenha = (raiz) =>
       [...raiz.querySelectorAll('input[type="password"]')].some((el) => el.getClientRects().length) ||
       [...raiz.querySelectorAll('*')].some((el) => el.shadowRoot && temCampoDeSenha(el.shadowRoot));

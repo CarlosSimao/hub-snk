@@ -19,6 +19,7 @@ type AbrirJanela = (detalhes: { url: string }) => {
 
 class ConteudoFalso extends EventEmitter {
   enderecos: string[] = [];
+  scripts: string[] = [];
   abrirJanela: AbrirJanela = () => ({ action: 'deny' });
   mainFrame = { framesInSubtree: [] };
   setWindowOpenHandler(tratar: AbrirJanela) {
@@ -32,6 +33,10 @@ class ConteudoFalso extends EventEmitter {
     return this.enderecos.at(-1) ?? '';
   }
   focus() {}
+  async executeJavaScript(script: string) {
+    this.scripts.push(script);
+    return { ok: false };
+  }
   isDestroyed() {
     return false;
   }
@@ -142,15 +147,34 @@ type BaseDoTeste = { id: string; url: string; tipo: string; usuario: string; sen
 
 let bases: BaseDoTeste[] = [];
 let links: Array<{ nome: string; url: string }> = [];
-globalThis.fetch = (async (url: string) =>
-  Response.json(
-    String(url).endsWith('/api/clientes') ? [{ id: 'c1', nome: 'Alfa', bases, links }] : {},
-  )) as typeof fetch;
+interface BaseLocalDoTeste {
+  id: string;
+  nome: string;
+  porta: number;
+  usuario?: string;
+  senha?: string;
+}
+let basesLocais: BaseLocalDoTeste[] = [];
+let cadastroFora = false;
+globalThis.fetch = (async (endereco: string) => {
+  const url = String(endereco);
+  const daSenha = /bases\/([^/]+)\/senha$/.exec(url)?.[1];
+  if (daSenha) {
+    const base = [...bases, ...basesLocais].find(({ id }) => id === daSenha);
+    return Response.json({ usuario: base?.usuario ?? '', senha: base?.senha ?? '' });
+  }
+  if (url.endsWith('/api/local/bases')) return Response.json(basesLocais);
+  if (!url.endsWith('/api/clientes')) return Response.json({});
+  if (cadastroFora) return new Response('', { status: 500 });
+  return Response.json([{ id: 'c1', nome: 'Alfa', bases, links }]);
+}) as typeof fetch;
 
 const ANA = { id: 'b-ana', url: BASE, tipo: 'producao', usuario: 'ana', senha: '' };
 const BIA = { id: 'b-bia', url: BASE, tipo: 'producao', usuario: 'bia', senha: '' };
 
-const esperar = () => new Promise((resolver) => setTimeout(resolver, 20));
+const esperar = (ms = 20) => new Promise((resolver) => setTimeout(resolver, ms));
+/** O preenchimento do login olha a página uma vez por segundo. */
+const ESPERA_DO_PREENCHIMENTO_MS = 1_100;
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { TabManager } = require('./tabs') as typeof import('./tabs');
@@ -190,6 +214,8 @@ beforeEach(() => {
   caixasDeErro.length = 0;
   bases = [ANA, BIA];
   links = [];
+  basesLocais = [];
+  cadastroFora = false;
 });
 
 describe('dois usuários na mesma base', () => {
@@ -275,6 +301,164 @@ describe('dois usuários na mesma base', () => {
     assert.equal(hub.views().length, 1);
     assert.equal(hub.views()[0]?.particao, `link:${ORIGEM}`);
     assert.equal(hub.guias()[0]?.titulo, 'Alfa');
+  });
+});
+
+describe('usuário do acesso trocado no cadastro', () => {
+  const CARLOS = { ...ANA, usuario: 'carlos' };
+
+  for (const outras of [[], [BIA]]) {
+    const cenario = outras.length ? 'com outro usuário na base' : 'com um usuário só';
+
+    it(`não reaproveita a guia aberta do usuário antigo, ${cenario}`, async () => {
+      bases = [ANA, ...outras];
+      const hub = abrirHub();
+      await hub.clicarNaBase(ANA);
+      bases = [CARLOS, ...outras];
+      await hub.clicarNaBase(CARLOS);
+
+      assert.equal(hub.views().length, 2);
+      assert.equal(hub.tabs.viewAtiva() as unknown, hub.views()[1]);
+      assert.notEqual(hub.views()[0]?.particao, hub.views()[1]?.particao);
+      assert.equal(hub.guias()[1]?.titulo, 'Alfa · carlos');
+    });
+
+    it(`não reabre a sessão fechada do usuário antigo, ${cenario}`, async () => {
+      bases = [ANA, ...outras];
+      const hub = abrirHub();
+      await hub.clicarNaBase(ANA);
+      hub.tabs.fecharAbaCliente(ORIGEM);
+      bases = [CARLOS, ...outras];
+      await hub.clicarNaBase(CARLOS);
+
+      assert.notEqual(hub.views()[0]?.particao, hub.views()[1]?.particao);
+      assert.equal(hub.guias().length, 1);
+      assert.equal(hub.guias()[0]?.titulo, outras.length ? 'Alfa · carlos' : 'Alfa');
+    });
+  }
+
+  it('mudar só a senha mantém a guia e a sessão', async () => {
+    bases = [ANA];
+    const hub = abrirHub();
+    await hub.clicarNaBase(ANA);
+    bases = [{ ...ANA, senha: 'outra' }];
+    await hub.clicarNaBase(ANA);
+    assert.equal(hub.views().length, 1);
+
+    hub.tabs.fecharAbaCliente(ORIGEM);
+    await hub.clicarNaBase(ANA);
+    assert.equal(hub.views()[0]?.particao, hub.views()[1]?.particao);
+  });
+});
+
+describe('sessão de um link na origem da base', () => {
+  const TELA = `${BASE}/tela`;
+  beforeEach(() => {
+    links = [{ nome: 'Tela', url: TELA }];
+  });
+
+  it('a base que aproveita a guia do link vira dona da sessão', async () => {
+    bases = [ANA];
+    const hub = abrirHub();
+    await hub.clicar(TELA);
+    await hub.clicarNaBase(ANA);
+    assert.equal(hub.views().length, 1);
+    bases = [ANA, BIA];
+    await hub.clicarNaBase(ANA);
+    assert.equal(hub.views().length, 1, 'a ana continua na guia dela');
+
+    hub.tabs.fecharAbaCliente(ORIGEM);
+    bases = [BIA];
+    await hub.clicarNaBase(BIA);
+    assert.notEqual(hub.views()[0]?.particao, hub.views()[1]?.particao);
+  });
+
+  it('com as guias fechadas, o link abre na sessão do último acesso visto', async () => {
+    const hub = abrirHub();
+    await hub.clicarNaBase(ANA);
+    await hub.clicarNaBase(BIA);
+    const daBia = hub.views()[1];
+    for (const { id } of hub.guias()) hub.tabs.fecharAbaCliente(id);
+    await hub.clicar(TELA);
+
+    assert.equal(hub.views().length, 3);
+    assert.equal(hub.views()[2]?.particao, daBia?.particao);
+  });
+});
+
+describe('login preenchido depois de limpar a sessão', () => {
+  const LOCAL = 'http://localhost:8080/mge';
+  const enviado = (view: ViewFalsa | undefined) => view?.webContents.scripts.join('\n') ?? '';
+
+  async function limparDepoisDe(hub: ReturnType<typeof abrirHub>, mudarCadastro: () => void) {
+    mudarCadastro();
+    await hub.tabs.limparSessaoERecarregar(hub.guias()[0]!.id);
+    await esperar(ESPERA_DO_PREENCHIMENTO_MS);
+    return enviado(hub.views()[0]);
+  }
+
+  it('base local: usa o usuário e a senha atuais, e nunca o usuário antigo', async () => {
+    basesLocais = [{ id: 'local', nome: 'Local', porta: 8080, usuario: 'velho', senha: 's1' }];
+    const hub = abrirHub();
+    await hub.clicar(LOCAL);
+    const scripts = await limparDepoisDe(hub, () => {
+      basesLocais = [{ id: 'local', nome: 'Local', porta: 8080, usuario: 'novo', senha: 's2' }];
+    });
+    assert.match(scripts, /"novo"/);
+    assert.match(scripts, /"s2"/);
+    assert.doesNotMatch(scripts, /"velho"/);
+
+    await hub.clicar(LOCAL);
+    assert.equal(hub.views().length, 1, 'a guia limpa já é do usuário novo');
+  });
+
+  it('base local sem login na abertura é preenchida quando ele é cadastrado', async () => {
+    basesLocais = [{ id: 'local', nome: 'Local', porta: 8080 }];
+    const hub = abrirHub();
+    await hub.clicar(LOCAL);
+    const scripts = await limparDepoisDe(hub, () => {
+      basesLocais = [{ id: 'local', nome: 'Local', porta: 8080, usuario: 'novo', senha: 's2' }];
+    });
+    assert.match(scripts, /"s2"/);
+  });
+
+  it('base que mudou de endereço não manda a credencial ao servidor antigo', async () => {
+    const hub = abrirHub();
+    bases = [ANA];
+    await hub.clicarNaBase(ANA);
+    const scripts = await limparDepoisDe(hub, () => {
+      bases = [{ ...ANA, url: 'https://novo.exemplo/mge', senha: 'nova' }];
+    });
+    assert.equal(scripts, '');
+  });
+
+  it('cadastro que não pôde ser relido não preenche nada', async () => {
+    const hub = abrirHub();
+    bases = [ANA];
+    await hub.clicarNaBase(ANA);
+    bases = [{ ...ANA, senha: 's1' }];
+    await hub.tabs.carregarCadastro();
+    const scripts = await limparDepoisDe(hub, () => {
+      cadastroFora = true;
+    });
+    assert.equal(scripts, '');
+  });
+
+  it('base de cliente com o usuário trocado entra com o novo, na mesma guia', async () => {
+    const hub = abrirHub();
+    bases = [ANA];
+    await hub.clicarNaBase(ANA);
+    const carlos = { ...ANA, usuario: 'carlos', senha: 's2' };
+    const scripts = await limparDepoisDe(hub, () => {
+      bases = [carlos];
+    });
+    assert.match(scripts, /"carlos"/);
+    await hub.clicarNaBase(carlos);
+    assert.equal(hub.views().length, 1);
+
+    bases = [ANA];
+    await hub.clicarNaBase(ANA);
+    assert.equal(hub.views().length, 2, 'a sessão do carlos não serve mais para a ana');
   });
 });
 

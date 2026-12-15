@@ -33,6 +33,8 @@ import { trechoTelaMostra } from './telaDeCodigo';
 /**
  * A senha vem de uma rota própria, protegida pelo token do shell, e só na hora de
  * preencher: o `TabManager` guarda apenas se a base tem senha, nunca o valor.
+ *
+ * O usuário vem junto: se o cadastro mudou desde que `info` foi lido, a senha é de outro.
  */
 async function revelarSenhaBase(info: InfoBaseCliente): Promise<string | null> {
   const caminho = info.baseLocal
@@ -45,7 +47,11 @@ async function revelarSenhaBase(info: InfoBaseCliente): Promise<string | null> {
       signal: AbortSignal.timeout(10_000),
     });
     if (!resposta.ok) return null;
-    const corpo = (await resposta.json()) as { senha?: string };
+    const corpo = (await resposta.json()) as { usuario?: string; senha?: string };
+    if (corpo.usuario !== info.usuario) {
+      logEvento('autofill-usuario-mudou', { clienteId: info.clienteId, baseId: info.baseId });
+      return null;
+    }
     return corpo.senha ?? null;
   } catch {
     return null;

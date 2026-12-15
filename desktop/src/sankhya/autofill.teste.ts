@@ -35,9 +35,10 @@ modulo._load = (nome, ...resto) =>
     : carregarOriginal.call(Module, nome, ...resto);
 
 const senhas = new Map<string, string>();
+const usuarios = new Map<string, string>();
 globalThis.fetch = (async (url: string) => {
   const baseId = /bases\/([^/]+)\/senha/.exec(String(url))?.[1] ?? '';
-  return Response.json({ senha: senhas.get(baseId) });
+  return Response.json({ usuario: usuarios.get(baseId) ?? 'ana', senha: senhas.get(baseId) });
 }) as typeof fetch;
 
 const { tentarAutofill } = require('./autofill') as typeof import('./autofill');
@@ -101,7 +102,14 @@ describe('senha recusada da base', { concurrency: true }, () => {
     await abrir(info, { recusa: true });
     senhas.set('corrigida', 'outra');
     assert.equal(await abrir(info, { recusa: true }), 1);
+    usuarios.set('corrigida', 'bia');
     assert.equal(await abrir({ ...info, usuario: 'bia' }, { recusa: true }), 1);
+  });
+
+  it('senha de um cadastro cujo usuário já mudou não é enviada com o usuário antigo', async () => {
+    const info = acesso('trocada');
+    usuarios.set('trocada', 'bia');
+    assert.equal(await abrir(info, {}), 0);
   });
 
   it('servidor fora ou sessão expirada, sem a mensagem de recusa, não suspende', async () => {

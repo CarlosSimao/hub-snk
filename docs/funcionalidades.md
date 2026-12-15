@@ -111,8 +111,12 @@ configuração — mudar a opção vale no próximo clique, sem reiniciar. As re
   novo no mesmo acesso foca a guia dele. A guia aberta antes de o segundo usuário ser cadastrado
   continua com o nome que tinha. Com um usuário só, nada muda. Aqui o acesso clicado vale mais
   que um link de mesma URL.
-- Com mais de uma guia da mesma origem, o link abre na última que você viu, na sessão dela; o
-  pop-up fica sempre na sessão da guia que o abriu.
+- **Trocar o usuário de um acesso** no cadastro abre, no próximo clique, outra guia com sessão
+  limpa. A guia do usuário antigo, se estiver aberta, continua como está. Trocar só a senha
+  mantém a guia e a sessão.
+- Com mais de uma guia da mesma origem, o link abre na última que você viu, na sessão dela. Com
+  todas fechadas, abre uma guia na sessão do último acesso visto. O pop-up fica sempre na sessão
+  da guia que o abriu.
 - O monitor de log de uma base abre sempre na guia dela.
 - Endereço da própria máquina (`localhost`) abre numa guia do aplicativo, e
   qualquer link que não esteja no cadastro abre no navegador do sistema. Se a
@@ -205,8 +209,10 @@ item não aparece nas guias que dividem a sessão com outras: Painel, SankhyaOm,
 avulsas e as de link do Google. Se a limpeza falhar, uma janela mostra o erro, e a guia fica
 como está.
 
-Depois da limpeza, o login da base é preenchido de novo só quando a última senha enviada
-entrou. Senha recusada continua suspensa, e a que ficou sem confirmação (a tela não disse se
+Depois da limpeza, o login da base é preenchido com o usuário e a senha que estão no cadastro
+nessa hora, e a guia passa a ser desse usuário. Se a base saiu do cadastro, mudou de endereço ou
+o cadastro não pôde ser lido, nada é preenchido. O preenchimento também só acontece quando a
+última senha enviada entrou. Senha recusada continua suspensa, e a que ficou sem confirmação (a tela não disse se
 entrou) também não é reenviada por aqui: entre à mão ou reabra a guia.
 
 ## Estado das guias no aplicativo desktop

@@ -21,8 +21,16 @@ export function ehTextoDeTelaDeCodigo(texto: string): boolean {
  * Trecho de script que define na página uma função, `true` quando o texto visível casa com o
  * padrão. Vai dentro dos scripts que já leem a tela (o preenchimento do login), para eles
  * pararem na tela do código, e na leitura da senha recusada.
+ *
+ * Por padrão os textos são lidos juntos, porque a tela do código pode partir a frase em vários
+ * elementos. `textoPorTexto` lê cada um sozinho: juntos, um aviso e o rótulo do campo ao lado
+ * formariam uma frase que a tela não mostra.
  */
-export function trechoTelaMostra(nome: string, padrao: RegExp = TEXTO_DA_TELA_DE_CODIGO): string {
+export function trechoTelaMostra(
+  nome: string,
+  padrao: RegExp = TEXTO_DA_TELA_DE_CODIGO,
+  textoPorTexto = false,
+): string {
   return `
     const ${nome} = () => {
       const padrao = new RegExp(${JSON.stringify(padrao.source)}, 'i');
@@ -50,7 +58,7 @@ export function trechoTelaMostra(nome: string, padrao: RegExp = TEXTO_DA_TELA_DE
         }
       };
       visitar(document);
-      return padrao.test(textos.join(' '));
+      return ${textoPorTexto ? 'textos.some((texto) => padrao.test(texto))' : "padrao.test(textos.join(' '))"};
     };
   `;
 }

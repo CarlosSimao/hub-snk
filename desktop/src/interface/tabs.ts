@@ -24,7 +24,13 @@ import {
   URL_INICIAL_AVULSA,
 } from '../config';
 import { urlDoTextoDigitado } from './enderecoDigitado';
-import { idDaGuiaDoAcesso, separarMarcadorDaBase, temMaisDeUmUsuario } from './guiaDoAcesso';
+import {
+  chaveDoAcesso,
+  idDaGuiaDoAcesso,
+  separarMarcadorDaBase,
+  temMaisDeUmUsuario,
+  type DonoDaSessao,
+} from './guiaDoAcesso';
 import { guiaVizinha } from './guiaVizinha';
 import { logEvento, origemSemQuery } from '../log';
 import { pararAutofill, tentarAutofill } from '../sankhya/autofill';
@@ -198,7 +204,7 @@ function separarMarcadorDoMonitor(alvo: string): { alvo: string; ehMonitor: bool
 }
 
 export interface AbaClienteInfo {
-  /** A origem da base ou, no segundo usuário da mesma base, ela mais o id do acesso. */
+  /** A origem da base ou, em outro acesso da mesma origem, ela mais um número. */
   id: string;
   origin: string;
   titulo: string;
@@ -406,6 +412,18 @@ function manterHttpsDaBase(particao: string, origin: string): void {
     });
 }
 
+function infoDaBaseLocal(base: BaseLocalDoCadastro): InfoBaseCliente {
+  return {
+    clienteId: '',
+    baseId: base.id,
+    clienteNome: base.nome,
+    ambiente: 'outro',
+    usuario: base.usuario ?? '',
+    temSenha: Boolean(base.senha),
+    baseLocal: true,
+  };
+}
+
 /** Com mais de um usuário na mesma base, só o usuário distingue uma guia da outra. */
 function tituloBase(info: InfoBaseCliente, comUsuario: boolean): string {
   const usuario = comUsuario && info.usuario ? ` · ${info.usuario}` : '';
@@ -471,10 +489,10 @@ export class TabManager {
    * mesmo cliente podem compartilhar host e diferir só na porta (caso real: prod/teste
    * do mesmo cliente em portas distintas), com usuário/senha diferentes. */
   #basesPorOrigin = new Map<string, InfoBaseCliente>();
-  /** origin -> todas as bases dela, só quando há mais de um usuário cadastrado. */
+  /** origin -> todas as bases dela. */
   #acessosPorOrigin = new Map<string, InfoBaseCliente[]>();
-  /** origin -> base dona da guia e da sessão da origem — ver `idDaGuiaDoAcesso`. */
-  readonly #donoDaOrigem = new Map<string, string>();
+  /** id da guia -> de quem é a sessão dela, mesmo fechada — ver `idDaGuiaDoAcesso`. */
+  readonly #donosDasSessoes = new Map<string, DonoDaSessao>();
   /** origin -> guia dela vista por último: é onde um link da mesma origem abre. */
   readonly #ultimaGuiaDaOrigem = new Map<string, string>();
   /** URL normalizada -> link geral ou de projeto cadastrado. */
@@ -796,9 +814,9 @@ export class TabManager {
     const [destinoDosLinks] = await Promise.all([lerDestinoDosLinks(), this.carregarCadastro()]);
     const origin = origemDe(alvo);
 
-    const acesso = this.#acessosPorOrigin
-      .get(origin)
-      ?.find((base) => base.baseId === baseId && base.usuario);
+    const acesso = this.#temMaisDeUmUsuario(origin)
+      ? this.#acessosPorOrigin.get(origin)?.find((base) => base.baseId === baseId && base.usuario)
+      : undefined;
     if (baseId && !acesso && this.#origemDeGuiaLocal(alvo)) {
       await this.#abrirEnderecoLocalDoPainel(alvo);
       return;
@@ -936,15 +954,7 @@ export class TabManager {
       return;
     }
     logEvento('base-local-solicitada', { baseId: base.id, temLogin: Boolean(base.usuario) });
-    this.abrirAbaCliente(origin, alvo, {
-      clienteId: '',
-      baseId: base.id,
-      clienteNome: base.nome,
-      ambiente: 'outro',
-      usuario: base.usuario ?? '',
-      temSenha: Boolean(base.senha),
-      baseLocal: true,
-    });
+    this.abrirAbaCliente(origin, alvo, infoDaBaseLocal(base));
   }
 
   async #baseLocalNaPorta(porta: number): Promise<BaseLocalDoCadastro | null> {
@@ -1431,18 +1441,68 @@ export class TabManager {
 
   /**
    * Link, monitor de log e endereço local não são um acesso: vão para a guia da mesma
-   * origem vista por último, na sessão dela. Base vai para a guia do próprio acesso.
+   * origem vista por último, na sessão dela, mesmo que já fechada. Base vai para a guia do
+   * próprio acesso.
    */
-  #idDaGuiaDeCliente(origin: string, baseId: string, seguirGuiaAberta: boolean): string {
-    if (seguirGuiaAberta || !baseId) {
+  #idDaGuiaDeCliente(origin: string, info: InfoBaseCliente, seguirGuiaAberta: boolean): string {
+    if (seguirGuiaAberta || !info.baseId) {
       const ultima = this.#ultimaGuiaDaOrigem.get(origin) ?? origin;
       if (this.#abas.has(ultima)) return ultima;
       const aberta = [...this.#abasClientes.values()].find((aba) => aba.origin === origin);
       if (aberta) return aberta.id;
+      if (!info.baseId) return ultima;
     }
-    if (!baseId) return origin;
-    const dono = this.#donoDaOrigem.get(origin);
-    return idDaGuiaDoAcesso(origin, baseId, dono, this.#acessosPorOrigin.has(origin));
+    return idDaGuiaDoAcesso(
+      origin,
+      chaveDoAcesso(info),
+      this.#donosDasSessoes,
+      this.#temMaisDeUmUsuario(origin),
+    );
+  }
+
+  #temMaisDeUmUsuario(origin: string): boolean {
+    return temMaisDeUmUsuario(this.#acessosPorOrigin.get(origin) ?? []);
+  }
+
+  /** Outra guia da mesma origem aberta (a do usuário antigo, por exemplo) também pede o usuário. */
+  #tituloDaGuiaDaBase(id: string, origin: string, info: InfoBaseCliente): string {
+    const temOutraGuia = [...this.#abasClientes.values()].some(
+      (aba) => aba.origin === origin && aba.id !== id,
+    );
+    return tituloBase(info, temOutraGuia || this.#temMaisDeUmUsuario(origin));
+  }
+
+  /**
+   * O acesso como está no cadastro agora. `undefined` quando ele não pôde ser lido, a base
+   * saiu ou mudou de endereço: a credencial de hoje não é do servidor desta guia.
+   */
+  async #relerAcesso(origin: string, info: InfoBaseCliente): Promise<InfoBaseCliente | undefined> {
+    if (info.baseLocal) {
+      const base = await this.#baseLocalNaPorta(portaDe(origin));
+      return base?.id === info.baseId ? infoDaBaseLocal(base) : undefined;
+    }
+    if (!(await this.carregarCadastro())) return undefined;
+    return this.#acessosPorOrigin.get(origin)?.find((base) => base.baseId === info.baseId);
+  }
+
+  /** A sessão acabou de ser limpa: a guia passa a ser do usuário que está no cadastro. */
+  async #preencherLoginDaSessaoLimpa(
+    id: string,
+    view: WebContentsView,
+    origin: string,
+    info: InfoBaseCliente,
+  ): Promise<void> {
+    const atual = await this.#relerAcesso(origin, info);
+    if (view.webContents.isDestroyed()) return;
+    if (!atual) {
+      logEvento('sessao-limpa-sem-acesso', { baseId: info.baseId });
+      return;
+    }
+    this.#donosDasSessoes.set(id, { origin, acesso: chaveDoAcesso(atual) });
+    const aba = this.#abasClientes.get(id);
+    if (aba) aba.titulo = this.#tituloDaGuiaDaBase(id, origin, atual);
+    this.#emitirGuias();
+    await tentarAutofill(view, atual, origin, true);
   }
 
   /**
@@ -1458,8 +1518,13 @@ export class TabManager {
     info: InfoBaseCliente,
     opcoes: { autofill?: boolean; forcarUrl?: boolean; particao?: string } = {},
   ): void {
-    const id = this.#idDaGuiaDeCliente(origin, info.baseId, opcoes.forcarUrl ?? false);
+    const id = this.#idDaGuiaDeCliente(origin, info, opcoes.forcarUrl ?? false);
     const existente = this.#abas.get(id);
+    // O monitor de log numa guia já aberta não diz de quem é a sessão dela.
+    const soNavegaAGuia = existente && opcoes.forcarUrl;
+    if (!soNavegaAGuia && !this.#donosDasSessoes.get(id)?.acesso) {
+      this.#donosDasSessoes.set(id, { origin, acesso: chaveDoAcesso(info) });
+    }
     if (existente) {
       // O monitor de log compartilha o origin da base, então cai na mesma aba. Quando é
       // ele que está sendo aberto (`forcarUrl`), navega a aba para o JSP em vez de só
@@ -1467,9 +1532,6 @@ export class TabManager {
       if (opcoes.forcarUrl) void existente.webContents.loadURL(url);
       this.mostrar(id);
       return;
-    }
-    if (id === origin && !this.#donoDaOrigem.get(origin)) {
-      this.#donoDaOrigem.set(origin, info.baseId);
     }
     const particao = opcoes.particao ?? `link:${id}`;
     const view = new WebContentsView({
@@ -1498,11 +1560,7 @@ export class TabManager {
       this.#limpezasDeSessao.set(id, () =>
         this.#limparSessaoDaBase(view, particao, url, async () => {
           if (opcoes.autofill === false) return;
-          // O usuário do cadastro pode ter mudado desde que a guia abriu.
-          await this.carregarCadastro();
-          const acessos = this.#acessosPorOrigin.get(origin) ?? [...this.#basesPorOrigin.values()];
-          const atual = acessos.find((base) => base.baseId === info.baseId) ?? info;
-          await tentarAutofill(view, atual, origin, true);
+          await this.#preencherLoginDaSessaoLimpa(id, view, origin, info);
         }),
       );
     }
@@ -1519,7 +1577,7 @@ export class TabManager {
     view.webContents.loadURL(url);
     this.#janela.contentView.addChildView(view);
     this.#abas.set(id, view);
-    const titulo = tituloBase(info, this.#acessosPorOrigin.has(origin));
+    const titulo = this.#tituloDaGuiaDaBase(id, origin, info);
     this.#abasClientes.set(id, { id, origin, titulo, visivel: true });
     this.#escondidas.delete(id);
     this.reposicionar();
@@ -1742,9 +1800,9 @@ export class TabManager {
   /**
    * Bases, links gerais e links de projeto vindos do cadastro real (`GET /api/clientes`)
    * — nenhum inventado. Monta mapas novos a cada leitura, para o que foi removido do
-   * cadastro deixar de valer.
+   * cadastro deixar de valer. `false` quando não deu para ler: vale a leitura anterior.
    */
-  async carregarCadastro(): Promise<void> {
+  async carregarCadastro(): Promise<boolean> {
     try {
       const resposta = await fetch(`${HUB_URL}/api/clientes`, {
         headers: { 'x-hub-token': garantirToken() },
@@ -1809,12 +1867,12 @@ export class TabManager {
 
       this.#linksPorUrl = linksPorUrl;
       this.#basesPorOrigin = basesPorOrigin;
-      this.#acessosPorOrigin = new Map(
-        [...acessosPorOrigin].filter(([, acessos]) => temMaisDeUmUsuario(acessos)),
-      );
+      this.#acessosPorOrigin = acessosPorOrigin;
       logEvento('cadastro-carregado', { bases: basesPorOrigin.size, links: linksPorUrl.size });
+      return true;
     } catch (err) {
       logEvento('cadastro-falhou-carregar', { erro: String(err) });
+      return false;
     }
   }
 }
