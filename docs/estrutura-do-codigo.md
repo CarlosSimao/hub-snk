@@ -10,7 +10,7 @@ src/                                        backend (Fastify), sem build: o Node
   acessos.ts                                preset de funcionalidades ocultas de cada perfil
   tipos.ts                                  os tipos do domínio: cadastro (Cliente, Base, BancoDeDados, RepositorioGit,
                                             Projeto), configuração global e acessos, situação do Git, bases e bancos
-                                            locais, Agenda de Recursos, OS da Experience, notificações, lembretes e contatos
+                                            locais, Agenda de Recursos, OS do Experience, notificações, lembretes e contatos
 
   repositorio/                              contratos de persistência (as rotas dependem só deles)
     repositorioClientes.ts                  clientes e erros de domínio
@@ -33,8 +33,9 @@ src/                                        backend (Fastify), sem build: o Node
     rotasLocal.ts                           bases e bancos da máquina
     rotasSistema.ts                         versão, sonda de vida, encerramento, seletores do SO e varredura
     rotasSankhya.ts                         credenciais, guias do Sankhya e sessão empurrada pelo shell
-    rotasAgenda.ts                          Agenda de Recursos e situação do dia na Experience
-    rotasOs.ts                              OS da Experience, geral e por cliente, consultadas ao vivo
+    rotasVault.ts                           pastas do Vault e o banco lido de uma delas, para o formulário do banco
+    rotasAgenda.ts                          Agenda de Recursos e situação do dia no Experience
+    rotasOs.ts                              OS do Experience, geral e por cliente, consultadas ao vivo
     rotasNotificacoes.ts                    painel de notificações, fluxo SSE e e-mail de teste
     rotasLembretes.ts                       cadastro dos lembretes e prévia do cron
     rotasContatos.ts                        cadastro dos contatos
@@ -69,17 +70,18 @@ src/                                        backend (Fastify), sem build: o Node
 
   sankhya/
     ponteDoDesktop.ts                       cliente HTTP da ponte do shell desktop (127.0.0.1:4103)
-    sessaoDoDesktop.ts                      JWT da Experience empurrado pelo shell, em memória
+    sessaoDoDesktop.ts                      JWT do Experience empurrado pelo shell, em memória
     credenciais.ts                          credenciais do cofre do shell e consultas feitas por ele no ERP
     agenda.ts  agendaParser.ts              snapshot da Agenda de Recursos em SQLite
     consultasDaAgenda.ts                    importar um período da agenda e a situação do dia do parceiro
     negociacoes.ts                          FAPs de um parceiro, a partir das negociações do ERP
-    experience.ts                           leitura da API da Experience com o JWT da guia
+    experience.ts                           leitura da API do Experience com o JWT da guia
+    vault.ts                                pasta do Vault sugerida para o cliente e o segredo traduzido em banco da base
 
   notificacoes/
     centralDeNotificacoes.ts                repetida descartada, e-mail, gravação e aviso ao painel
     enviadorDeEmail.ts                      envio pelo SMTP da configuração (nodemailer)
-    verificadorDaAgendaDoDia.ts             alerta de evento sem tarefa na Experience, na periodicidade configurada
+    verificadorDaAgendaDoDia.ts             alerta de evento sem tarefa no Experience, na periodicidade configurada
     avisoDeDashboardsImplantados.ts         lembrete de 4 em 4 horas das bases com o dashboard HUB - Workbench implantado
     disparoDeLembretes.ts                   quando cada lembrete dispara (croner)
     agendadorDeLembretes.ts                 confere os lembretes a cada 30 segundos e dispara os vencidos
@@ -133,6 +135,7 @@ src/                                        backend (Fastify), sem build: o Node
       selecionarPasta.ts                    abre o seletor de pasta do SO
     bases/
       wildfly.ts  docker.ts                 situação das bases e dos bancos locais
+      criacaoEmContainer.ts                 cria base e banco em container e guarda a saída para a tela acompanhar
       logDaBase.ts                          final do server.log de uma base local e o que chega depois, para o log ao vivo
       baseDoCliente.ts                      checagem HTTP da base de um cliente
       versaoDaPlataforma.ts                 versão da plataforma lida da página inicial do Sankhya
@@ -156,6 +159,7 @@ public/                                     painel, sem framework e sem build
     leitorDeFavoritos.js                    lê o arquivo de favoritos de qualquer navegador suportado
     leitorDeArquivoDeCadastros.js           lê o .txt de cadastros gerado pelo Exportar e pelo Compartilhar
     tipoDeBaseNoNome.js                     tira Produção/Teste do nome do favorito
+    situacao.js                             botão ocupado durante a ação e "verificado às"/"desatualizado desde"
     log.js                                  script do log.html
 
 desktop/                                    shell Electron: o aplicativo que o usuário instala
@@ -168,7 +172,7 @@ desktop/                                    shell Electron: o aplicativo que o u
     inicioAutomatico.ts                     liga e desliga o início do HUB SNK junto com o Windows
     backend/
       backendProcess.ts                     sobe o src/index.ts no Node do Electron e o encerra pela API
-      backendClient.ts                      empurra a sessão da Experience para o backend
+      backendClient.ts                      empurra a sessão do Experience para o backend
       bridgeServer.ts                       ponte que o backend chama: cofre, guias e consultas ao ERP
       cofreDeSegredos.ts                    segredos do backend que não são do Sankhya (Google Drive), com o safeStorage
       tokenStore.ts                         token compartilhado entre a ponte e o backend, gerado no primeiro boot
@@ -178,10 +182,13 @@ desktop/                                    shell Electron: o aplicativo que o u
       autoLoginSankhya.ts                   login automático nas guias SankhyaOm e Experience com a credencial do cofre
       loginOcultoSankhya.ts                 janela invisível e preenchimento do login web, comuns às janelas ocultas
       janelaAgendaOculta.ts                 janela oculta que loga no ERP e consulta a Agenda de Recursos e as negociações
-      janelaExperienceOculta.ts             janela oculta que loga na Experience e mantém o JWT para o backend
+      janelaExperienceOculta.ts             janela oculta que loga no Experience e mantém o JWT para o backend
       autofill.ts                           preenche o login da guia de uma base de cliente
+      senhaRecusada.ts                      memória da senha de base recusada, para ela não ser enviada de novo
+      vault.ts                              login no Vault pela janela da interface dele, token em memória e leitura dos segredos
     interface/
       tabs.ts                               guias fixas, por base e avulsas, política de pop-up e de links
+      guiaDoAcesso.ts                       guia e sessão de cada usuário, quando a mesma base tem mais de um
       menu.ts                               menu da janela e das guias
       menuFlutuante.ts                      menu em HTML por cima da janela, que não fecha ao marcar caixa
       barraDeBusca.ts                       barra do Ctrl+F na guia ativa
@@ -191,9 +198,12 @@ desktop/                                    shell Electron: o aplicativo que o u
       bandeja.ts                            ícone na bandeja, com a busca, o atalho global e o início automático
       comunicacao.ts                        painel de comunicação: WhatsApp Web, Gmail e Google Chat por cima das guias
       avisosDoHub.ts                        notificação do HUB SNK como aviso do Windows
+      guiaVizinha.ts                        próxima guia e anterior, para o Ctrl+Tab
       enderecoDigitado.ts                   URL ou busca a partir do que foi digitado na guia avulsa
+      permissoesDasGuias.ts                 o que a página de uma guia pode pedir ao navegador; o resto é negado
       janelaEmUso.ts                        diz se a janela está em uso (minimizada não conta)
       ruffle.ts                             compatibilidade com Flash pelo Ruffle, injetado no começo de cada frame
+      inspetor.ts                           Inspetor de campos: clique direito, Raio-x e objetos do banco nas telas do Sankhya
     preloads/
       preload.ts                            ponte da janela principal (telas/index.html)
       preloadMenu.ts  preloadBarraDeBusca.ts  preloadRuffle.ts   pontes das camadas e do Ruffle
@@ -202,6 +212,7 @@ desktop/                                    shell Electron: o aplicativo que o u
     menu.html  menu.js                      menu flutuante
     barraDeBusca.html  barraDeBusca.js      barra do Ctrl+F
     atalhos.html  atalhos.js                janela de atalhos
+    inspetor.js                             script do Inspetor de campos, injetado pelo inspetor.ts nos frames do Sankhya
   scripts/preparar-hub.mjs                  monta o backend do pacote, só com as dependências de produção
   instalador/remover-versao-pwa.ps1         remove a instalação PWA antiga, preservando o cadastro
   assets/installer.nsh                      personalização do NSIS: remoção da PWA, página de perfil (com a caixa
@@ -210,7 +221,9 @@ desktop/                                    shell Electron: o aplicativo que o u
 ```
 
 Os testes ficam ao lado do arquivo que testam (`x.ts` e `x.test.ts`), e o `npm test`
-acha todos pelo nome.
+acha todos pelo nome. Os do shell são `x.teste.ts`: o desktop é CommonJS e só roda
+compilado, então o `npm --prefix desktop test` compila e roda o `dist/`, e o nome
+diferente impede o `npm test` da raiz de pegá-los ainda em TypeScript.
 
 As rotas dependem só das interfaces de repositório — `RepositorioClientes`,
 `RepositorioConfiguracao`, `RepositorioLocal`, `RepositorioLembretes` e

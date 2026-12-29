@@ -58,7 +58,7 @@ const cobranca: DependenciasDaCobranca = {
   },
 };
 
-/** Só o que a rota de lançamento usa: os FAPs do parceiro no ERP e a Experience. */
+/** Só o que a rota de lançamento usa: os FAPs do parceiro no ERP e o Experience. */
 function criarServidor(experience: Partial<Experience> = {}) {
   const credenciais = {
     consultarNegociacoesDoParceiro: async () => ({
@@ -124,7 +124,7 @@ describe('POST /api/agenda/lancar-os', () => {
     assert.match(resposta.json().avisoDoAceite, /lançada, mas o aceite não foi enviado/);
   });
 
-  it('recusa horário inválido sem chamar a Experience', async () => {
+  it('recusa horário inválido sem chamar o Experience', async () => {
     let lancamentos = 0;
     const servidor = criarServidor({ lancarOs: async () => (lancamentos++, OS) });
 
@@ -152,7 +152,7 @@ describe('POST /api/agenda/lancar-os', () => {
 });
 
 describe('POST /api/agenda/situacao/descartar-cache', () => {
-  it('esquece os cadastros guardados na Experience', async () => {
+  it('esquece os cadastros guardados no Experience', async () => {
     let descartes = 0;
     const servidor = criarServidor({ descartarCache: () => void (descartes += 1) });
 

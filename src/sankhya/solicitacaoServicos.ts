@@ -48,6 +48,8 @@ const EXTENSOES_PREVISUALIZAVEIS: Record<string, string> = {
   gif: 'image/gif',
   webp: 'image/webp',
   bmp: 'image/bmp',
+  mp4: 'video/mp4',
+  webm: 'video/webm',
 };
 
 export class SolicitacaoNaoEncontradaError extends Error {}
@@ -294,7 +296,8 @@ export interface PedidoDeAnexo {
 }
 
 export interface ArquivoDoAnexo {
-  conteudo: Buffer;
+  conteudo: ReadableStream<Uint8Array>;
+  tamanho: number | null;
   tipo: string;
 }
 
@@ -315,7 +318,7 @@ export class SolicitacoesDeServico {
   }
 
   async baixarAnexo(pedido: PedidoDeAnexo): Promise<ArquivoDoAnexo> {
-    const { conteudo } = await this.#credenciais.baixarAnexoDaSolicitacao(pedido);
-    return { conteudo: Buffer.from(conteudo, 'base64'), tipo: tipoPeloNome(pedido.nomeArquivo) };
+    const { corpo, tamanho } = await this.#credenciais.baixarAnexoDaSolicitacao(pedido);
+    return { conteudo: corpo, tamanho, tipo: tipoPeloNome(pedido.nomeArquivo) };
   }
 }

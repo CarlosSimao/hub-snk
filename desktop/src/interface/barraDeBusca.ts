@@ -2,7 +2,7 @@
  * Barra do Ctrl+F: busca de texto na guia ativa, como a do Chrome.
  *
  * O Electron só traz a API (`findInPage`), não a barra. Ela é uma camada própria no canto
- * superior direito da guia, e não um campo dentro da página: a Experience e o SankhyaOm
+ * superior direito da guia, e não um campo dentro da página: o Experience e o SankhyaOm
  * são páginas de terceiros, e a busca precisa funcionar em qualquer uma delas.
  */
 import { join } from 'node:path';

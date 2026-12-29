@@ -35,6 +35,7 @@ import { MenuFlutuante } from './interface/menuFlutuante';
 import { CamadaDoHub } from './interface/camadaDoHub';
 import { BarraDeBusca } from './interface/barraDeBusca';
 import { JanelaAgendaOculta } from './sankhya/janelaAgendaOculta';
+import { manterSessaoDoSankhyaPass } from './sankhya/loginOcultoSankhya';
 import { JanelaExperienceOculta } from './sankhya/janelaExperienceOculta';
 import { criarBridgeServer } from './backend/bridgeServer';
 import {
@@ -42,8 +43,12 @@ import {
   pushSessaoExperience,
   limparSessaoExperience,
 } from './backend/backendClient';
-import { iniciarBackend, pararBackend } from './backend/backendProcess';
-import { autoLoginSankhya } from './sankhya/autoLoginSankhya';
+import { aoBackendSair, iniciarBackend, pararBackend } from './backend/backendProcess';
+import { backendParouSemQuerer, dicaDaBandeja } from './backend/saidaDoBackend';
+import { temaDasTelas } from './interface/temaDasTelas';
+import { autoLoginSankhya, entrarComOUsuario } from './sankhya/autoLoginSankhya';
+import { capturarTokenDeWebContents } from './sankhya/sessions';
+import { SEM_SESSAO } from './sankhya/janelaExperienceOculta';
 import * as cofre from './sankhya/cofreCredenciais';
 import { menuDaGuia, montarMenu } from './interface/menu';
 import { AvisosDoHub } from './interface/avisosDoHub';
@@ -51,6 +56,7 @@ import { avisarQueContinuaNaBandeja, criarBandeja } from './interface/bandeja';
 import { AtalhoGlobalDaBusca } from './interface/atalhoGlobal';
 import { abrirBuscaRapida } from './interface/buscaRapida';
 import { registrarEsquemaDoRuffle } from './interface/ruffle';
+import { registrarInspetor } from './interface/inspetor';
 import { iniciarAtualizacaoAutomatica } from './atualizacao';
 import { mostrarNovidadesSeAtualizado } from './novidades';
 import { completarPathComOShellDeLogin } from './pathDoShell';
@@ -88,6 +94,7 @@ if (process.platform === 'linux') {
 process.on('SIGTERM', () => app.quit());
 
 registrarEsquemaDoRuffle();
+registrarInspetor();
 
 let janelaPrincipal: BrowserWindow | null = null;
 let tabs: TabManager | null = null;
@@ -108,6 +115,11 @@ let encerrando = false;
 /** Windows desligando ou saindo da conta: segurar o fechamento travaria o desligamento. */
 let sessaoDoWindowsEncerrando = false;
 const atalhoGlobal = new AtalhoGlobalDaBusca(() => abrirBuscaRapidaNaJanela());
+/** O backend saiu sem ninguém pedir, e o usuário ainda não o reiniciou. */
+let backendParado = false;
+let reiniciandoBackend = false;
+/** Referência forte: sem ela o coletor de lixo pode levar o aviso e o clique nele. */
+let avisoDoBackendParado: Notification | null = null;
 /** Mesmo nome que o backend lê — ver `src/rotas/seguranca/autenticacaoDoPainel.ts`. */
 const NOME_DO_COOKIE_DO_TOKEN = 'hub_token';
 
@@ -115,7 +127,7 @@ const NOME_DO_COOKIE_DO_TOKEN = 'hub_token';
  * O backend exige o token em toda a API. O painel não o conhece: vai como cookie da
  * sessão da guia, e `fetch`, `EventSource` e a janela de log passam a levá-lo sozinhos.
  * `HttpOnly` esconde o valor do JavaScript da página; `SameSite=Strict` impede que o
- * ERP e a Experience, que dividem a partição, façam chamadas autenticadas ao backend.
+ * ERP e o Experience, que dividem a partição, façam chamadas autenticadas ao backend.
  */
 async function gravarTokenParaOPainel(): Promise<void> {
   try {
@@ -192,7 +204,9 @@ function criarJanela(): void {
   const camada = new CamadaDoHub(janelaPrincipal);
   camadaDoHub = camada;
   // Todo download, de qualquer guia, vai para a pasta Downloads e para a lista da barra.
-  definirAcompanhamentoDeDownload((item) => camada.acompanhar(item));
+  definirAcompanhamentoDeDownload((item, sessao, veioDeEnvio) =>
+    camada.acompanhar(item, sessao, veioDeEnvio),
+  );
   camada.aoMudarDownloads((lista) => {
     if (!janelaPrincipal?.isDestroyed())
       janelaPrincipal?.webContents.send('downloads:estado', lista);
@@ -213,6 +227,7 @@ function criarJanela(): void {
   // Depois de criar as tres: aplica o que estava escondido na sessao anterior.
   tabs.restaurarGuiasEscondidas();
   void tabs.carregarCadastro();
+  tabs.aoPedirReinicioDoHub(() => void reiniciarOBackend());
   new AvisosDoHub(janelaPrincipal, tabs).iniciar();
 
   // Boot com credencial salva mas sem sessão capturada: loga sozinho, sem esperar a
@@ -229,9 +244,9 @@ function criarJanela(): void {
     }
   });
 
-  // Captura/recaptura periódica do token da Experience, agora pela JANELA OCULTA — que
-  // loga sozinha e renova, sem depender da aba visível estar logada (era o que quebrava a
-  // aba OS).
+  // Captura/recaptura periódica do token do Experience, agora pela JANELA OCULTA — que
+  // loga sozinha, sem depender da aba visível estar logada (era o que quebrava a aba OS).
+  // Com o login pedindo o código por e-mail, cada volta só lê o que já está na partição.
   //
   // Empurra em TODO tick em que a sessão está presente, não só quando muda: o backend
   // guarda em memória (`SessaoDoDesktop`), então um restart dele (deploy, crash) perde
@@ -243,7 +258,7 @@ function criarJanela(): void {
   // está logando (o primeiro tick pode levar dezenas de segundos).
   let sincronizandoExperience = false;
   setInterval(() => {
-    // Terceiro não tem a Experience: a janela oculta nem chega a logar.
+    // Terceiro não tem o Experience: a janela oculta nem chega a logar.
     if (sincronizandoExperience || tabs?.terceiro) return;
     sincronizandoExperience = true;
     void (async () => {
@@ -300,8 +315,57 @@ function abrirBuscaRapidaNaJanela(): void {
   void abrirBuscaRapida(tabs);
 }
 
+/**
+ * O backend saiu sem ninguém pedir: o Painel ficaria numa porta morta e o sino tentando de
+ * novo em silêncio. A guia Painel explica e oferece o reinício, um aviso do Windows sai uma vez
+ * e a dica da bandeja mostra o estado.
+ */
+function avisarQueOBackendParou(): void {
+  if (backendParado || reiniciandoBackend || !tabs) return;
+  backendParado = true;
+  logEvento('backend-parou-de-responder');
+  tabs.mostrarHubParado();
+  bandeja?.setToolTip(dicaDaBandeja(app.getName(), true));
+  if (!Notification.isSupported()) return;
+  avisoDoBackendParado = new Notification({
+    title: 'O HUB SNK parou de responder',
+    body: 'Clique para abrir o HUB SNK e reiniciar.',
+    icon: ICONE,
+  });
+  avisoDoBackendParado.on('click', () => {
+    mostrarJanela();
+    tabs?.mostrar('hub');
+  });
+  avisoDoBackendParado.on('close', () => (avisoDoBackendParado = null));
+  avisoDoBackendParado.show();
+}
+
+/** O "Reiniciar o HUB" da página do Painel: sobe o backend de novo e recarrega o Painel. */
+async function reiniciarOBackend(): Promise<void> {
+  // Só com o backend parado: a URL de reinício chamada à toa subiria um segundo backend.
+  if (!backendParado || reiniciandoBackend || !tabs) return;
+  reiniciandoBackend = true;
+  logEvento('backend-reinicio-pedido');
+  tabs.mostrarHubReiniciando();
+  try {
+    const resultado = await iniciarBackend();
+    if (resultado.modo === 'falhou') {
+      logEvento('backend-reinicio-falhou');
+      tabs.mostrarHubParado(`O HUB SNK não voltou: ${resultado.erro.split('\n')[0]}`);
+      return;
+    }
+    backendParado = false;
+    bandeja?.setToolTip(dicaDaBandeja(app.getName(), false));
+    await gravarTokenParaOPainel();
+    tabs.retomarHub();
+  } finally {
+    reiniciandoBackend = false;
+  }
+}
+
 function criarBandejaDoApp(): void {
   bandeja = criarBandeja({
+    dica: dicaDaBandeja(app.getName(), backendParado),
     mostrarJanela,
     abrirBusca: abrirBuscaRapidaNaJanela,
     situacaoDoAtalhoGlobal: () => atalhoGlobal.situacao,
@@ -419,15 +483,15 @@ tratarDaBarraDeGuias('comunicacao:salvarContato', async () => {
   return { ok: true };
 });
 tratarDaBarraDeGuias('comunicacao:estado', () => comunicacao?.estadoDosServicos() ?? []);
-tratarDaBarraDeGuias('comunicacao:abrirMenu', (x: number, y: number) => {
-  menuFlutuante?.abrir(() => comunicacao?.menuDeServicos() ?? null, x, y);
+tratarDaBarraDeGuias('comunicacao:abrirMenu', (x: number, y: number, porTeclado: unknown) => {
+  menuFlutuante?.abrir(() => comunicacao?.menuDeServicos() ?? null, x, y, porTeclado === true);
   return { ok: true };
 });
 
 // O menu do aplicativo continua registrado pelos atalhos; o botão só o desenha em HTML,
 // para marcar várias guias sem que ele feche a cada clique.
-tratarDaBarraDeGuias('menu:abrir', (x: number, y: number) => {
-  menuFlutuante?.abrir(() => Menu.getApplicationMenu(), x, y);
+tratarDaBarraDeGuias('menu:abrir', (x: number, y: number, porTeclado: unknown) => {
+  menuFlutuante?.abrir(() => Menu.getApplicationMenu(), x, y, porTeclado === true);
   return { ok: true };
 });
 
@@ -449,6 +513,9 @@ tratarDaCamada('camada:abrirDownload', (id: unknown) => ({
 }));
 tratarDaCamada('camada:mostrarNaPasta', (id: unknown) => ({
   ok: camadaDoHub?.mostrarNaPasta(Number(id)) ?? false,
+}));
+tratarDaCamada('camada:tentarDeNovo', (id: unknown) => ({
+  ok: camadaDoHub?.tentarDeNovo(Number(id)) ?? false,
 }));
 tratarDaCamada('camada:limparDownloads', () => {
   camadaDoHub?.limparConcluidos();
@@ -489,9 +556,16 @@ tratarDaBarraDeBusca('barraDeBusca:fechar', () => {
 
 tratarDaBarraDeGuias('tabs:mostrar', (id: string) => ({ ok: tabs?.mostrar(id) ?? false }));
 tratarDaBarraDeGuias('guias:estado', () => tabs?.guiasAbertas() ?? []);
+tratarDaBarraDeGuias('guias:carga', () => tabs?.estadosDasGuias() ?? {});
+
+// Qualquer tela local pede o tema, síncrono no preload: ele não é segredo, e as páginas de
+// fora não têm ponte.
+ipcMain.on('tema:atual', (evento) => {
+  evento.returnValue = temaDasTelas();
+});
 tratarDaBarraDeGuias('tabs:recarregar', (id: string) => ({ ok: tabs?.recarregar(id) ?? false }));
-tratarDaBarraDeGuias('links:fechar', (origin: string) => ({
-  ok: tabs?.fecharAbaCliente(origin) ?? false,
+tratarDaBarraDeGuias('links:fechar', (id: string) => ({
+  ok: tabs?.fecharAbaCliente(id) ?? false,
 }));
 tratarDaBarraDeGuias('links:lista', () => tabs?.abasClientesAbertas() ?? []);
 tratarDaBarraDeGuias('tabs:recarregarSemCache', (id: string) => ({
@@ -503,6 +577,10 @@ tratarDaBarraDeGuias('tabs:abrirMenuDaGuia', (id: string, x: number, y: number) 
 });
 
 tratarDaBarraDeGuias('avulsas:abrir', () => ({ ok: Boolean(tabs?.abrirAbaAvulsa()) }));
+tratarDaBarraDeGuias('atalhos:wiki', () => ({ ok: tabs?.abrirWiki() ?? false }));
+tratarDaBarraDeGuias('atalhos:relato', async () => ({
+  ok: (await tabs?.abrirRelatoDeProblema()) ?? false,
+}));
 tratarDaBarraDeGuias('avulsas:lista', () => tabs?.abasAvulsasAbertas() ?? []);
 tratarDaBarraDeGuias('avulsas:navegar', (id: string, texto: string) => ({
   ok: tabs?.navegarAbaAvulsa(id, String(texto)) ?? false,
@@ -557,12 +635,18 @@ app.whenReady().then(async () => {
   // A Agenda de Recursos é consultada por uma janela invisível dedicada, que loga sozinha
   // pela web (único jeito de ter o ACL do serviço) e não depende da aba ERP visível do
   // usuário. Ela é criada preguiçosamente na primeira consulta — ver `janelaAgendaOculta.ts`.
-  agendaOculta = new JanelaAgendaOculta();
-  criarBridgeServer(agendaOculta, () => tabs);
+  agendaOculta = new JanelaAgendaOculta(() => entrarComOUsuario(tabs, 'sankhya-erp'));
+  criarBridgeServer(agendaOculta, () => tabs, mostrarJanela);
 
-  // A sessão da Experience (JWT que alimenta a aba OS) também vem de uma janela oculta que
+  // Antes das guias: a sessão do Sankhya Pass precisa ser regravada desde o primeiro login.
+  manterSessaoDoSankhyaPass();
+
+  // A sessão do Experience (JWT que alimenta a aba OS) também vem de uma janela oculta que
   // loga sozinha, em vez da aba visível — o laço de 15s abaixo lê o token daqui.
-  experienceOculta = new JanelaExperienceOculta();
+  experienceOculta = new JanelaExperienceOculta(async () => {
+    const guia = tabs?.aba('experience');
+    return guia ? capturarTokenDeWebContents(guia.webContents) : SEM_SESSAO;
+  });
 
   // Antes da janela: o painel é a primeira aba a carregar e apontaria para uma porta
   // fechada. Esperar aqui custa o tempo de boot do Fastify uma vez, e evita que a
@@ -572,6 +656,10 @@ app.whenReady().then(async () => {
     logEvento('backend-falhou-no-boot');
     dialog.showErrorBox('HUB SNK — o backend não subiu', backend.erro);
   }
+  aoBackendSair((saida) => {
+    const appEncerrando = encerrando || sessaoDoWindowsEncerrando;
+    if (backendParouSemQuerer({ ...saida, appEncerrando })) avisarQueOBackendParou();
+  });
   // Depois do backend: o aviso vira notificação no sino, que mora nele.
   cofre.aoSuspenderLoginAutomatico((desde) => void avisarLoginAutomaticoSuspenso(desde));
 
@@ -584,6 +672,15 @@ app.whenReady().then(async () => {
       {
         abrirBuscaRapida: abrirBuscaRapidaNaJanela,
         buscarNaPagina: () => barraDeBusca?.abrir(),
+        // O painel de comunicação cobre a guia: com ele aberto, é ele que fecha.
+        fecharGuia: () => {
+          if (comunicacao?.aberto) comunicacao.ocultar('fechar-guia');
+          else tabs?.fecharGuiaAtiva();
+        },
+        alternarGuia: (passo) => {
+          comunicacao?.ocultar('alternar-guia');
+          tabs?.alternarGuia(passo);
+        },
         situacaoDoAtalhoGlobal: () => atalhoGlobal.situacao,
       },
     );
@@ -597,7 +694,7 @@ app.whenReady().then(async () => {
   comunicacao?.carregarAoAbrirSeEscolhido();
 
   // Clique no ícone do Dock (Mac). O X só esconde a janela, e as janelas ocultas da agenda
-  // e da Experience contam como abertas: perguntar se há janela nunca a traria de volta.
+  // e do Experience contam como abertas: perguntar se há janela nunca a traria de volta.
   app.on('activate', () => mostrarJanela());
 });
 

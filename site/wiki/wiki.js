@@ -19,7 +19,7 @@ const PAGINAS = [
   { arquivo: 'ambiente-local.html', titulo: 'Ambiente local', pronta: true },
   { arquivo: 'lembretes-e-notificacoes.html', titulo: 'Lembretes e notificações', pronta: true },
   { arquivo: 'buscas-e-atalhos.html', titulo: 'Buscas e atalhos', pronta: true },
-  { arquivo: 'repositorios-git.html', titulo: 'Repositórios Git', pronta: true },
+  { arquivo: 'repositorios-git.html', titulo: 'Diretórios', pronta: true },
   { arquivo: 'git-autosync.html', titulo: 'Git AutoSync', pronta: true },
   { arquivo: 'guias-e-navegacao.html', titulo: 'Guias e navegação', pronta: true },
   { arquivo: 'sankhya-id.html', titulo: 'Sankhya ID e login automático', pronta: true },

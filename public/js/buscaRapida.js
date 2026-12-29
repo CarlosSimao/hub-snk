@@ -174,7 +174,8 @@ function itensDoCliente(cliente, contexto) {
   if (visivel('cliente.bases')) {
     itens.push(...cliente.bases.map((base) => itemDaBase(cliente, base, rotulosDeTipoDeBase)));
   }
-  if (visivel('cliente.repositorios')) {
+  // O item abre na aba Diretórios, mas é o Git que decide se repositório entra na busca.
+  if (visivel('cliente.repositorios') && visivel('cliente.git')) {
     itens.push(
       ...cliente.repositorios.map((repositorio) =>
         itemDoRepositorio(cliente, repositorio, nomeDoRepositorio),

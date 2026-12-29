@@ -1,6 +1,6 @@
 /**
  * Log com redação de segredo. A redação por CONTEÚDO (não só por nome de chave) existe porque um vazamento real aconteceu na PoC: o redirect de
- * SSO da Experience carrega o JWT na querystring, então o campo `url` (que não bate em
+ * SSO do Experience carrega o JWT na querystring, então o campo `url` (que não bate em
  * nenhum nome de chave proibido) também precisa ser varrido.
  */
 import { appendFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';

@@ -2,10 +2,14 @@ import { open, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { mascararTexto } from './mascaramento.ts';
 
-/** Quanto do FINAL de cada arquivo entra no relato: o problema quase sempre é recente. */
-export const BYTES_POR_ARQUIVO = 512 * 1024;
-
 const ARQUIVOS_DE_LOG = ['desktop.log', 'backend.log'] as const;
+/** O shell gira cada log em até três anteriores (`.1` a `.3`) na abertura do aplicativo. */
+const ARQUIVOS_GIRADOS = 3;
+/**
+ * Teto de texto por log (desktop e backend), ~1,5 MB compactado cada. Cobre os quatro
+ * arquivos de 5 MB de cada log; passou disso, o mais antigo é cortado do início.
+ */
+export const BYTES_POR_LOG = 20 * 1024 * 1024;
 
 /**
  * Lê o final de um arquivo. Ausente ou ilegível devolve vazio: o relato segue sem
@@ -31,17 +35,41 @@ export async function lerFinalDoArquivo(caminho: string, bytes: number): Promise
 }
 
 /**
- * Monta o texto de log que acompanha um relato: o final de cada arquivo, já mascarado,
- * com um cabeçalho dizendo de qual arquivo veio.
+ * Os arquivos de um log, do mais novo (o atual) ao mais antigo, até `bytesPorLog`. Devolve
+ * em ordem cronológica, cada um com o nome no cabeçalho.
+ */
+async function lerArquivosDoLog(
+  pastaDeLog: string,
+  nome: string,
+  bytesPorLog: number,
+): Promise<string[]> {
+  const nomes = [nome, ...Array.from({ length: ARQUIVOS_GIRADOS }, (_, i) => `${nome}.${i + 1}`)];
+  const trechos: string[] = [];
+  let restante = bytesPorLog;
+  for (const arquivo of nomes) {
+    if (restante <= 0) break;
+    const conteudo = await lerFinalDoArquivo(join(pastaDeLog, arquivo), restante);
+    restante -= Buffer.byteLength(conteudo);
+    if (!conteudo.trim()) continue;
+    trechos.unshift(`===== ${arquivo} =====\n${mascararTexto(conteudo).trimEnd()}`);
+  }
+  return trechos;
+}
+
+/**
+ * Monta o texto de log que acompanha um relato: os arquivos do `desktop.log` e do
+ * `backend.log`, inclusive os girados — onde fica o que veio antes de reiniciar o aplicativo
+ * ou o computador —, já mascarados, com um cabeçalho dizendo de qual arquivo veio cada trecho.
  *
  * É este texto, exatamente, que a tela mostra em "ver o que será enviado".
  */
-export async function montarLogDeDiagnostico(pastaDeLog: string): Promise<string> {
+export async function montarLogDeDiagnostico(
+  pastaDeLog: string,
+  bytesPorLog = BYTES_POR_LOG,
+): Promise<string> {
   const trechos: string[] = [];
   for (const nome of ARQUIVOS_DE_LOG) {
-    const conteudo = await lerFinalDoArquivo(join(pastaDeLog, nome), BYTES_POR_ARQUIVO);
-    if (!conteudo.trim()) continue;
-    trechos.push(`===== ${nome} =====\n${mascararTexto(conteudo).trimEnd()}`);
+    trechos.push(...(await lerArquivosDoLog(pastaDeLog, nome, bytesPorLog)));
   }
   return trechos.join('\n\n');
 }

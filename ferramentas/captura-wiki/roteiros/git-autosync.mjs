@@ -4,8 +4,8 @@
  * O Git AutoSync não existe no runner, e aqui nada pode commitar nem dar push de verdade:
  * todas as rotas `/api/autosync` são respondidas por `simularAutosync`, com um Git AutoSync
  * instalado de mentira, no formato de `src/autosync/tiposDoAutosync.ts`. A simulação e
- * `mostrarRepositoriosEmCWorkspace` também servem ao roteiro de Repositórios Git, que
- * mostra a seção AutoSync na aba Git do cliente.
+ * `mostrarRepositoriosEmCWorkspace` também servem ao roteiro de Diretórios, que
+ * mostra a seção AutoSync na aba Diretórios do cliente.
  */
 import { createHash } from 'node:crypto';
 
@@ -32,7 +32,15 @@ const CLONES_EXISTENTES = new Set(
   ].map((nome) => `${PASTA_DOS_CLONES}\\${nome}`.toLowerCase()),
 );
 
+/** Pastas que existem sem Git: como no HUB SNK, ficam fora da seção AutoSync do cliente. */
+const PASTAS_SEM_GIT = new Set();
+
 const noWorkspace = (nome) => `${PASTA_DOS_CLONES}\\${nome}`;
+
+/** Para o roteiro que cadastra uma pasta sem Git em `C:\Workspace` (o vídeo de Diretórios). */
+export function marcarPastaSemGit(nome) {
+  PASTAS_SEM_GIT.add(noWorkspace(nome).toLowerCase());
+}
 const normalizar = (caminho) => caminho.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
 const pai = (caminho) => caminho.slice(0, caminho.replace(/[\\/]+$/, '').search(/[\\/][^\\/]*$/));
 
@@ -218,7 +226,8 @@ function repositoriosDosClientes(estado, clientes) {
           (alvo) => alvo.type === 'repo' && normalizar(alvo.path) === normalizar(caminho),
         );
         const cobertura = raizQueCobre(estado, caminho);
-        if (!CLONES_EXISTENTES.has(caminho.toLowerCase())) situacao = 'pasta-ausente';
+        if (PASTAS_SEM_GIT.has(caminho.toLowerCase())) situacao = 'nao-e-repositorio';
+        else if (!CLONES_EXISTENTES.has(caminho.toLowerCase())) situacao = 'pasta-ausente';
         else if (proprio) situacao = proprio.enabled === false ? 'desligado' : 'ativo';
         else if (cobertura) {
           raiz = cobertura.path;
@@ -657,10 +666,10 @@ export async function roteiro({ painel, print }) {
   await log.scrollIntoViewIfNeeded();
   await print('log-01-linhas', { destacando: [log] });
 
-  // AutoSync na aba Git do cliente; dali saem também o commit, o push e o sincronizar.
+  // AutoSync na aba Diretórios do cliente; dali saem também o commit, o push e o sincronizar.
   await painel.click('#btn-visualizacao-clientes');
   await painel.locator('.item-cliente', { hasText: 'Indústria Alfa' }).click();
-  await painel.locator('.detalhe-abas button', { hasText: 'Git' }).click();
+  await painel.locator('.detalhe-abas button', { hasText: 'Diretórios' }).click();
   const doCliente = painel.locator('.detalhe .secao-recursos', {
     has: painel.locator('h3', { hasText: 'AutoSync' }),
   });

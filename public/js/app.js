@@ -19,9 +19,12 @@ import { iniciarBackup } from './backup.js';
 import { iniciarEscritaDeEmail } from './escritaDeEmail.js';
 import { criarCampoDeContatos } from './campoDeContatos.js';
 import { iniciarKanban } from './kanban.js';
+import { seloDaConexao } from './seloDaConexao.js';
 import { iniciarConfiguracaoDoKanban } from './configuracaoDoKanban.js';
+import { iniciarContaDoTrello } from './contaDoTrello.js';
 import { lerArvoreDeFavoritos } from './leitorDeFavoritos.js';
 import { separarTipoDoNome } from './tipoDeBaseNoNome.js';
+import { atualidadeDaVerificacao, comBotaoOcupado, horaCurta } from './situacao.js';
 
 const CAMINHO_DA_API = '/api/clientes';
 const CAMINHO_DA_CONFIGURACAO = '/api/configuracao';
@@ -30,6 +33,11 @@ const CAMINHO_DOS_ATALHOS = '/api/atalhos';
 const CAMINHO_DO_SISTEMA = '/api/sistema';
 const CAMINHO_DAS_BASES_LOCAIS = '/api/local/bases';
 const CAMINHO_DOS_BANCOS_LOCAIS = '/api/local/bancos';
+const CAMINHO_DOS_CONTAINERS = '/api/local/containers';
+/* A saída do `docker pull` cresce rápido; a tela guarda só o final. */
+const TAMANHO_MAXIMO_DA_SAIDA_DA_CRIACAO = 200_000;
+/* Senha que o WPM da imagem do WildFly pede no primeiro acesso, antes de obrigar a troca. */
+const SENHA_INICIAL_DO_WPM = 'admin';
 const CAMINHO_DAS_NOTIFICACOES = '/api/notificacoes';
 const CAMINHO_DOS_LEMBRETES = '/api/lembretes';
 const CAMINHO_DOS_CONTATOS = '/api/contatos';
@@ -44,6 +52,8 @@ const CAMINHO_DA_IMPORTACAO = `${CAMINHO_DA_API}/importacao`;
 const CAMINHO_DA_IMPORTACAO_DE_REPOSITORIOS = `${CAMINHO_DA_API}/importacao-de-repositorios`;
 const CAMINHO_DA_IMPORTACAO_DE_CADASTROS = `${CAMINHO_DA_API}/importacao-de-cadastros`;
 const DURACAO_DO_AVISO_MS = 4000;
+/* Erro pede leitura e às vezes ação: mais que o dobro do sucesso, e o mouse em cima segura. */
+const DURACAO_DO_AVISO_DE_ERRO_MS = 10000;
 /* Mesmos padrões do backend (repositorioConfiguracaoArquivo.ts) — usados até a configuração carregar. */
 const INTERVALO_DE_EXECUCAO_AUTOMATICA_PADRAO_S = 30;
 const TEMPO_LIMITE_PADRAO_S = 5;
@@ -57,6 +67,8 @@ const SEM_VALOR = '—';
 const NOME_DO_ARQUIVO_MCP = '.sankhya-mcp.env';
 const PORTA_PADRAO_DO_BANCO = 1521;
 const PORTAS_PADRAO_POR_SGBD = { oracle: 1521, sqlserver: 1433 };
+/* Pasta do segredo no Vault conforme o tipo da base; `outro` fica para a pessoa escolher. */
+const AMBIENTE_DO_VAULT_POR_TIPO_DE_BASE = { producao: 'prd', teste: 'tst' };
 const ROTULOS_DE_SGBD = { oracle: 'Oracle', sqlserver: 'SQL Server' };
 const ROTULOS_DE_IDENTIFICADOR_ORACLE = { 'service-name': 'Service Name', sid: 'SID' };
 const ROTULO_DO_DATABASE = 'Database';
@@ -144,7 +156,10 @@ const ROTULOS_DE_SEVERIDADE = {
   ok: 'Sincronizado com o remoto',
 };
 
-/* Cliente sem nenhum repositório cadastrado: não é severidade, é ausência de Git. */
+/*
+ * Cliente sem diretório, ou só com pastas que não são repositório (o servidor manda
+ * `null` como situação delas): não é severidade, é ausência de Git.
+ */
 const SITUACAO_SEM_GIT = 'sem-git';
 
 /* Só estas severidades contam para o indicador do cabeçalho: `desconhecido` é ausência de resposta, não uma cor. */
@@ -166,7 +181,7 @@ const FILTROS_DE_SITUACAO = [
     rotulo: 'Não verificado',
     descricao: ROTULOS_DE_SEVERIDADE.desconhecido,
   },
-  { chave: SITUACAO_SEM_GIT, rotulo: 'Sem Git', descricao: 'Nenhum repositório cadastrado' },
+  { chave: SITUACAO_SEM_GIT, rotulo: 'Sem Git', descricao: 'Nenhum diretório com Git' },
 ];
 
 const NAMESPACE_SVG = 'http://www.w3.org/2000/svg';
@@ -191,6 +206,9 @@ const ICONES = {
   banco:
     'M12 8c4.97 0 9-1.34 9-3s-4.03-3-9-3-9 1.34-9 3 4.03 3 9 3z M3 5v7c0 1.66 4.03 3 9 3s9-1.34 9-3V5 M3 12v7c0 1.66 4.03 3 9 3s9-1.34 9-3v-7',
   plugue: 'M9 2v6 M15 2v6 M6 8h12v3a6 6 0 0 1-12 0z M12 17v5',
+  /* Caixa: criar base e banco em container Docker. */
+  caixa:
+    'M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z M3.3 7L12 12l8.7-5 M12 22V12',
   copiar:
     'M20 9H11a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2z M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1',
   engrenagem:
@@ -276,6 +294,10 @@ const estado = {
   projetoEmEdicao: null,
   clienteDoBancoEmEdicao: null,
   baseDoBancoEmEdicao: null,
+  /* `{ mount, pasta }` listadas pelo Vault; o valor de cada opção é o índice aqui. */
+  pastasDoVault: [],
+  /* Conta as aberturas do modal do banco, para descartar resposta do Vault de outra. */
+  aberturaDoModalDeBanco: 0,
   /* Alvo do modal do MCP: repositório de cliente ou base local. */
   alvoDoMcp: null,
   /* 'clientes' ou 'local': qual das duas telas está visível. */
@@ -285,6 +307,8 @@ const estado = {
   bancosLocais: [],
   baseLocalEmEdicao: null,
   bancoLocalEmEdicao: null,
+  /* EventSource da criação em container acompanhada pelo modal. */
+  fonteDaCriacaoEmContainer: null,
   exclusaoPendente: null,
   /*
    * Anotações digitadas e ainda não gravadas, no formato
@@ -307,6 +331,13 @@ const estado = {
   situacoesDeBasesLocais: {},
   /* Situação (HTTP na URL cadastrada) por id de base de cliente. */
   situacoesDeBasesDeClientes: {},
+  /*
+   * Iniciar/Parar/Reiniciar em curso por `base-local:<id>`/`banco-local:<id>`:
+   * `{ rotulo, andamento }`. O render lê daqui para manter botão e selo ocupados.
+   */
+  acoesEmAndamento: {},
+  /* Intervalo da execução automática em uso: define quando o último estado está desatualizado. */
+  intervaloDeExecucaoAutomaticaS: INTERVALO_DE_EXECUCAO_AUTOMATICA_PADRAO_S,
   /* Atalhos da barra da direita, relidos a cada gravação da configuração. */
   atalhos: [],
   /* Com IDE configurada, Enter num repositório da busca rápida abre a IDE; sem ela, a pasta. */
@@ -435,6 +466,8 @@ const elementos = {
   lista: document.getElementById('lista-clientes'),
   detalhe: document.getElementById('detalhe'),
   avisos: document.getElementById('avisos'),
+  avisosDeErro: document.getElementById('avisos-de-erro'),
+  avisosDeSucesso: document.getElementById('avisos-de-sucesso'),
   botaoNovoCliente: document.getElementById('btn-novo-cliente'),
   botaoConfiguracao: document.getElementById('btn-configuracao'),
   botaoTema: document.getElementById('btn-tema'),
@@ -633,9 +666,13 @@ const elementos = {
   formularioBaseLocal: document.getElementById('formulario-base-local'),
   modalBaseLocalTitulo: document.getElementById('modal-base-local-titulo'),
   campoNomeBaseLocal: document.getElementById('campo-nome-base-local'),
+  grupoCaminhoWildfly: document.getElementById('grupo-caminho-wildfly'),
   campoCaminhoWildfly: document.getElementById('campo-caminho-wildfly'),
   botaoEscolherCaminhoWildfly: document.getElementById('btn-escolher-caminho-wildfly'),
   campoPortaBaseLocal: document.getElementById('campo-porta-base-local'),
+  campoUsuarioBaseLocal: document.getElementById('campo-usuario-base-local'),
+  campoSenhaBaseLocal: document.getElementById('campo-senha-base-local'),
+  botaoVerSenhaBaseLocal: document.getElementById('btn-ver-senha-base-local'),
   erroBaseLocal: document.getElementById('erro-base-local'),
   botaoSalvarBaseLocal: document.getElementById('btn-salvar-base-local'),
   botaoCancelarBaseLocal: document.getElementById('btn-cancelar-base-local'),
@@ -643,6 +680,8 @@ const elementos = {
   modalBancoLocal: document.getElementById('modal-banco-local'),
   formularioBancoLocal: document.getElementById('formulario-banco-local'),
   modalBancoLocalTitulo: document.getElementById('modal-banco-local-titulo'),
+  campoSgbdLocal: document.getElementById('campo-sgbd-local'),
+  rotuloServicoLocal: document.getElementById('rotulo-servico-local'),
   campoContainerLocal: document.getElementById('campo-container-local'),
   campoHostLocal: document.getElementById('campo-host-local'),
   campoPortaLocal: document.getElementById('campo-porta-local'),
@@ -653,6 +692,27 @@ const elementos = {
   erroBancoLocal: document.getElementById('erro-banco-local'),
   botaoSalvarBancoLocal: document.getElementById('btn-salvar-banco-local'),
   botaoCancelarBancoLocal: document.getElementById('btn-cancelar-banco-local'),
+
+  modalContainerLocal: document.getElementById('modal-container-local'),
+  formularioContainerLocal: document.getElementById('formulario-container-local'),
+  etapaFormularioContainer: document.getElementById('etapa-formulario-container'),
+  etapaProgressoContainer: document.getElementById('etapa-progresso-container'),
+  campoNomeContainer: document.getElementById('campo-nome-container'),
+  campoCriarWildfly: document.getElementById('campo-criar-wildfly'),
+  grupoWildflyContainer: document.getElementById('grupo-wildfly-container'),
+  campoPortaWildflyContainer: document.getElementById('campo-porta-wildfly-container'),
+  grupoBancoExistente: document.getElementById('grupo-banco-existente'),
+  campoBancoExistente: document.getElementById('campo-banco-existente'),
+  campoCriarBanco: document.getElementById('campo-criar-banco'),
+  grupoBancoContainer: document.getElementById('grupo-banco-container'),
+  campoSgbdContainer: document.getElementById('campo-sgbd-container'),
+  campoPortaBancoContainer: document.getElementById('campo-porta-banco-container'),
+  erroContainerLocal: document.getElementById('erro-container-local'),
+  situacaoContainerLocal: document.getElementById('situacao-container-local'),
+  saidaContainerLocal: document.getElementById('saida-container-local'),
+  resultadoContainerLocal: document.getElementById('resultado-container-local'),
+  botaoCancelarContainerLocal: document.getElementById('btn-cancelar-container-local'),
+  botaoCriarContainerLocal: document.getElementById('btn-criar-container-local'),
 
   corpoBackup: document.getElementById('corpo-backup'),
   abaConfiguracaoSankhyaId: document.getElementById('aba-configuracao-sankhya-id'),
@@ -813,6 +873,11 @@ const elementos = {
   botaoSalvarBanco: document.getElementById('btn-salvar-banco'),
   botaoCancelarBanco: document.getElementById('btn-cancelar-banco'),
   botaoDesvincularBanco: document.getElementById('btn-desvincular-banco'),
+  botaoBuscarNoVault: document.getElementById('btn-buscar-no-vault'),
+  grupoVault: document.getElementById('grupo-vault'),
+  campoPastaVault: document.getElementById('campo-pasta-vault'),
+  campoAmbienteVault: document.getElementById('campo-ambiente-vault'),
+  botaoPreencherDoVault: document.getElementById('btn-preencher-do-vault'),
 
   modalMcp: document.getElementById('modal-mcp'),
   formularioMcp: document.getElementById('formulario-mcp'),
@@ -941,14 +1006,31 @@ const elementos = {
   tituloExclusao: document.getElementById('titulo-exclusao'),
   textoExclusao: document.getElementById('texto-exclusao'),
   botaoConfirmarExclusao: document.getElementById('btn-confirmar-exclusao'),
+  grupoRemoverContainer: document.getElementById('grupo-remover-container'),
+  campoRemoverContainer: document.getElementById('campo-remover-container'),
   botaoCancelarExclusao: document.getElementById('btn-cancelar-exclusao'),
 };
 
 /* ------------------------------ acesso à API ----------------------------- */
 
+/*
+ * Marca o que o usuário pediu com um clique: só isso abre a janela de login do Sankhya
+ * quando a sessão caiu. O que o painel consulta sozinho (selos da agenda, atualização em
+ * segundo plano) vai sem a marca e só falha. Ver `src/sankhya/acaoDoUsuario.ts`.
+ */
+const CABECALHO_DA_ACAO_DO_USUARIO = 'x-hub-acao-do-usuario';
+const PARAMETRO_DA_ACAO_DO_USUARIO = 'acaoDoUsuario';
+
+function cabecalhosDaRequisicao(opcoes) {
+  const cabecalhos = {};
+  if (opcoes.corpo) cabecalhos['content-type'] = 'application/json';
+  if (opcoes.acaoDoUsuario) cabecalhos[CABECALHO_DA_ACAO_DO_USUARIO] = '1';
+  return cabecalhos;
+}
+
 async function requisitar(caminho, opcoes = {}) {
   const resposta = await fetch(caminho, {
-    headers: opcoes.corpo ? { 'content-type': 'application/json' } : undefined,
+    headers: cabecalhosDaRequisicao(opcoes),
     method: opcoes.metodo ?? 'GET',
     body: opcoes.corpo ? JSON.stringify(opcoes.corpo) : undefined,
     signal: opcoes.sinal,
@@ -973,6 +1055,8 @@ async function requisitar(caminho, opcoes = {}) {
     erro.tarefas = Array.isArray(conteudo?.tarefas) ? conteudo.tarefas : [];
     // O Web Connection sem executável conhecido: a tela oferece o seletor.
     erro.caminhoPendente = Boolean(conteudo?.caminhoPendente);
+    // Criar em container sem o Docker instalado: o endereço de download do Docker Desktop.
+    erro.dockerAusente = conteudo?.dockerAusente ?? null;
     throw erro;
   }
 
@@ -986,24 +1070,26 @@ const api = {
     requisitar('/api/sankhya/id', { metodo: 'POST', corpo: { usuario, senha } }),
   senhaSankhyaId: () => requisitar('/api/sankhya/id/senha'),
   removerSankhyaId: () => requisitar('/api/sankhya/id', { metodo: 'DELETE' }),
-  abrirNavegadorSankhya: (sistema) =>
-    requisitar(`/api/sankhya/navegador/abrir/${sistema}`, { metodo: 'POST' }),
-  capturarSessaoSankhya: (sistema) =>
-    requisitar(`/api/sankhya/navegador/capturar/${sistema}`, { metodo: 'POST' }),
-  autoLoginSankhya: (sistema) =>
-    requisitar(`/api/sankhya/navegador/autologin/${sistema}`, { metodo: 'POST' }),
+  entrarNoSankhya: (sistema, renovar = false) =>
+    requisitar(`/api/sankhya/navegador/entrar/${sistema}`, {
+      metodo: 'POST',
+      corpo: { renovar },
+    }),
+  listarPastasDoVault: (cliente) =>
+    requisitar('/api/vault/pastas', { metodo: 'POST', corpo: { cliente } }),
+  lerBancoDoVault: (escolha) => requisitar('/api/vault/banco', { metodo: 'POST', corpo: escolha }),
   estadoAgenda: () => requisitar('/api/agenda/estado'),
   salvarNomesCompletos: (id, nomesCompletos) =>
     requisitar(`${CAMINHO_DA_API}/${id}/nomes-completos`, {
       metodo: 'PUT',
       corpo: { nomesCompletos },
     }),
-  consultarAgenda: (de, ate) =>
-    requisitar('/api/agenda/consultar', { metodo: 'POST', corpo: { de, ate } }),
+  consultarAgenda: (de, ate, acaoDoUsuario = false) =>
+    requisitar('/api/agenda/consultar', { metodo: 'POST', corpo: { de, ate }, acaoDoUsuario }),
   motivosDeOcorrencia: () => requisitar('/api/agenda/ocorrencias/motivos'),
-  usuarioDaOcorrencia: () => requisitar('/api/agenda/ocorrencias/usuario'),
+  usuarioDaOcorrencia: () => requisitar('/api/agenda/ocorrencias/usuario', { acaoDoUsuario: true }),
   lancarOcorrencia: (dados) =>
-    requisitar('/api/agenda/ocorrencias', { metodo: 'POST', corpo: dados }),
+    requisitar('/api/agenda/ocorrencias', { metodo: 'POST', corpo: dados, acaoDoUsuario: true }),
   eventosDaAgenda: (de, ate) =>
     requisitar(`/api/agenda/eventos?de=${encodeURIComponent(de)}&ate=${encodeURIComponent(ate)}`),
   decisoesDeCobranca: () => requisitar('/api/agenda/cobranca'),
@@ -1012,16 +1098,23 @@ const api = {
       metodo: 'PUT',
       corpo: { identificacao, modo, gestorConfirmadoId },
     }),
-  gestorDoSolicitanteDaDs: (codigo) => requisitar(`/api/agenda/solicitacoes/${codigo}/gestor`),
+  gestorDoSolicitanteDaDs: (codigo) =>
+    requisitar(`/api/agenda/solicitacoes/${codigo}/gestor`, { acaoDoUsuario: true }),
   eventosDoClienteNaAgenda: (id, de, ate) =>
     requisitar(
       `${CAMINHO_DA_API}/${id}/agenda-eventos?de=${encodeURIComponent(de)}&ate=${encodeURIComponent(ate)}`,
     ),
-  lancarOs: (dados) => requisitar('/api/agenda/lancar-os', { metodo: 'POST', corpo: dados }),
+  lancarOs: (dados) =>
+    requisitar('/api/agenda/lancar-os', { metodo: 'POST', corpo: dados, acaoDoUsuario: true }),
   solicitacaoDeServico: (codigo, atualizar) =>
-    requisitar(`/api/agenda/solicitacoes/${codigo}${atualizar ? '?atualizar=1' : ''}`),
+    requisitar(`/api/agenda/solicitacoes/${codigo}${atualizar ? '?atualizar=1' : ''}`, {
+      acaoDoUsuario: true,
+    }),
   contatoDoSolicitanteDaDs: (codigo) =>
-    requisitar(`/api/agenda/solicitacoes/${codigo}/contato-do-solicitante`, { metodo: 'POST' }),
+    requisitar(`/api/agenda/solicitacoes/${codigo}/contato-do-solicitante`, {
+      metodo: 'POST',
+      acaoDoUsuario: true,
+    }),
   situacaoDoDiaNoExperience: (codparc, dia, sinal) =>
     requisitar(
       `/api/agenda/situacao-do-dia?codparc=${encodeURIComponent(codparc)}&dia=${encodeURIComponent(dia)}`,
@@ -1237,7 +1330,10 @@ const api = {
   criarBaseLocal: (dados) => requisitar(CAMINHO_DAS_BASES_LOCAIS, { metodo: 'POST', corpo: dados }),
   atualizarBaseLocal: (id, dados) =>
     requisitar(`${CAMINHO_DAS_BASES_LOCAIS}/${id}`, { metodo: 'PUT', corpo: dados }),
-  removerBaseLocal: (id) => requisitar(`${CAMINHO_DAS_BASES_LOCAIS}/${id}`, { metodo: 'DELETE' }),
+  removerBaseLocal: (id, removerContainer = false) =>
+    requisitar(`${CAMINHO_DAS_BASES_LOCAIS}/${id}?removerContainer=${removerContainer}`, {
+      metodo: 'DELETE',
+    }),
   iniciarBaseLocal: (id) =>
     requisitar(`${CAMINHO_DAS_BASES_LOCAIS}/${id}/iniciar`, { metodo: 'POST' }),
   reiniciarBaseLocal: (id) =>
@@ -1252,7 +1348,13 @@ const api = {
     requisitar(CAMINHO_DOS_BANCOS_LOCAIS, { metodo: 'POST', corpo: dados }),
   atualizarBancoLocal: (id, dados) =>
     requisitar(`${CAMINHO_DOS_BANCOS_LOCAIS}/${id}`, { metodo: 'PUT', corpo: dados }),
-  removerBancoLocal: (id) => requisitar(`${CAMINHO_DOS_BANCOS_LOCAIS}/${id}`, { metodo: 'DELETE' }),
+  removerBancoLocal: (id, removerContainer = false) =>
+    requisitar(`${CAMINHO_DOS_BANCOS_LOCAIS}/${id}?removerContainer=${removerContainer}`, {
+      metodo: 'DELETE',
+    }),
+  criarEmContainer: (pedido) =>
+    requisitar(CAMINHO_DOS_CONTAINERS, { metodo: 'POST', corpo: pedido }),
+  criacaoEmContainerEmAndamento: () => requisitar(`${CAMINHO_DOS_CONTAINERS}/em-andamento`),
   iniciarBancoLocal: (id) =>
     requisitar(`${CAMINHO_DOS_BANCOS_LOCAIS}/${id}/iniciar`, { metodo: 'POST' }),
   reiniciarBancoLocal: (id) =>
@@ -1405,20 +1507,46 @@ function trazerAvisosParaFrente() {
   elementos.avisos.showPopover();
 }
 
-/** `acao`, quando vem, entra depois da mensagem — ex.: o link para a configuração que falta. */
-function exibirAviso(mensagem, tipo = 'sucesso', acao = null) {
-  const aviso = criarElemento('div', `aviso ${tipo}`, mensagem);
-  if (acao) {
-    aviso.append(' ', acao);
+function fecharAviso(aviso) {
+  aviso.remove();
+  if (!elementos.avisos.querySelector('.aviso')) {
+    elementos.avisos.hidePopover();
   }
-  elementos.avisos.append(aviso);
+}
+
+/**
+ * `acao`, quando vem, entra depois da mensagem — ex.: o link para a configuração que falta.
+ * Erro fica mais tempo e entra na região `role=alert` (anunciado na hora); sucesso, na
+ * `aria-live=polite`. O aviso em si não tem papel: um só anúncio por mensagem. Mouse ou
+ * foco em cima seguram o aviso aberto.
+ */
+function exibirAviso(mensagem, tipo = 'sucesso', acao = null) {
+  const aviso = criarElemento('div', `aviso ${tipo}`);
+  const texto = criarElemento('span', 'texto-do-aviso', mensagem);
+  if (acao) {
+    texto.append(' ', acao);
+  }
+  const botaoFechar = criarBotao('btn tiny botao-icone fechar-aviso', '×', () =>
+    fecharAviso(aviso),
+  );
+  botaoFechar.setAttribute('aria-label', 'Fechar aviso');
+  aviso.append(texto, botaoFechar);
+  // Aberto antes de receber o aviso: região escondida no momento da inserção não anuncia.
   trazerAvisosParaFrente();
-  setTimeout(() => {
-    aviso.remove();
-    if (!elementos.avisos.hasChildNodes()) {
-      elementos.avisos.hidePopover();
-    }
-  }, DURACAO_DO_AVISO_MS);
+  (tipo === 'erro' ? elementos.avisosDeErro : elementos.avisosDeSucesso).append(aviso);
+
+  const duracao = tipo === 'erro' ? DURACAO_DO_AVISO_DE_ERRO_MS : DURACAO_DO_AVISO_MS;
+  let temporizador = setTimeout(() => fecharAviso(aviso), duracao);
+  const pausar = () => clearTimeout(temporizador);
+  const retomar = () => {
+    if (aviso.matches(':hover, :focus-within')) return;
+    clearTimeout(temporizador);
+    temporizador = setTimeout(() => fecharAviso(aviso), duracao);
+  };
+  aviso.addEventListener('mouseenter', pausar);
+  aviso.addEventListener('focusin', pausar);
+  aviso.addEventListener('mouseleave', retomar);
+  aviso.addEventListener('focusout', retomar);
 }
 
 function clientesFiltradosPorNome() {
@@ -1433,15 +1561,19 @@ function clientesFiltradosPorNome() {
 
 /**
  * Chave do cliente nos chips de situação: a pior severidade entre os seus
- * repositórios, `sem-git` quando não há nenhum cadastrado e `desconhecido`
- * enquanto a primeira verificação do Git não voltou.
+ * repositórios, `sem-git` quando nenhum diretório dele é repositório e
+ * `desconhecido` enquanto a primeira verificação do Git não voltou.
  */
 function situacaoDoClienteParaFiltro(cliente) {
-  if (cliente.repositorios.length === 0) {
-    return SITUACAO_SEM_GIT;
+  const severidade = severidadeDoCliente(cliente);
+  if (severidade) {
+    return severidade;
   }
 
-  return severidadeDoCliente(cliente) ?? 'desconhecido';
+  const todosSemGit = cliente.repositorios.every(
+    (repositorio) => estado.situacoesGit[repositorio.id] === null,
+  );
+  return todosSemGit ? SITUACAO_SEM_GIT : 'desconhecido';
 }
 
 function clientesFiltrados() {
@@ -1575,7 +1707,7 @@ function renderizarLista() {
 
     item.append(titulo);
 
-    const severidade = funcionalidadeVisivel(FUNCIONALIDADE_REPOSITORIOS)
+    const severidade = funcionalidadeVisivel(FUNCIONALIDADE_GIT)
       ? severidadeDoCliente(cliente)
       : null;
     if (severidade) {
@@ -1626,12 +1758,12 @@ function criarAcoesDaLista() {
 }
 
 /** Linha com a URL e, quando ela é navegável, a seta que abre em nova aba. */
-function criarLinhaDeUrl(url, classeExtra) {
+function criarLinhaDeUrl(url, classeExtra, endereco = url) {
   const linha = criarElemento('div', classeExtra ? `recurso-url ${classeExtra}` : 'recurso-url');
   linha.append(criarElemento('span', null, url));
 
   if (ehEnderecoNavegavel(url)) {
-    linha.append(criarLinkDeIcone('btn tiny ghost', ICONES.seta, 'Abrir em nova aba', url));
+    linha.append(criarLinkDeIcone('btn tiny ghost', ICONES.seta, 'Abrir em nova aba', endereco));
   }
 
   return linha;
@@ -1741,6 +1873,18 @@ function criarAcoesDeRecurso({
   return acoes;
 }
 
+/**
+ * Endereço da base com o id dela no fragmento: a mesma URL pode ter vários usuários, e é por
+ * ele que o aplicativo sabe qual guia abrir (`desktop/src/interface/guiaDoAcesso.ts`). Ele
+ * tira o id antes de abrir; num navegador comum ninguém o tiraria, e a URL vai limpa.
+ */
+function enderecoDoAcesso(base) {
+  if (!new URLSearchParams(window.location.search).has('desktop')) {
+    return base.url;
+  }
+  return `${base.url}${base.url.includes('#') ? '&' : '#'}__hubbase=${base.id}`;
+}
+
 function criarLinhaDeBase(cliente, base) {
   const selo = criarElemento(
     'span',
@@ -1752,7 +1896,7 @@ function criarLinhaDeBase(cliente, base) {
 
   const informacoes = criarElemento('div', 'recurso-info');
   informacoes.append(
-    criarLinhaDeUrl(base.url),
+    criarLinhaDeUrl(base.url, undefined, enderecoDoAcesso(base)),
     criarLinhaDeCredencial(base.id, base.usuario, base.senha),
   );
   if (situacao?.versaoDaPlataforma) {
@@ -1816,7 +1960,7 @@ function situacaoDoMcp(cadastro) {
 /**
  * Botões que agem sobre a pasta do repositório, na ordem em que aparecem na
  * fileira de baixo. Só fazem sentido com caminho local gravado — sem pasta não
- * há o que abrir.
+ * há o que abrir. Com o Git oculto em Acessos, resta só abrir a pasta.
  */
 function criarAcoesDeUsoDoRepositorio(cliente, repositorio) {
   const botaoDeArquivos = criarBotaoDeIcone(
@@ -1829,6 +1973,10 @@ function criarAcoesDeUsoDoRepositorio(cliente, repositorio) {
         botaoDeArquivos,
       ),
   );
+
+  if (!funcionalidadeVisivel(FUNCIONALIDADE_GIT)) {
+    return [botaoDeArquivos];
+  }
 
   const botaoDeShell = criarBotaoDeIcone(
     'btn tiny',
@@ -1981,13 +2129,14 @@ function criarListaDePendencias(situacao) {
 }
 
 /**
- * Repositório sem pasta local não tem o que verificar, e enquanto a rota de
- * situação não responde ainda não há nada a dizer — nos dois casos, nada é
- * desenhado em vez de um selo cinza que assustaria à toa.
+ * Repositório sem pasta local não tem o que verificar, pasta sem Git (situação
+ * `null`) não tem selo, e enquanto a rota de situação não responde ainda não há
+ * nada a dizer — em todos os casos, nada é desenhado em vez de um selo cinza que
+ * assustaria à toa. Com o Git oculto em Acessos, também não.
  */
 function criarBlocoDeSituacaoGit(repositorio) {
   const situacao = estado.situacoesGit[repositorio.id];
-  if (!situacao) {
+  if (!situacao || !funcionalidadeVisivel(FUNCIONALIDADE_GIT)) {
     return null;
   }
 
@@ -2039,9 +2188,7 @@ function severidadeGlobalDoGit() {
 
 /** Bolinha do cabeçalho: pisca em vermelho ou amarelo e fica acesa em verde. */
 function renderizarIndicadorGitGlobal() {
-  const severidade = funcionalidadeVisivel(FUNCIONALIDADE_REPOSITORIOS)
-    ? severidadeGlobalDoGit()
-    : null;
+  const severidade = funcionalidadeVisivel(FUNCIONALIDADE_GIT) ? severidadeGlobalDoGit() : null;
   const indicador = elementos.indicadorGitGlobal;
 
   indicador.hidden = severidade === null;
@@ -2064,6 +2211,8 @@ const INTERVALO_DA_VERIFICACAO_DO_WEB_CONNECTION_MS = 30_000;
 /* O Java do Web Connection leva alguns segundos para abrir as portas depois de iniciado. */
 const INTERVALO_DA_ESPERA_DO_WEB_CONNECTION_MS = 2_000;
 const ESPERA_MAXIMA_DO_WEB_CONNECTION_MS = 60_000;
+/* Central de Downloads da Sankhya. A página direta do Web Connection exige login. */
+const URL_DE_DOWNLOAD_DO_WEB_CONNECTION = 'https://downloads.sankhya.com.br/';
 
 let iniciandoWebConnection = false;
 let webConnectionLigado = false;
@@ -2079,17 +2228,17 @@ function esperar(milissegundos) {
 function renderizarIndicadorWebConnection(situacao) {
   const indicador = elementos.indicadorWebConnection;
   let estadoDoSelo = 'desligado';
-  let rotulo = 'Web Connection desligado. Clique para iniciar.';
+  let rotulo = 'Web Connection parado. Clique para iniciar.';
 
   if (iniciandoWebConnection) {
     estadoDoSelo = 'iniciando';
     rotulo = 'Iniciando o Web Connection…';
   } else if (situacao === null) {
     estadoDoSelo = 'desconhecido';
-    rotulo = 'Não foi possível verificar o Web Connection.';
+    rotulo = 'Não foi possível verificar o Web Connection. Clique para tentar iniciar.';
   } else if (situacao.ligado) {
     estadoDoSelo = 'ligado';
-    rotulo = `Web Connection ligado — versão ${situacao.versao}, ligado há ${situacao.tempoLigado}.`;
+    rotulo = `Web Connection operacional — versão ${situacao.versao}, em execução há ${situacao.tempoLigado}.`;
   }
 
   // Sem `disabled`: o `.btn:disabled` apagaria a cor, que é a informação do botão.
@@ -2110,6 +2259,16 @@ async function verificarWebConnection() {
   return situacao;
 }
 
+/** `target="_blank"`: o shell manda o endereço de fora do cadastro ao navegador padrão. */
+function criarLinkDeDownloadDoWebConnection() {
+  const link = criarElemento('a', null, 'Baixar na Central de Downloads da Sankhya');
+  link.href = URL_DE_DOWNLOAD_DO_WEB_CONNECTION;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.title = 'No site, menu Navegadores › Web Connection';
+  return link;
+}
+
 /** Sem executável conhecido, abre o seletor uma vez. `false` se a pessoa cancelou. */
 async function pedirInicioDoWebConnection() {
   try {
@@ -2117,9 +2276,17 @@ async function pedirInicioDoWebConnection() {
     return true;
   } catch (erro) {
     if (!erro.caminhoPendente) throw erro;
-    exibirAviso(erro.message);
+    exibirAviso(erro.message, 'sucesso', criarLinkDeDownloadDoWebConnection());
     const escolhido = await api.localizarWebConnection();
-    if (!escolhido) return false;
+    if (!escolhido) {
+      // De novo: o primeiro aviso pode ter sumido atrás do seletor, que cobre a tela.
+      exibirAviso(
+        'Web Connection não encontrado. Se ele não está instalado:',
+        'erro',
+        criarLinkDeDownloadDoWebConnection(),
+      );
+      return false;
+    }
     await api.iniciarWebConnection();
     return true;
   }
@@ -2164,10 +2331,11 @@ function iniciarIndicadorWebConnection() {
 
 function criarLinhaDeRepositorio(cliente, repositorio) {
   const informacoes = criarElemento('div', 'recurso-info');
-  informacoes.append(
-    criarElemento('p', 'recurso-nome', nomeDeExibicaoDoRepositorio(repositorio)),
-    criarLinhaDeUrl(repositorio.url, 'secundaria'),
-  );
+  informacoes.append(criarElemento('p', 'recurso-nome', nomeDeExibicaoDoRepositorio(repositorio)));
+
+  if (repositorio.url) {
+    informacoes.append(criarLinhaDeUrl(repositorio.url, 'secundaria'));
+  }
 
   if (repositorio.caminhoLocal) {
     informacoes.append(criarElemento('p', 'recurso-caminho', repositorio.caminhoLocal));
@@ -2179,9 +2347,9 @@ function criarLinhaDeRepositorio(cliente, repositorio) {
   }
 
   const acoes = criarAcoesDeRecurso({
-    rotuloDeEdicao: 'Editar repositório',
+    rotuloDeEdicao: 'Editar diretório',
     aoEditar: () => abrirModalDeEdicaoDeRepositorio(cliente, repositorio),
-    rotuloDeExclusao: 'Excluir repositório',
+    rotuloDeExclusao: 'Excluir diretório',
     aoExcluir: () => pedirExclusaoDeRepositorio(cliente, repositorio),
     extras: repositorio.caminhoLocal ? criarAcoesDeUsoDoRepositorio(cliente, repositorio) : [],
   });
@@ -2192,7 +2360,7 @@ function criarLinhaDeRepositorio(cliente, repositorio) {
 }
 
 /**
- * Bloco de "Bases" ou "Repositórios": cabeçalho, botão de adicionar e as linhas.
+ * Bloco de "Bases" ou "Diretórios": cabeçalho, botão de adicionar e as linhas.
  * `titulo` nulo omite o `h3`: usado quando o título repetiria o rótulo da aba
  * ativa (Projetos, Bases), redundante logo abaixo dela.
  */
@@ -2240,13 +2408,13 @@ function criarSecaoDeBases(cliente) {
 
 function criarSecaoDeRepositorios(cliente) {
   return criarSecaoDeRecursos({
-    titulo: 'Repositórios',
-    rotuloDoBotao: 'Adicionar repositório',
+    titulo: 'Diretórios',
+    rotuloDoBotao: 'Adicionar diretório',
     aoAdicionar: () => abrirModalDeCadastroDeRepositorio(cliente),
     linhas: cliente.repositorios.map((repositorio) =>
       criarLinhaDeRepositorio(cliente, repositorio),
     ),
-    mensagemVazia: 'Nenhum repositório cadastrado para este cliente.',
+    mensagemVazia: 'Nenhum diretório cadastrado para este cliente.',
   });
 }
 
@@ -2510,7 +2678,7 @@ async function refrescarAgendaDoClienteEmSegundoPlano(widget) {
 /**
  * Aba OS do cadastro do cliente: mesmas OS "minhas" da aba OS do topo, recortadas pelo
  * backend comparando o nome da empresa (Experience) com o nome deste cliente — sem nada
- * pra configurar aqui, só a sessão da Experience capturada em Sankhya ID.
+ * pra configurar aqui, só a sessão do Experience capturada em Sankhya ID.
  */
 function criarSecaoDeOs(cliente) {
   const widgetDeOsDoCliente = criarWidgetDeOs({
@@ -2605,13 +2773,140 @@ async function salvarAnotacoesDoProjeto(idDoCliente, idDoProjeto) {
 
 /* ------------------------- recursos locais (visão "Local") ---------------- */
 
-/** Botão de ação de base local que, além do ciclo padrão, atualiza o selo de situação ao terminar. */
-function criarBotaoDeAcaoDeBaseLocal(tracado, rotulo, acao, idDaBase) {
-  const botao = criarBotaoDeIcone('btn tiny', tracado, rotulo, async () => {
-    await executarAcaoDoSistema(acao, botao);
-    await carregarSituacaoDaBaseLocal(idDaBase);
+const ROTULOS_DE_ACAO_DE_SERVICO_EM_ANDAMENTO = {
+  Iniciar: 'Iniciando…',
+  Parar: 'Parando…',
+  Reiniciar: 'Reiniciando…',
+};
+const INTERVALO_DA_ESPERA_DO_SERVICO_LOCAL_MS = 5_000;
+/* O container ou o serviço do WildFly leva de segundos a poucos minutos para subir. */
+const ESPERA_MAXIMA_DO_SERVICO_LOCAL_MS = 10 * 60_000;
+
+/**
+ * Reconsulta até `chegou(situacao)`, até a espera máxima ou até `cancelada()` (um Parar
+ * clicado durante Iniciar). Devolve a última situação lida, ou `null` se não chegou.
+ */
+async function aguardarServicoLocal({ consultar, chegou, cancelada }) {
+  const limite = Date.now() + ESPERA_MAXIMA_DO_SERVICO_LOCAL_MS;
+  while (Date.now() < limite && !cancelada()) {
+    await esperar(INTERVALO_DA_ESPERA_DO_SERVICO_LOCAL_MS);
+    if (cancelada()) return null;
+    const situacao = await consultar();
+    if (situacao && !situacao.erroDeVerificacao && chegou(situacao)) return situacao;
+  }
+  return null;
+}
+
+function mensagemDoFimDaAcaoDeServico({ rotulo, nome, situacao, severidadeDe }) {
+  if (rotulo === 'Parar') return `${nome} parou.`;
+  return severidadeDe(situacao) === 'ok'
+    ? `${nome} está operacional.`
+    : `${nome} está em execução, mas ainda não responde.`;
+}
+
+/**
+ * Iniciar, Parar ou Reiniciar uma base ou um banco local. A ação fica em
+ * `estado.acoesEmAndamento[chave]`, que o render lê: o tique redesenha a linha sem
+ * reabilitar os botões nem trocar o selo "Iniciando…" por "Parado". Depois do comando,
+ * reconsulta até o processo subir (ou parar) — daí em diante o selo mostra o estado real,
+ * inclusive "Não responde" —, como o W do Web Connection. Parar fica livre durante
+ * Iniciar e Reiniciar e, clicado, toma o lugar da espera.
+ */
+async function executarAcaoDeServicoLocal({
+  chave,
+  rotulo,
+  nome,
+  comando,
+  consultar,
+  rodando,
+  severidadeDe,
+}) {
+  const anterior = estado.acoesEmAndamento[chave];
+  if (anterior && !(rotulo === 'Parar' && anterior.rotulo !== 'Parar')) return;
+  const registro = { rotulo, andamento: ROTULOS_DE_ACAO_DE_SERVICO_EM_ANDAMENTO[rotulo] };
+  estado.acoesEmAndamento[chave] = registro;
+  const cancelada = () => estado.acoesEmAndamento[chave] !== registro;
+  renderizarLocal();
+  try {
+    await comando();
+    const situacao = await aguardarServicoLocal({
+      consultar,
+      cancelada,
+      chegou: (atual) => (rotulo === 'Parar' ? !rodando(atual) : rodando(atual)),
+    });
+    if (cancelada()) return;
+    if (situacao) {
+      exibirAviso(mensagemDoFimDaAcaoDeServico({ rotulo, nome, situacao, severidadeDe }));
+    } else {
+      exibirAviso(`${nome} não respondeu em 10 minutos. Veja o log.`, 'erro');
+    }
+  } catch (erro) {
+    if (!cancelada()) exibirAviso(erro.message, 'erro', criarLinkDaConfiguracaoDoErro(erro));
+  } finally {
+    if (!cancelada()) {
+      delete estado.acoesEmAndamento[chave];
+      await consultar();
+    }
+  }
+}
+
+/**
+ * Bloqueia o botão sem `disabled`: o `disabled` tira o foco de quem está nele (o tique
+ * redesenha a linha a cada verificação). `aria-disabled` mantém o foco e avisa o leitor
+ * de tela; o clique é barrado no próprio botão.
+ */
+function bloquearBotao(botao, motivo) {
+  botao.setAttribute('aria-disabled', 'true');
+  botao.title = motivo;
+}
+
+function botaoBloqueado(botao) {
+  return botao.getAttribute('aria-disabled') === 'true';
+}
+
+/** Botão Iniciar/Parar/Reiniciar de um serviço local: ocupado enquanto a ação dura. */
+function criarBotaoDeAcaoDeServicoLocal(tracado, rotulo, emAndamento, iniciarAcao) {
+  const botao = criarBotaoDeIcone('btn tiny', tracado, rotulo, () => {
+    if (!botaoBloqueado(botao)) void iniciarAcao();
   });
+  if (!emAndamento) return botao;
+  if (emAndamento.rotulo === rotulo) {
+    botao.setAttribute('aria-busy', 'true');
+    bloquearBotao(botao, emAndamento.andamento);
+  } else if (rotulo === 'Parar') {
+    botao.title = `Parar — cancela a espera: ${emAndamento.andamento.toLowerCase()}`;
+  } else {
+    bloquearBotao(botao, `${rotulo} — aguarde: ${emAndamento.andamento.toLowerCase()}`);
+  }
   return botao;
+}
+
+/**
+ * Bloqueia pelo estado conhecido, com o motivo no `title`. Sem verificação que tenha dado
+ * certo (`verificadoEm`) ou com uma ação em curso, nada é bloqueado por estado: o motivo
+ * seria um palpite.
+ */
+function bloquearPeloEstado(botao, { situacao, emAndamento, bloquear, motivo }) {
+  if (!situacao?.verificadoEm || emAndamento || !bloquear) return;
+  bloquearBotao(botao, motivo);
+}
+
+function criarBotaoDeAcaoDeBaseLocal(base, tracado, rotulo, comando) {
+  const chave = `base-local:${base.id}`;
+  return criarBotaoDeAcaoDeServicoLocal(tracado, rotulo, estado.acoesEmAndamento[chave], () =>
+    executarAcaoDeServicoLocal({
+      chave,
+      rotulo,
+      nome: `A base ${base.nome}`,
+      comando,
+      rodando: (atual) => atual.servicoRodando,
+      severidadeDe: severidadeDaAmostraDaBase,
+      consultar: async () => {
+        await carregarSituacaoDaBaseLocal(base.id);
+        return estado.situacoesDeBasesLocais[base.id];
+      },
+    }),
+  );
 }
 
 /**
@@ -2635,41 +2930,42 @@ function criarBotaoDeMcpDaBaseLocal(base) {
   );
 }
 
-/**
- * `situacao` só existe depois da primeira checagem — antes disso nenhum botão
- * é bloqueado, porque ainda não se sabe se o serviço está de pé ou não.
- */
 function criarAcoesDeBaseLocal(base) {
   const situacao = estado.situacoesDeBasesLocais[base.id];
-  const servicoRodando = situacao?.servicoRodando ?? false;
+  const emAndamento = estado.acoesEmAndamento[`base-local:${base.id}`];
+  const servicoRodando = Boolean(situacao?.servicoRodando);
 
-  const botaoIniciar = criarBotaoDeAcaoDeBaseLocal(
-    ICONES.iniciar,
-    'Iniciar',
-    () => api.iniciarBaseLocal(base.id),
-    base.id,
+  const botaoIniciar = criarBotaoDeAcaoDeBaseLocal(base, ICONES.iniciar, 'Iniciar', () =>
+    api.iniciarBaseLocal(base.id),
   );
-  botaoIniciar.disabled = servicoRodando;
+  bloquearPeloEstado(botaoIniciar, {
+    situacao,
+    emAndamento,
+    bloquear: servicoRodando,
+    motivo: 'O serviço da base já está em execução.',
+  });
 
-  const botaoParar = criarBotaoDeAcaoDeBaseLocal(
-    ICONES.parar,
-    'Parar',
-    () => api.pararBaseLocal(base.id),
-    base.id,
+  const botaoParar = criarBotaoDeAcaoDeBaseLocal(base, ICONES.parar, 'Parar', () =>
+    api.pararBaseLocal(base.id),
   );
-  botaoParar.disabled = situacao != null && !servicoRodando;
+  bloquearPeloEstado(botaoParar, {
+    situacao,
+    emAndamento,
+    bloquear: !servicoRodando,
+    motivo: 'O serviço da base já está parado.',
+  });
 
   return [
     botaoIniciar,
-    criarBotaoDeAcaoDeBaseLocal(
-      ICONES.recarregar,
-      'Reiniciar',
-      () => api.reiniciarBaseLocal(base.id),
-      base.id,
+    criarBotaoDeAcaoDeBaseLocal(base, ICONES.recarregar, 'Reiniciar', () =>
+      api.reiniciarBaseLocal(base.id),
     ),
     botaoParar,
     criarBotaoDeIcone('btn tiny', ICONES.log, 'Abrir log', () => abrirJanelaDeLogDaBase(base)),
-    criarBotaoDeMcpDaBaseLocal(base),
+    // O MCP mora na pasta do WildFly; o WPM é por onde a base em container instala o Sankhya.
+    base.container
+      ? criarLinkDeIcone('btn tiny', ICONES.engrenagem, 'Abrir WPM', enderecoDoWpm(base.porta))
+      : criarBotaoDeMcpDaBaseLocal(base),
     criarLinkDeIcone(
       'btn tiny',
       ICONES.seta,
@@ -2679,46 +2975,53 @@ function criarAcoesDeBaseLocal(base) {
   ];
 }
 
-/** Ação de banco local que, além do ciclo padrão, atualiza o selo de situação ao terminar. */
-function criarBotaoDeAcaoDeBancoLocal(tracado, rotulo, acao, idDoBanco) {
-  const botao = criarBotaoDeIcone('btn tiny', tracado, rotulo, async () => {
-    await executarAcaoDoSistema(acao, botao);
-    await carregarSituacaoDoBancoLocal(idDoBanco);
-  });
-  return botao;
+function criarBotaoDeAcaoDeBancoLocal(banco, tracado, rotulo, comando) {
+  const chave = `banco-local:${banco.id}`;
+  return criarBotaoDeAcaoDeServicoLocal(tracado, rotulo, estado.acoesEmAndamento[chave], () =>
+    executarAcaoDeServicoLocal({
+      chave,
+      rotulo,
+      nome: `O banco ${banco.container}`,
+      comando,
+      rodando: (atual) => atual.containerRodando,
+      severidadeDe: severidadeDaAmostra,
+      consultar: async () => {
+        await carregarSituacaoDoBancoLocal(banco.id);
+        return estado.situacoesDeBancosLocais[banco.id];
+      },
+    }),
+  );
 }
 
-/**
- * `situacao` só existe depois da primeira checagem — antes disso nenhum botão
- * é bloqueado, porque ainda não se sabe se o container está de pé ou não.
- */
 function criarAcoesDeBancoLocal(banco) {
   const situacao = estado.situacoesDeBancosLocais[banco.id];
-  const containerRodando = situacao?.containerRodando ?? false;
+  const emAndamento = estado.acoesEmAndamento[`banco-local:${banco.id}`];
+  const containerRodando = Boolean(situacao?.containerRodando);
 
-  const botaoIniciar = criarBotaoDeAcaoDeBancoLocal(
-    ICONES.iniciar,
-    'Iniciar',
-    () => api.iniciarBancoLocal(banco.id),
-    banco.id,
+  const botaoIniciar = criarBotaoDeAcaoDeBancoLocal(banco, ICONES.iniciar, 'Iniciar', () =>
+    api.iniciarBancoLocal(banco.id),
   );
-  botaoIniciar.disabled = containerRodando;
+  bloquearPeloEstado(botaoIniciar, {
+    situacao,
+    emAndamento,
+    bloquear: containerRodando,
+    motivo: 'O container do banco já está em execução.',
+  });
 
-  const botaoParar = criarBotaoDeAcaoDeBancoLocal(
-    ICONES.parar,
-    'Parar',
-    () => api.pararBancoLocal(banco.id),
-    banco.id,
+  const botaoParar = criarBotaoDeAcaoDeBancoLocal(banco, ICONES.parar, 'Parar', () =>
+    api.pararBancoLocal(banco.id),
   );
-  botaoParar.disabled = situacao != null && !containerRodando;
+  bloquearPeloEstado(botaoParar, {
+    situacao,
+    emAndamento,
+    bloquear: !containerRodando,
+    motivo: 'O container do banco já está parado.',
+  });
 
   return [
     botaoIniciar,
-    criarBotaoDeAcaoDeBancoLocal(
-      ICONES.recarregar,
-      'Reiniciar',
-      () => api.reiniciarBancoLocal(banco.id),
-      banco.id,
+    criarBotaoDeAcaoDeBancoLocal(banco, ICONES.recarregar, 'Reiniciar', () =>
+      api.reiniciarBancoLocal(banco.id),
     ),
     botaoParar,
   ];
@@ -2731,10 +3034,18 @@ function severidadeDaAmostra(amostra) {
   return 'erro';
 }
 
+/* Explicação de cada severidade: `title` do selo e de cada barra do gráfico de uptime. */
 const ROTULOS_DE_SEVERIDADE_DO_BANCO = {
+  ok: 'Operacional: container ativo e banco aceitando login',
+  atencao: 'Não responde: container ativo, mas o banco não aceita login',
+  erro: 'Parado: container parado',
+};
+
+/* Texto curto do selo, no vocabulário padrão de serviço. */
+const TEXTOS_DE_SERVICO_LOCAL = {
   ok: 'Operacional',
-  atencao: 'Container ativo, banco não responde',
-  erro: 'Container parado',
+  atencao: 'Não responde',
+  erro: 'Parado',
 };
 
 /** Severidade (mesma escala do selo) de uma amostra do histórico de situação da base local. */
@@ -2745,38 +3056,101 @@ function severidadeDaAmostraDaBase(amostra) {
 }
 
 const ROTULOS_DE_SEVERIDADE_DA_BASE = {
-  ok: 'Operacional',
-  atencao: 'Serviço ativo, HTTP não responde',
-  erro: 'Serviço parado',
+  ok: 'Operacional: serviço ativo e página inicial respondendo',
+  atencao: 'Não responde: serviço ativo, mas a página inicial não responde',
+  erro: 'Parado: serviço do WildFly parado',
 };
 
+const VALIDADE_SEM_EXECUCAO_AUTOMATICA_MS = 5 * 60_000;
+
 /**
- * Selo de situação do banco local: "Verificando…" até a primeira resposta da
- * checagem, depois reflete os dois níveis — container rodando e banco
- * aceitando login com as credenciais cadastradas.
+ * Até quando o último estado vale: dois tiques da execução automática (um tique atrasado
+ * não acusa nada). Sem execução automática, 5 minutos.
  */
-function criarSeloDeSituacaoDoBancoLocal(situacao, idDoBanco) {
-  if (!situacao) {
-    const selo = criarElemento('div', 'selo-situacao atencao');
-    selo.append(
-      criarPontoDeSituacao('atencao'),
-      criarElemento('span', 'situacao-resumo', 'Verificando…'),
-      criarBotaoDeAtualizarStatusDoBancoLocal(idDoBanco),
+function validadeDaSituacaoMs() {
+  const intervalo = estado.intervaloDeExecucaoAutomaticaS;
+  return intervalo > 0
+    ? 2 * intervalo * MILISSEGUNDOS_POR_SEGUNDO
+    : VALIDADE_SEM_EXECUCAO_AUTOMATICA_MS;
+}
+
+/** Botão de verificar de novo: ícone no selo normal, "Tentar de novo" quando a verificação falhou. */
+function criarBotaoDeVerificarDeNovo(recarregar, verificacaoFalhou) {
+  const botao = verificacaoFalhou
+    ? criarBotao('btn tiny', 'Tentar de novo', () =>
+        comBotaoOcupado(botao, 'Verificando…', recarregar),
+      )
+    : criarBotaoDeIcone('btn tiny', ICONES.recarregar, 'Atualizar status agora', () =>
+        comBotaoOcupado(botao, null, recarregar),
+      );
+  return botao;
+}
+
+function montarSeloDeServico(classe, ponto, texto, explicacao, botao) {
+  const selo = criarElemento('div', `selo-situacao ${classe}`.trim());
+  selo.title = explicacao;
+  selo.append(criarPontoDeSituacao(ponto), criarElemento('span', 'situacao-resumo', texto));
+  if (botao) selo.append(botao);
+  return selo;
+}
+
+/**
+ * Selo de um serviço (base local, banco local, base de cliente), sempre ponto + texto:
+ * a ação em curso ("Iniciando…"), "Verificando…" até a primeira resposta, "Não foi
+ * possível verificar" quando a consulta falhou (o último estado conhecido vai no `title`)
+ * e, no resto, o estado com a hora da verificação — passada a validade, "desatualizado
+ * desde HH:MM".
+ */
+function criarSeloDeServico({
+  situacao,
+  severidadeDe,
+  textos,
+  explicacoes,
+  emAndamento,
+  recarregar,
+}) {
+  if (emAndamento) {
+    return montarSeloDeServico(
+      'info',
+      'verificando',
+      emAndamento.andamento,
+      `${emAndamento.andamento} Aguardando o serviço responder.`,
     );
-    return selo;
+  }
+  if (!situacao) {
+    return montarSeloDeServico(
+      '',
+      'verificando',
+      'Verificando…',
+      'Primeira verificação em andamento.',
+      criarBotaoDeVerificarDeNovo(recarregar, false),
+    );
+  }
+  if (situacao.erroDeVerificacao) {
+    const ultimoEstado = situacao.verificadoEm
+      ? ` Último estado: ${explicacoes[severidadeDe(situacao)]}, desatualizado desde ${horaCurta(situacao.verificadoEm)}.`
+      : '';
+    return montarSeloDeServico(
+      '',
+      'neutro',
+      'Não foi possível verificar',
+      `${situacao.erroDeVerificacao}.${ultimoEstado}`,
+      criarBotaoDeVerificarDeNovo(recarregar, true),
+    );
   }
 
-  const severidade = severidadeDaAmostra(situacao);
-  const rotulo = ROTULOS_DE_SEVERIDADE_DO_BANCO[severidade];
-
-  const selo = criarElemento('div', `selo-situacao ${severidade}`);
-  selo.title = rotulo;
-  selo.append(
-    criarPontoDeSituacao(severidade),
-    criarElemento('span', 'situacao-resumo', rotulo),
-    criarBotaoDeAtualizarStatusDoBancoLocal(idDoBanco),
+  const severidade = severidadeDe(situacao);
+  const atualidade = atualidadeDaVerificacao(situacao.verificadoEm, validadeDaSituacaoMs());
+  const texto = atualidade.aviso
+    ? `${textos[severidade]} · ${atualidade.aviso}`
+    : textos[severidade];
+  return montarSeloDeServico(
+    severidade,
+    severidade,
+    texto,
+    `${explicacoes[severidade]}. ${atualidade.title}.`,
+    criarBotaoDeVerificarDeNovo(recarregar, false),
   );
-  return selo;
 }
 
 /**
@@ -2784,7 +3158,7 @@ function criarSeloDeSituacaoDoBancoLocal(situacao, idDoBanco) {
  * esquerda, colorida pela mesma severidade do selo. Sem biblioteca de
  * gráfico — é uma faixa de status, não um plot de eixos.
  */
-function criarGraficoDeUptimeDoBancoLocal(historico) {
+function criarGraficoDeUptime(historico, severidadeDe, explicacoes) {
   const grafico = criarElemento('div', 'grafico-uptime');
 
   if (!historico || historico.length === 0) {
@@ -2793,193 +3167,76 @@ function criarGraficoDeUptimeDoBancoLocal(historico) {
   }
 
   for (const amostra of historico) {
-    const severidade = severidadeDaAmostra(amostra);
+    const severidade = severidadeDe(amostra);
     const barra = criarElemento('span', `barra-uptime ${severidade}`);
     const horario = new Date(amostra.em).toLocaleString('pt-BR');
-    barra.title = `${horario} — ${ROTULOS_DE_SEVERIDADE_DO_BANCO[severidade]}`;
+    barra.title = `${horario} — ${explicacoes[severidade]}`;
     grafico.append(barra);
   }
 
   return grafico;
 }
 
-/** Botão que força uma nova checagem de situação do banco, fora do intervalo automático. */
-function criarBotaoDeAtualizarStatusDoBancoLocal(idDoBanco) {
-  const botao = criarBotaoDeIcone('btn tiny', ICONES.recarregar, 'Atualizar status agora', () =>
-    executarAcaoDoSistema(() => carregarSituacaoDoBancoLocal(idDoBanco), botao),
+/** Bloco de situação de um serviço: selo (com o botão de verificar de novo) e gráfico de uptime. */
+function criarBlocoDeSituacaoDeServico(configuracaoDoSelo) {
+  const { situacao, severidadeDe, explicacoes } = configuracaoDoSelo;
+  const bloco = criarElemento('div', 'situacao-banco-local');
+  bloco.append(
+    criarSeloDeServico(configuracaoDoSelo),
+    criarGraficoDeUptime(situacao?.historico, severidadeDe, explicacoes),
   );
-  return botao;
+  return bloco;
 }
 
-/** Bloco de situação do banco local: selo, botão de forçar atualização e gráfico de uptime. */
 function criarBlocoDeSituacaoDoBancoLocal(banco) {
-  const situacao = estado.situacoesDeBancosLocais[banco.id];
-
-  const bloco = criarElemento('div', 'situacao-banco-local');
-  bloco.append(
-    criarSeloDeSituacaoDoBancoLocal(situacao, banco.id),
-    criarGraficoDeUptimeDoBancoLocal(situacao?.historico),
-  );
-  return bloco;
+  return criarBlocoDeSituacaoDeServico({
+    situacao: estado.situacoesDeBancosLocais[banco.id],
+    severidadeDe: severidadeDaAmostra,
+    textos: TEXTOS_DE_SERVICO_LOCAL,
+    explicacoes: ROTULOS_DE_SEVERIDADE_DO_BANCO,
+    emAndamento: estado.acoesEmAndamento[`banco-local:${banco.id}`],
+    recarregar: () => carregarSituacaoDoBancoLocal(banco.id),
+  });
 }
 
-/**
- * Selo de situação da base local: "Verificando…" até a primeira resposta da
- * checagem, depois reflete os dois níveis — serviço do WildFly de pé e
- * `localhost:8080` respondendo HTTP 200.
- */
-function criarSeloDeSituacaoDaBaseLocal(situacao, idDaBase) {
-  if (!situacao) {
-    const selo = criarElemento('div', 'selo-situacao atencao');
-    selo.append(
-      criarPontoDeSituacao('atencao'),
-      criarElemento('span', 'situacao-resumo', 'Verificando…'),
-      criarBotaoDeAtualizarStatusDaBaseLocal(idDaBase),
-    );
-    return selo;
-  }
-
-  const severidade = severidadeDaAmostraDaBase(situacao);
-  const rotulo = ROTULOS_DE_SEVERIDADE_DA_BASE[severidade];
-
-  const selo = criarElemento('div', `selo-situacao ${severidade}`);
-  selo.title = rotulo;
-  selo.append(
-    criarPontoDeSituacao(severidade),
-    criarElemento('span', 'situacao-resumo', rotulo),
-    criarBotaoDeAtualizarStatusDaBaseLocal(idDaBase),
-  );
-  return selo;
-}
-
-/**
- * Gráfico de uptime da base local: uma barra por amostra do histórico, mesma
- * lógica do gráfico do banco local, colorida pela severidade do serviço.
- */
-function criarGraficoDeUptimeDaBaseLocal(historico) {
-  const grafico = criarElemento('div', 'grafico-uptime');
-
-  if (!historico || historico.length === 0) {
-    grafico.append(criarElemento('span', 'grafico-uptime-vazio', 'Sem histórico ainda'));
-    return grafico;
-  }
-
-  for (const amostra of historico) {
-    const severidade = severidadeDaAmostraDaBase(amostra);
-    const barra = criarElemento('span', `barra-uptime ${severidade}`);
-    const horario = new Date(amostra.em).toLocaleString('pt-BR');
-    barra.title = `${horario} — ${ROTULOS_DE_SEVERIDADE_DA_BASE[severidade]}`;
-    grafico.append(barra);
-  }
-
-  return grafico;
-}
-
-/** Botão que força uma nova checagem de situação da base, fora do intervalo automático. */
-function criarBotaoDeAtualizarStatusDaBaseLocal(idDaBase) {
-  const botao = criarBotaoDeIcone('btn tiny', ICONES.recarregar, 'Atualizar status agora', () =>
-    executarAcaoDoSistema(() => carregarSituacaoDaBaseLocal(idDaBase), botao),
-  );
-  return botao;
-}
-
-/** Bloco de situação da base local: selo, botão de forçar atualização e gráfico de uptime. */
 function criarBlocoDeSituacaoDaBaseLocal(base) {
-  const situacao = estado.situacoesDeBasesLocais[base.id];
-
-  const bloco = criarElemento('div', 'situacao-banco-local');
-  bloco.append(
-    criarSeloDeSituacaoDaBaseLocal(situacao, base.id),
-    criarGraficoDeUptimeDaBaseLocal(situacao?.historico),
-  );
-  return bloco;
+  return criarBlocoDeSituacaoDeServico({
+    situacao: estado.situacoesDeBasesLocais[base.id],
+    severidadeDe: severidadeDaAmostraDaBase,
+    textos: TEXTOS_DE_SERVICO_LOCAL,
+    explicacoes: ROTULOS_DE_SEVERIDADE_DA_BASE,
+    emAndamento: estado.acoesEmAndamento[`base-local:${base.id}`],
+    recarregar: () => carregarSituacaoDaBaseLocal(base.id),
+  });
 }
 
 /**
  * Severidade da situação de uma base de cliente: só a URL cadastrada responde
  * ou não, dentro do tempo limite configurado — sem porta de management
- * separada como na base local, então só há dois níveis (sem "atencao"
- * intermediário, que aqui fica reservado ao estado "Verificando…").
+ * separada como na base local, então só há dois níveis.
  */
 function severidadeDaAmostraDaBaseDoCliente(amostra) {
   return amostra.urlOk ? 'ok' : 'erro';
 }
 
-const ROTULOS_DE_SEVERIDADE_DA_BASE_DO_CLIENTE = {
+const TEXTOS_DA_BASE_DO_CLIENTE = {
   ok: 'Operacional',
   erro: 'Não responde',
 };
 
-/** Botão que força uma nova checagem de situação da base do cliente, fora do intervalo automático. */
-function criarBotaoDeAtualizarStatusDaBaseDoCliente(idDoCliente, idDaBase) {
-  const botao = criarBotaoDeIcone('btn tiny', ICONES.recarregar, 'Atualizar status agora', () =>
-    executarAcaoDoSistema(() => carregarSituacaoDaBaseDoCliente(idDoCliente, idDaBase), botao),
-  );
-  return botao;
-}
+const ROTULOS_DE_SEVERIDADE_DA_BASE_DO_CLIENTE = {
+  ok: 'Operacional: a URL cadastrada respondeu',
+  erro: 'Não responde: a URL cadastrada não respondeu dentro do tempo limite',
+};
 
-/**
- * Selo de situação da base de cliente: "Verificando…" até a primeira resposta
- * da checagem, depois reflete se a URL cadastrada respondeu dentro do tempo
- * limite configurado.
- */
-function criarSeloDeSituacaoDaBaseDoCliente(situacao, idDoCliente, idDaBase) {
-  if (!situacao) {
-    const selo = criarElemento('div', 'selo-situacao atencao');
-    selo.append(
-      criarPontoDeSituacao('atencao'),
-      criarElemento('span', 'situacao-resumo', 'Verificando…'),
-      criarBotaoDeAtualizarStatusDaBaseDoCliente(idDoCliente, idDaBase),
-    );
-    return selo;
-  }
-
-  const severidade = severidadeDaAmostraDaBaseDoCliente(situacao);
-  const rotulo = ROTULOS_DE_SEVERIDADE_DA_BASE_DO_CLIENTE[severidade];
-
-  const selo = criarElemento('div', `selo-situacao ${severidade}`);
-  selo.title = rotulo;
-  selo.append(
-    criarPontoDeSituacao(severidade),
-    criarElemento('span', 'situacao-resumo', rotulo),
-    criarBotaoDeAtualizarStatusDaBaseDoCliente(idDoCliente, idDaBase),
-  );
-  return selo;
-}
-
-/**
- * Gráfico de uptime da base de cliente: uma barra por amostra do histórico,
- * mesma lógica dos gráficos de banco/base locais.
- */
-function criarGraficoDeUptimeDaBaseDoCliente(historico) {
-  const grafico = criarElemento('div', 'grafico-uptime');
-
-  if (!historico || historico.length === 0) {
-    grafico.append(criarElemento('span', 'grafico-uptime-vazio', 'Sem histórico ainda'));
-    return grafico;
-  }
-
-  for (const amostra of historico) {
-    const severidade = severidadeDaAmostraDaBaseDoCliente(amostra);
-    const barra = criarElemento('span', `barra-uptime ${severidade}`);
-    const horario = new Date(amostra.em).toLocaleString('pt-BR');
-    barra.title = `${horario} — ${ROTULOS_DE_SEVERIDADE_DA_BASE_DO_CLIENTE[severidade]}`;
-    grafico.append(barra);
-  }
-
-  return grafico;
-}
-
-/** Bloco de situação da base de cliente: selo, botão de forçar atualização e gráfico de uptime. */
 function criarBlocoDeSituacaoDaBaseDoCliente(idDoCliente, base) {
-  const situacao = estado.situacoesDeBasesDeClientes[base.id];
-
-  const bloco = criarElemento('div', 'situacao-banco-local');
-  bloco.append(
-    criarSeloDeSituacaoDaBaseDoCliente(situacao, idDoCliente, base.id),
-    criarGraficoDeUptimeDaBaseDoCliente(situacao?.historico),
-  );
-  return bloco;
+  return criarBlocoDeSituacaoDeServico({
+    situacao: estado.situacoesDeBasesDeClientes[base.id],
+    severidadeDe: severidadeDaAmostraDaBaseDoCliente,
+    textos: TEXTOS_DA_BASE_DO_CLIENTE,
+    explicacoes: ROTULOS_DE_SEVERIDADE_DA_BASE_DO_CLIENTE,
+    recarregar: () => carregarSituacaoDaBaseDoCliente(idDoCliente, base.id),
+  });
 }
 
 function criarLinhaDeBaseLocal(base) {
@@ -2988,9 +3245,16 @@ function criarLinhaDeBaseLocal(base) {
   const informacoes = criarElemento('div', 'recurso-info');
   informacoes.append(
     criarElemento('p', 'recurso-nome', base.nome),
-    criarElemento('p', 'recurso-caminho', base.caminhoWildfly),
+    criarElemento(
+      'p',
+      'recurso-caminho',
+      base.container ? `Container: ${base.container}` : base.caminhoWildfly,
+    ),
     criarElemento('p', 'recurso-caminho', `Porta: ${base.porta}`),
   );
+  if (base.usuario || base.senha) {
+    informacoes.append(criarLinhaDeCredencial(base.id, base.usuario, base.senha));
+  }
   if (situacao?.versaoDaPlataforma) {
     informacoes.append(
       criarElemento('p', 'recurso-caminho', `Versão: ${situacao.versaoDaPlataforma}`),
@@ -3014,6 +3278,7 @@ function criarLinhaDeBancoLocal(banco) {
   const informacoes = criarElemento('div', 'recurso-info');
   informacoes.append(
     criarElemento('p', 'recurso-nome', banco.container),
+    criarElemento('p', 'recurso-caminho', ROTULOS_DE_SGBD[banco.sgbd] ?? banco.sgbd),
     criarLinhaDeUrl(`${banco.host}:${banco.porta}/${banco.nomeDoServico}`),
     criarLinhaDeCredencial(banco.id, banco.usuario, banco.senha),
   );
@@ -3031,35 +3296,92 @@ function criarLinhaDeBancoLocal(banco) {
   return linha;
 }
 
+/** Seção de recursos locais com o botão de criar em container ao lado do de cadastrar. */
+function comBotaoDeCriarEmContainer(secao) {
+  const cabecalho = secao.querySelector('.secao-cabecalho');
+  const acoes = criarElemento('div', 'secao-cabecalho-acoes');
+  acoes.append(
+    cabecalho.lastElementChild,
+    criarBotaoDeIcone(
+      'btn tiny',
+      ICONES.caixa,
+      'Criar em container',
+      abrirModalDeCriacaoEmContainer,
+    ),
+  );
+  cabecalho.append(acoes);
+  return secao;
+}
+
+const SELETOR_DE_CONTROLES = 'button, a[href], input, select, textarea, summary';
+
+/**
+ * Redesenha `container` devolvendo o foco ao controle na mesma posição. O tique da
+ * execução automática recria as linhas: sem isso, quem navega pelo teclado perde o
+ * lugar a cada verificação.
+ */
+function redesenharMantendoFoco(container, redesenhar) {
+  const controles = () => [...container.querySelectorAll(SELETOR_DE_CONTROLES)];
+  const focado = document.activeElement;
+  const posicao = container.contains(focado) ? controles().indexOf(focado) : -1;
+  redesenhar();
+  // Só quando o foco se perdeu: o próprio redesenho pode já tê-lo devolvido (anotações).
+  if (posicao < 0 || container.contains(document.activeElement)) return;
+  // O controle da mesma posição, ou o vizinho mais próximo que aceite foco.
+  const candidatos = controles();
+  const ordem = [...candidatos.slice(posicao), ...candidatos.slice(0, posicao).reverse()];
+  ordem.find((controle) => !controle.disabled)?.focus();
+}
+
 function renderizarLocal() {
+  redesenharMantendoFoco(elementos.visualizacaoLocal, desenharLocal);
+}
+
+function desenharLocal() {
   elementos.secaoBasesLocais.replaceChildren(
-    criarSecaoDeRecursos({
-      titulo: 'Bases',
-      rotuloDoBotao: 'Adicionar base',
-      aoAdicionar: abrirModalDeCadastroDeBaseLocal,
-      linhas: estado.basesLocais.map(criarLinhaDeBaseLocal),
-      mensagemVazia: 'Nenhuma base local cadastrada.',
-    }),
+    comBotaoDeCriarEmContainer(
+      criarSecaoDeRecursos({
+        titulo: 'Bases',
+        rotuloDoBotao: 'Adicionar base',
+        aoAdicionar: abrirModalDeCadastroDeBaseLocal,
+        linhas: estado.basesLocais.map(criarLinhaDeBaseLocal),
+        mensagemVazia: 'Nenhuma base local cadastrada.',
+      }),
+    ),
   );
 
   elementos.secaoBancosLocais.replaceChildren(
-    criarSecaoDeRecursos({
-      titulo: 'Bancos de dados',
-      rotuloDoBotao: 'Adicionar banco',
-      aoAdicionar: abrirModalDeCadastroDeBancoLocal,
-      linhas: estado.bancosLocais.map(criarLinhaDeBancoLocal),
-      mensagemVazia: 'Nenhum banco de dados local cadastrado.',
-    }),
+    comBotaoDeCriarEmContainer(
+      criarSecaoDeRecursos({
+        titulo: 'Bancos de dados',
+        rotuloDoBotao: 'Adicionar banco',
+        aoAdicionar: abrirModalDeCadastroDeBancoLocal,
+        linhas: estado.bancosLocais.map(criarLinhaDeBancoLocal),
+        mensagemVazia: 'Nenhum banco de dados local cadastrado.',
+      }),
+    ),
   );
+}
+
+/**
+ * Consulta a situação de um serviço e grava em `situacoes[id]` com `verificadoEm`. Na
+ * falha, o último estado conhecido (e o histórico de uptime) fica, marcado com
+ * `erroDeVerificacao`: o selo diz "Não foi possível verificar" em vez de "Verificando…"
+ * para sempre.
+ */
+async function atualizarSituacaoDeServico(situacoes, id, consultar) {
+  try {
+    situacoes[id] = { ...(await consultar()), verificadoEm: Date.now() };
+  } catch (erro) {
+    situacoes[id] = { ...situacoes[id], erroDeVerificacao: erro.message };
+  }
 }
 
 /** Busca a situação de um banco local e só redesenha se a resposta ainda for relevante. */
 async function carregarSituacaoDoBancoLocal(idDoBanco) {
-  try {
-    estado.situacoesDeBancosLocais[idDoBanco] = await api.situacaoDoBancoLocal(idDoBanco);
-  } catch {
-    delete estado.situacoesDeBancosLocais[idDoBanco];
-  }
+  await atualizarSituacaoDeServico(estado.situacoesDeBancosLocais, idDoBanco, () =>
+    api.situacaoDoBancoLocal(idDoBanco),
+  );
 
   if (estado.bancosLocais.some((banco) => banco.id === idDoBanco)) {
     renderizarLocal();
@@ -3075,11 +3397,9 @@ function carregarSituacoesDosBancosLocais() {
 
 /** Busca a situação de uma base local e só redesenha se a resposta ainda for relevante. */
 async function carregarSituacaoDaBaseLocal(idDaBase) {
-  try {
-    estado.situacoesDeBasesLocais[idDaBase] = await api.situacaoDaBaseLocal(idDaBase);
-  } catch {
-    delete estado.situacoesDeBasesLocais[idDaBase];
-  }
+  await atualizarSituacaoDeServico(estado.situacoesDeBasesLocais, idDaBase, () =>
+    api.situacaoDaBaseLocal(idDaBase),
+  );
 
   if (estado.basesLocais.some((base) => base.id === idDaBase)) {
     renderizarLocal();
@@ -3095,17 +3415,12 @@ function carregarSituacoesDasBasesLocais() {
 
 /** Busca a situação de uma base de cliente e só redesenha se a resposta ainda for relevante. */
 async function carregarSituacaoDaBaseDoCliente(idDoCliente, idDaBase) {
-  try {
-    estado.situacoesDeBasesDeClientes[idDaBase] = await api.situacaoDaBaseDoCliente(
-      idDoCliente,
-      idDaBase,
-    );
-  } catch {
-    delete estado.situacoesDeBasesDeClientes[idDaBase];
-  }
+  await atualizarSituacaoDeServico(estado.situacoesDeBasesDeClientes, idDaBase, () =>
+    api.situacaoDaBaseDoCliente(idDoCliente, idDaBase),
+  );
 
   if (estado.idSelecionado === idDoCliente) {
-    renderizarDetalhe();
+    redesenharMantendoFoco(elementos.detalhe, renderizarDetalhe);
   }
 }
 
@@ -3215,9 +3530,11 @@ function dataIsoDeHoje(deslocamentoEmDias = 0) {
  * Cache da situação do dia (cliente + data) no Experience — cada consulta
  * dispara automação real no navegador do ERP (lenta, e pede pra tela da
  * Agenda de Recursos estar aberta lá). Sem cache, reabrir o mesmo dia
- * repetiria a mesma consulta à toa.
+ * repetiria a mesma consulta à toa. Cada entrada vale poucos minutos: reabrir a aba
+ * ou o dia depois disso consulta de novo, sem marca de ação do usuário (não abre login).
  */
 const cacheSituacaoDoDia = new Map();
+const VALIDADE_DA_SITUACAO_DO_DIA_MS = 5 * 60_000;
 
 /**
  * Consulta (com cache) a situação de um cliente num dia no Experience.
@@ -3229,23 +3546,25 @@ const cacheSituacaoDoDia = new Map();
  */
 function consultarSituacaoDoDia(codparc, dia, forcar = false, sinal = undefined) {
   const chave = `${codparc}|${dia}`;
-  if (forcar) {
+  const guardada = cacheSituacaoDoDia.get(chave);
+  if (forcar || (guardada && Date.now() - guardada.em > VALIDADE_DA_SITUACAO_DO_DIA_MS)) {
     cacheSituacaoDoDia.delete(chave);
   }
   if (!cacheSituacaoDoDia.has(chave)) {
     const consulta = api
       .situacaoDoDiaNoExperience(codparc, dia, sinal)
+      .then((resultado) => ({ ...resultado, verificadoEm: Date.now() }))
       .catch((erro) =>
         erro.name === 'AbortError' ? { cancelada: true } : { falhou: true, mensagem: erro.message },
       );
-    cacheSituacaoDoDia.set(chave, consulta);
+    cacheSituacaoDoDia.set(chave, { consulta, em: Date.now() });
     sinal?.addEventListener('abort', () => {
-      if (cacheSituacaoDoDia.get(chave) === consulta) {
+      if (cacheSituacaoDoDia.get(chave)?.consulta === consulta) {
         cacheSituacaoDoDia.delete(chave);
       }
     });
   }
-  return cacheSituacaoDoDia.get(chave);
+  return cacheSituacaoDoDia.get(chave).consulta;
 }
 
 /** Os botões de atualizar da agenda trazem tudo novo: situação e cadastros guardados no servidor. */
@@ -3258,17 +3577,27 @@ async function descartarCachesDaSituacao() {
  * Selo + sub-bloco de situação de um evento no Experience, com botão de
  * atualizar ao lado. Três estados: sem tarefa aberta (vermelho), tarefa
  * aberta (amarelo) e OS já lançada (verde, com o número, horários e
- * "Tarefas Realizadas"). Começa neutro ("verificando…") pra não travar a
- * lista inteira esperando o Experience responder.
+ * "Tarefas Realizadas"). Começa neutro ("Verificando…") pra não travar a
+ * lista inteira esperando o Experience responder; consulta que falhou fica
+ * neutra ("Não foi possível verificar"), para não se passar por "sem tarefa".
+ * O `title` diz a hora da verificação.
  */
 function anexarSituacaoDoEvento(linhaHorario, evento, dia, forcarNaAbertura, sinal) {
   const { codparc } = evento;
-  const selo = criarElemento('span', 'selo-situacao', 'Verificando situação no Experience…');
+  const selo = criarElemento('span', 'selo-situacao');
+  const textoDoSelo = criarElemento('span', null, 'Verificando situação no Experience…');
+  selo.append(criarPontoDeSituacao('verificando'), textoDoSelo);
+  const marcarSelo = (severidade, texto, title) => {
+    selo.className = severidade ? `selo-situacao ${severidade}` : 'selo-situacao';
+    selo.firstChild.className = `ponto-situacao ${severidade || 'verificando'}`;
+    textoDoSelo.textContent = texto;
+    selo.title = title;
+  };
   const botaoAtualizar = criarBotaoDeIcone(
     'btn tiny ghost',
     ICONES.recarregar,
     'Atualizar situação no Experience',
-    () => executarAcaoDoSistema(() => carregar(true), botaoAtualizar),
+    () => comBotaoOcupado(botaoAtualizar, null, () => carregar(true)),
   );
   linhaHorario.append(selo, botaoAtualizar);
 
@@ -3277,9 +3606,7 @@ function anexarSituacaoDoEvento(linhaHorario, evento, dia, forcarNaAbertura, sin
   let botaoLancarOs = null;
 
   async function carregar(forcar) {
-    selo.className = 'selo-situacao';
-    selo.textContent = 'Verificando situação no Experience…';
-    selo.title = '';
+    marcarSelo('', 'Verificando situação no Experience…', '');
     if (subbloco) {
       subbloco.remove();
       subbloco = null;
@@ -3302,25 +3629,22 @@ function anexarSituacaoDoEvento(linhaHorario, evento, dia, forcarNaAbertura, sin
       return;
     }
     if (resultado.falhou) {
-      selo.classList.add('erro');
-      selo.textContent = 'Não verifiquei a situação no Experience';
-      selo.title = resultado.mensagem;
+      marcarSelo(
+        'neutro',
+        'Não foi possível verificar no Experience',
+        `${resultado.mensagem} Use o botão ao lado para tentar de novo.`,
+      );
       return;
     }
 
     const faps = resultado.faps.join(', ');
+    const verificadoAs = ` · verificado às ${horaCurta(resultado.verificadoEm)}`;
     const situacao = resultado.situacao;
     if (situacao.tipo === 'os-lancada') {
-      selo.classList.add('ok');
-      selo.textContent = `OS nº ${situacao.numeroOs}`;
-      selo.title = `FAP ${faps}`;
+      marcarSelo('ok', `OS nº ${situacao.numeroOs}`, `FAP ${faps}${verificadoAs}`);
       if (situacao.status) {
         const classeDeCor = atribuirCoresAosStatus([situacao.status]).get(situacao.status);
-        seloStatus = criarElemento(
-          'span',
-          `selo-situacao selo-status-os ${classeDeCor}`,
-          situacao.status,
-        );
+        seloStatus = criarSeloDeStatusDeOs(situacao.status, classeDeCor);
         selo.after(seloStatus);
       }
 
@@ -3351,9 +3675,7 @@ function anexarSituacaoDoEvento(linhaHorario, evento, dia, forcarNaAbertura, sin
         linhaHorario.after(subbloco);
       }
     } else if (situacao.tipo === 'tarefa-aberta') {
-      selo.classList.add('atencao');
-      selo.textContent = 'Tarefa aberta no Experience';
-      selo.title = `FAP ${faps}`;
+      marcarSelo('atencao', 'Tarefa aberta no Experience', `FAP ${faps}${verificadoAs}`);
       botaoLancarOs = criarElemento('button', 'btn tiny', 'Lançar OS');
       botaoLancarOs.type = 'button';
       botaoLancarOs.addEventListener('click', () =>
@@ -3361,9 +3683,8 @@ function anexarSituacaoDoEvento(linhaHorario, evento, dia, forcarNaAbertura, sin
       );
       selo.after(botaoLancarOs);
     } else {
-      selo.classList.add('erro');
-      selo.textContent = 'Sem tarefa aberta no Experience';
-      selo.title = resultado.faps.length ? `FAP ${faps}` : 'Cliente sem FAP de implantação.';
+      const origem = resultado.faps.length ? `FAP ${faps}` : 'Cliente sem FAP de implantação';
+      marcarSelo('erro', 'Sem tarefa aberta no Experience', `${origem}${verificadoAs}`);
     }
   }
 
@@ -3815,7 +4136,12 @@ const ESPERA_PARA_LIBERAR_DOWNLOAD_MS = 60_000;
 const DIMENSOES_DA_JANELA_DE_PREVIA = 'width=1100,height=850';
 
 function enderecoDoAnexoDaDs(codigo, anexo) {
-  const parametros = new URLSearchParams({ origem: anexo.origem, nome: anexo.nome });
+  // Aberto por clique, num link ou janela de prévia: a marca da ação vai na query.
+  const parametros = new URLSearchParams({
+    origem: anexo.origem,
+    nome: anexo.nome,
+    [PARAMETRO_DA_ACAO_DO_USUARIO]: '1',
+  });
   if (anexo.origem === 'sistema') {
     parametros.set('nuAttach', anexo.nuAttach);
     parametros.set('chave', anexo.chave);
@@ -3855,26 +4181,25 @@ function abrirPreviaDoAnexoDaDs(codigo, anexo) {
   if (!janela) throw new Error('A janela da prévia foi bloqueada.');
 }
 
-/** PDF e imagem abrem na janela de prévia; o resto vai direto para Downloads. */
+/** PDF, imagem e vídeo abrem na janela de prévia; o resto vai direto para Downloads. */
 function criarItemDeAnexoDaDs(codigo, anexo) {
   const item = criarElemento('li', 'anexo-ds');
   const erro = criarElemento('span', 'erro-formulario');
   erro.hidden = true;
-  const botao = criarBotao('btn tiny ghost', anexo.nome, async () => {
-    erro.hidden = true;
-    botao.disabled = true;
-    try {
-      if (anexo.previsualizavel) abrirPreviaDoAnexoDaDs(codigo, anexo);
-      else salvarArquivoDoAnexo(await buscarArquivoDoAnexoDaDs(codigo, anexo), anexo.nome);
-    } catch (falha) {
-      erro.textContent = falha.message;
-      erro.hidden = false;
-    } finally {
-      botao.disabled = false;
-    }
-  });
+  const botao = criarBotao('btn tiny ghost', anexo.nome, () =>
+    comBotaoOcupado(botao, 'Abrindo…', async () => {
+      erro.hidden = true;
+      try {
+        if (anexo.previsualizavel) abrirPreviaDoAnexoDaDs(codigo, anexo);
+        else salvarArquivoDoAnexo(await buscarArquivoDoAnexoDaDs(codigo, anexo), anexo.nome);
+      } catch (falha) {
+        erro.textContent = falha.message;
+        erro.hidden = false;
+      }
+    }),
+  );
   botao.title = anexo.previsualizavel
-    ? 'Ver o arquivo numa janela própria'
+    ? 'Ver ou tocar o arquivo numa janela própria'
     : 'Baixar para a pasta Downloads';
   const detalhes = [anexo.descricao, anexo.usuario, anexo.data].filter(Boolean).join(' · ');
   item.append(botao);
@@ -4298,7 +4623,9 @@ async function atualizarAgendaGeral() {
   const { de, ate } = limitesDoMesCliente(widgetAgendaGeral.mes);
   try {
     await comCarregamentoNaArea(widgetAgendaGeral.elemento, async () => {
-      await api.consultarAgenda(de, ate);
+      // Abrir a aba, trocar o mês, Atualizar e criar ocorrência são cliques: com a sessão
+      // caída, a janela de login abre. A agenda do cadastro do cliente não abre janela.
+      await api.consultarAgenda(de, ate, true);
       await widgetAgendaGeral.carregar();
     });
   } catch (erro) {
@@ -4374,25 +4701,52 @@ async function salvarOcorrencia(evento) {
     return;
   }
 
-  elementos.botaoSalvarOcorrencia.disabled = true;
-  elementos.botaoSalvarOcorrencia.textContent = 'Lançando…';
+  await comBotaoOcupado(elementos.botaoSalvarOcorrencia, 'Lançando…', () =>
+    comModalTravado(elementos.modalOcorrencia, elementos.botaoCancelarOcorrencia, async () => {
+      try {
+        const { mensagem } = await api.lancarOcorrencia({
+          inicio,
+          fim,
+          motivo: elementos.campoMotivoOcorrencia.value,
+          observacao: elementos.campoObservacaoOcorrencia.value,
+        });
+        elementos.modalOcorrencia.close();
+        exibirAviso(mensagem);
+        // Leva a grade ao início da ocorrência e busca o mês ao vivo, para ela aparecer.
+        widgetAgendaGeral.selecionarDia(inicio.slice(0, 10));
+        await atualizarAgendaGeral();
+      } catch (erro) {
+        exibirErroDoModal(elementos.modalOcorrencia, elementos.erroOcorrencia, erro.message);
+      }
+    }),
+  );
+}
+
+/**
+ * Um anúncio só: com o modal aberto, o erro fica no formulário (`role=alert`); se ele já
+ * foi fechado (Esc escapou da trava), vai para o aviso.
+ */
+function exibirErroDoModal(modal, elementoDeErro, mensagem) {
+  if (modal.open) {
+    exibirErro(elementoDeErro, mensagem);
+  } else {
+    exibirAviso(mensagem, 'erro');
+  }
+}
+
+/**
+ * Enquanto a requisição do modal roda, Cancelar e Esc não o fecham: o erro que viesse
+ * depois ficaria num formulário que ninguém vê mais.
+ */
+async function comModalTravado(modal, botaoCancelar, acao) {
+  const impedirEsc = (evento) => evento.preventDefault();
+  modal.addEventListener('cancel', impedirEsc);
+  botaoCancelar.disabled = true;
   try {
-    const { mensagem } = await api.lancarOcorrencia({
-      inicio,
-      fim,
-      motivo: elementos.campoMotivoOcorrencia.value,
-      observacao: elementos.campoObservacaoOcorrencia.value,
-    });
-    elementos.modalOcorrencia.close();
-    exibirAviso(mensagem);
-    // Leva a grade ao início da ocorrência e busca o mês ao vivo, para ela aparecer.
-    widgetAgendaGeral.selecionarDia(inicio.slice(0, 10));
-    await atualizarAgendaGeral();
-  } catch (erro) {
-    exibirErro(elementos.erroOcorrencia, erro.message);
-    elementos.botaoSalvarOcorrencia.disabled = false;
+    return await acao();
   } finally {
-    elementos.botaoSalvarOcorrencia.textContent = 'Lançar';
+    modal.removeEventListener('cancel', impedirEsc);
+    botaoCancelar.disabled = false;
   }
 }
 
@@ -4423,7 +4777,7 @@ function abrirModalDeLancarOs(evento, dia, aoConcluir) {
   const duracao = minutosDoHorario(fim) - minutosDoHorario(inicio);
   elementos.descricaoLancarOs.textContent =
     `${formatarDiaDeOs(dia)} · ${evento.nomeparc || evento.codparc}. ` +
-    'Lançada na Experience sobre a tarefa aberta do dia, em nome do usuário da sessão.';
+    'Lançada no Experience sobre a tarefa aberta do dia, em nome do usuário da sessão.';
   elementos.campoInicioOs.value = inicio;
   elementos.campoFimOs.value = fim;
   elementos.campoIntervaloOs.value = duracao > MINUTOS_SEM_INTERVALO ? '01:00' : '00:00';
@@ -4441,34 +4795,35 @@ async function salvarLancamentoDeOs(evento) {
   evento.preventDefault();
   limparErro(elementos.erroLancarOs);
   if (!elementos.campoTarefasOs.value.trim()) {
-    exibirErro(elementos.erroLancarOs, 'Descreva as tarefas realizadas.');
+    exibirErro(elementos.erroLancarOs, 'Descreva as tarefas realizadas.', elementos.campoTarefasOs);
     return;
   }
 
-  elementos.botaoSalvarLancarOs.disabled = true;
-  elementos.botaoSalvarLancarOs.textContent = 'Lançando…';
-  try {
-    const { numeroOs, avisoDoAceite } = await api.lancarOs({
-      ...lancamentoDeOsEmAndamento,
-      horaInicio: elementos.campoInicioOs.value,
-      horaFim: elementos.campoFimOs.value,
-      intervalo: elementos.campoIntervaloOs.value,
-      tipo: elementos.campoTipoOs.value,
-      tarefasRealizadas: elementos.campoTarefasOs.value,
-      enviarParaAceite: elementos.campoAceiteOs.checked,
-    });
-    elementos.modalLancarOs.close();
-    exibirAviso(
-      avisoDoAceite ? `OS nº ${numeroOs} lançada. ${avisoDoAceite}` : `OS nº ${numeroOs} lançada.`,
-      avisoDoAceite ? 'erro' : 'sucesso',
-    );
-    await aoLancarOs?.();
-  } catch (erro) {
-    exibirErro(elementos.erroLancarOs, erro.message);
-    elementos.botaoSalvarLancarOs.disabled = false;
-  } finally {
-    elementos.botaoSalvarLancarOs.textContent = 'Lançar na Experience';
-  }
+  await comBotaoOcupado(elementos.botaoSalvarLancarOs, 'Lançando…', () =>
+    comModalTravado(elementos.modalLancarOs, elementos.botaoCancelarLancarOs, async () => {
+      try {
+        const { numeroOs, avisoDoAceite } = await api.lancarOs({
+          ...lancamentoDeOsEmAndamento,
+          horaInicio: elementos.campoInicioOs.value,
+          horaFim: elementos.campoFimOs.value,
+          intervalo: elementos.campoIntervaloOs.value,
+          tipo: elementos.campoTipoOs.value,
+          tarefasRealizadas: elementos.campoTarefasOs.value,
+          enviarParaAceite: elementos.campoAceiteOs.checked,
+        });
+        elementos.modalLancarOs.close();
+        exibirAviso(
+          avisoDoAceite
+            ? `OS nº ${numeroOs} lançada. ${avisoDoAceite}`
+            : `OS nº ${numeroOs} lançada.`,
+          avisoDoAceite ? 'erro' : 'sucesso',
+        );
+        await aoLancarOs?.();
+      } catch (erro) {
+        exibirErroDoModal(elementos.modalLancarOs, elementos.erroLancarOs, erro.message);
+      }
+    }),
+  );
 }
 
 /* ---------------------------------- OS ------------------------------------ */
@@ -4482,7 +4837,7 @@ function formatarDiaDeOs(dia) {
 
 const MINUTOS_POR_HORA = 60;
 
-/* `diff_time` da Experience: `HH:MM`, com as horas podendo passar de 24 e segundos opcionais. */
+/* `diff_time` do Experience: `HH:MM`, com as horas podendo passar de 24 e segundos opcionais. */
 const FORMATO_DE_HORAS_DA_OS = /^(\d+):(\d{2})(?::\d{2})?$/;
 
 /** `'08:30'` -> 510. Vazio ou fora do formato vale 0: a OS fica fora da soma, sem inventar horas. */
@@ -4499,15 +4854,19 @@ function formatarMinutosComoHoras(minutos) {
   return `${String(horas).padStart(2, '0')}:${resto}`;
 }
 
-/* OS sem status na Experience: agrupada à parte, com um nome legível no agrupador. */
+/* OS sem status no Experience: agrupada à parte, com um nome legível no agrupador. */
 const STATUS_DE_OS_VAZIO = 'Sem status';
 
-/* Posição na paleta `.cor-status-N` do styles.css. Os status conhecidos têm cor fixa. */
+/*
+ * Posição na paleta `.cor-status-N` do styles.css. Os status conhecidos têm cor de estado
+ * (0 = verde, 1 = azul); os demais são categorias e ficam nas cores 4 a 6, para âmbar e
+ * vermelho continuarem querendo dizer atenção e erro.
+ */
 const CORES_FIXAS_DOS_STATUS_DE_OS = new Map([
   ['Concluído', 0],
   ['Gerado', 1],
 ]);
-const QUANTIDADE_DE_CORES_DE_STATUS = 7;
+const CORES_DE_CATEGORIA_DE_STATUS = [4, 5, 6];
 
 function statusDaOs(item) {
   return item.statusAceite || STATUS_DE_OS_VAZIO;
@@ -4534,8 +4893,7 @@ function contarOsPorStatus(itens) {
  * livres na ordem recebida, para dois status do mesmo mês não saírem com a mesma cor.
  */
 function atribuirCoresAosStatus(statuses) {
-  const fixas = new Set(CORES_FIXAS_DOS_STATUS_DE_OS.values());
-  const livres = [...Array(QUANTIDADE_DE_CORES_DE_STATUS).keys()].filter((i) => !fixas.has(i));
+  const livres = CORES_DE_CATEGORIA_DE_STATUS;
   let proximaLivre = 0;
 
   const cores = new Map();
@@ -4545,6 +4903,13 @@ function atribuirCoresAosStatus(statuses) {
     cores.set(status, `cor-status-${indice}`);
   }
   return cores;
+}
+
+/** Selo do status de uma OS: a cor fica no ponto, o texto segue legível em qualquer tema. */
+function criarSeloDeStatusDeOs(status, classeDeCor) {
+  const selo = criarElemento('span', `selo-situacao selo-status-os ${classeDeCor}`);
+  selo.append(criarElemento('span', 'ponto-status'), criarElemento('span', null, status));
+  return selo;
 }
 
 /** Botão de um status: marcado, filtra a lista por ele; vários podem estar marcados. */
@@ -4571,9 +4936,7 @@ function criarLinhaDeOs(item, classeDeCor) {
     criarElemento('p', 'recurso-nome', `OS ${item.numeroSankhya || '(sem número)'} · ${item.tipo}`),
   );
   if (item.statusAceite) {
-    linhaTitulo.append(
-      criarElemento('span', `selo-situacao selo-status-os ${classeDeCor}`, item.statusAceite),
-    );
+    linhaTitulo.append(criarSeloDeStatusDeOs(item.statusAceite, classeDeCor));
   }
   informacoes.append(linhaTitulo);
 
@@ -4746,12 +5109,7 @@ const widgetOsGeral = criarWidgetDeOs({
 
 async function atualizarOsGeral() {
   elementos.avisoShellOs.hidden = true;
-  elementos.botaoAtualizarOs.disabled = true;
-  try {
-    await widgetOsGeral.carregar();
-  } finally {
-    elementos.botaoAtualizarOs.disabled = false;
-  }
+  await comBotaoOcupado(elementos.botaoAtualizarOs, null, () => widgetOsGeral.carregar());
 }
 
 /* ----------------------------- Resumo do dia ------------------------------ */
@@ -4759,7 +5117,7 @@ async function atualizarOsGeral() {
 /*
  * O que pede atenção hoje, junto numa tela: agenda, lembretes, repositórios com pendência
  * grave e versão nova. Só lê o que o painel já tem ou consulta barato (snapshot local,
- * lembretes, situação Git em cache no servidor): nada aqui vai à Experience, ao ERP nem
+ * lembretes, situação Git em cache no servidor): nada aqui vai ao Experience, ao ERP nem
  * às bases dos clientes.
  */
 
@@ -4788,6 +5146,13 @@ function criarSecaoDoResumo(titulo, linhas, mensagemVazia) {
   return secao;
 }
 
+/** Selo de estado com ponto + texto (o ponto repete a cor; o texto é que informa). */
+function criarSeloDeEstado(severidade, texto) {
+  const selo = criarElemento('span', `selo-situacao ${severidade}`);
+  selo.append(criarPontoDeSituacao(severidade), criarElemento('span', null, texto));
+  return selo;
+}
+
 function criarLinhaDoResumo({ titulo, detalhes, selo, acao }) {
   const informacoes = criarElemento('div', 'recurso-info');
   const linhaTitulo = criarElemento('div', 'linha-horario-situacao');
@@ -4813,7 +5178,7 @@ function diaLocalDoInstante(iso) {
 }
 
 /**
- * Eventos de hoje que o alerta da agenda já apontou sem tarefa na Experience. Só com o
+ * Eventos de hoje que o alerta da agenda já apontou sem tarefa no Experience. Só com o
  * alerta ligado: sem ele, os eventos ficam sem selo, não "com tarefa".
  *
  * Só vale o aviso emitido hoje: o da véspera (próximo dia útil) é anterior à tarefa que
@@ -4851,7 +5216,7 @@ function criarLinhaDeEventoDoResumo(evento, semTarefa) {
     titulo: criarTituloDoEvento(evento, titulo),
     detalhes: [horario, descricao !== titulo && descricao],
     selo: [
-      semTarefa && criarElemento('span', 'selo-situacao erro', 'Sem tarefa na Experience'),
+      semTarefa && criarSeloDeEstado('erro', 'Sem tarefa no Experience'),
       funcionalidadeVisivel('agenda.solicitacoes') &&
         evento.solicitacoes?.length &&
         criarElemento('span', 'selo-situacao', `DS ${evento.solicitacoes[0]}`),
@@ -4919,11 +5284,7 @@ function criarLinhaDeRepositorioDoResumo({ cliente, repositorio, situacao }) {
   return criarLinhaDoResumo({
     titulo: `${cliente.nome} › ${nomeDeExibicaoDoRepositorio(repositorio)}`,
     detalhes: situacao.pendencias.map((pendencia) => pendencia.mensagem),
-    selo: criarElemento(
-      'span',
-      `selo-situacao ${situacao.severidade}`,
-      ROTULOS_DE_SEVERIDADE[situacao.severidade],
-    ),
+    selo: criarSeloDeEstado(situacao.severidade, ROTULOS_DE_SEVERIDADE[situacao.severidade]),
     acao: criarBotaoDeIcone('btn tiny', ICONES.seta, 'Abrir no cliente', () =>
       abrirClienteDaBusca(cliente.id, 'repositorios'),
     ),
@@ -4976,11 +5337,11 @@ async function criarSecaoDaVersaoDoResumo() {
   );
 }
 
-/* Status de aceite da OS terminada na Experience: as demais ainda pedem ação. */
+/* Status de aceite da OS terminada no Experience: as demais ainda pedem ação. */
 const STATUS_DE_OS_CONCLUIDA = 'Concluído';
 
 /*
- * OS do Resumo, consultadas na Experience. A consulta é lenta (uma chamada de detalhe por
+ * OS do Resumo, consultadas no Experience. A consulta é lenta (uma chamada de detalhe por
  * OS), então o resultado vale para os redesenhos seguintes e só é buscado de novo quando
  * alguém abre o Resumo. Falha não fica guardada: a próxima vez tenta de novo.
  */
@@ -5007,7 +5368,7 @@ function criarLinhaDeOsDoResumo(item, classeDeCor) {
   return criarLinhaDoResumo({
     titulo: `OS ${item.numeroSankhya || '(sem número)'} · ${item.tipo}`,
     detalhes: [item.empresa, dia.filter(Boolean).join(' • '), item.erro],
-    selo: criarElemento('span', `selo-situacao selo-status-os ${classeDeCor}`, statusDaOs(item)),
+    selo: criarSeloDeStatusDeOs(statusDaOs(item), classeDeCor),
     acao: criarBotaoDeIcone('btn tiny', ICONES.seta, 'Abrir na aba OS', () =>
       alternarVisualizacao('os'),
     ),
@@ -5028,16 +5389,26 @@ async function criarSecaoDasOsDoResumo(renovar) {
   );
 }
 
-/* Uma seção que falha mostra o motivo no lugar dela, sem derrubar as outras. */
-async function secaoOuErro(titulo, criarSecao) {
+/*
+ * Uma seção que falha mostra o motivo no lugar dela, em texto de erro e com "Tentar de
+ * novo", sem derrubar as outras. Carregando e vazio têm cara própria (ver lugarDaSecao).
+ */
+async function secaoOuErro(descricao, geracao) {
   try {
-    return await criarSecao();
+    return await descricao.carregar();
   } catch (erro) {
-    const secao = criarSecaoDoResumo(titulo, [], `Não foi possível carregar: ${erro.message}`);
+    const secao = criarSecaoDoResumo(
+      descricao.titulo,
+      [],
+      `Não foi possível carregar: ${erro.message}`,
+    );
+    const mensagem = secao.querySelector('.secao-vazia');
+    mensagem.classList.add('erro');
     const link = criarLinkDaConfiguracaoDoErro(erro);
-    if (link) {
-      secao.querySelector('.secao-vazia').append(' ', link);
-    }
+    const tentarDeNovo = criarBotao('btn tiny', 'Tentar de novo', () =>
+      comBotaoOcupado(tentarDeNovo, 'Carregando…', () => carregarSecaoDoResumo(descricao, geracao)),
+    );
+    mensagem.append(' ', ...(link ? [link, ' '] : []), tentarDeNovo);
     return secao;
   }
 }
@@ -5063,7 +5434,7 @@ function secoesDoResumo(hoje, renovarOs) {
       titulo: 'OS não concluídas (mês atual e anterior)',
       carregar: () => criarSecaoDasOsDoResumo(renovarOs),
     },
-    funcionalidadeVisivel(FUNCIONALIDADE_REPOSITORIOS) && {
+    funcionalidadeVisivel(FUNCIONALIDADE_GIT) && {
       chave: 'repositorios',
       titulo: 'Repositórios com pendência',
       carregar: async () => criarSecaoDosRepositoriosDoResumo(),
@@ -5083,20 +5454,29 @@ const secoesMontadasDoResumo = new Map();
 function lugarDaSecao({ chave, titulo }) {
   const montada = secoesMontadasDoResumo.get(chave);
   if (montada) return montada;
-  const lugar = titulo ? criarSecaoDoResumo(titulo, [], 'Carregando…') : criarElemento('div', null);
+  if (!titulo) {
+    const vazio = criarElemento('div', null);
+    secoesMontadasDoResumo.set(chave, vazio);
+    return vazio;
+  }
+  const lugar = criarSecaoDoResumo(titulo, [], 'Carregando…');
+  const mensagem = lugar.querySelector('.secao-vazia');
+  mensagem.classList.add('carregando');
+  mensagem.prepend(criarPontoDeSituacao('verificando'));
   secoesMontadasDoResumo.set(chave, lugar);
   return lugar;
 }
 
-async function carregarSecaoDoResumo({ chave, titulo, carregar }, geracao) {
-  const secao = (await secaoOuErro(titulo, carregar)) ?? criarElemento('div', null);
+async function carregarSecaoDoResumo(descricao, geracao) {
+  const { chave } = descricao;
+  const secao = (await secaoOuErro(descricao, geracao)) ?? criarElemento('div', null);
   if (geracao !== geracaoDoResumo) return;
   secoesMontadasDoResumo.get(chave)?.replaceWith(secao);
   secoesMontadasDoResumo.set(chave, secao);
 }
 
 /**
- * Cada seção aparece quando fica pronta: as OS, que vêm da Experience, não seguram o
+ * Cada seção aparece quando fica pronta: as OS, que vêm do Experience, não seguram o
  * resto. Enquanto a versão nova de uma seção carrega, a anterior continua na tela.
  *
  * `renovarOs`: busca as OS de novo em vez de reaproveitar a última consulta.
@@ -5272,7 +5652,7 @@ function restaurarCursorNasAnotacoes(posicao) {
 }
 
 /*
- * Agenda e OS consultam o Sankhya e a Experience ao montar, e guardam o mês, o dia e o
+ * Agenda e OS consultam o Sankhya e o Experience ao montar, e guardam o mês, o dia e o
  * filtro escolhidos. O detalhe é redesenhado a cada tique do Git e a cada base
  * verificada: remontá-las ali repetia as consultas ao vivo dezenas de vezes por minuto e
  * devolvia a tela ao mês corrente. Cada uma é montada uma vez por cliente e reaproveitada.
@@ -5397,7 +5777,7 @@ function renderizarDetalhe() {
       // Montada só ao abrir: a seção do AutoSync consulta o CLI assim que é criada.
       {
         chave: 'repositorios',
-        rotulo: 'Git',
+        rotulo: 'Diretórios',
         soAoAbrir: true,
         criarConteudo: () => {
           const secoes = criarElemento('div');
@@ -5449,8 +5829,8 @@ function renderizarDetalhe() {
 }
 
 function renderizar() {
-  renderizarLista();
-  renderizarDetalhe();
+  redesenharMantendoFoco(elementos.lista, renderizarLista);
+  redesenharMantendoFoco(elementos.detalhe, renderizarDetalhe);
   renderizarIndicadorGitGlobal();
   // Situação Git nova ou cadastro mudado: a seção de repositórios do Resumo acompanha.
   renderizarResumoSeVisivel();
@@ -5458,14 +5838,30 @@ function renderizar() {
 
 /* -------------------------------- formulários ----------------------------- */
 
+/* Campo marcado como inválido por cada elemento de erro: limparErro desfaz a marca. */
+const camposInvalidosPorErro = new WeakMap();
+
 function limparErro(elementoDeErro) {
   elementoDeErro.hidden = true;
   elementoDeErro.textContent = '';
+  camposInvalidosPorErro.get(elementoDeErro)?.removeAttribute('aria-invalid');
+  camposInvalidosPorErro.delete(elementoDeErro);
 }
 
-function exibirErro(elementoDeErro, mensagem) {
+/**
+ * Erro no lugar, anunciado ao leitor de tela. Com `campo`, ele é marcado como inválido
+ * (até a próxima digitação) e recebe o foco: quem errou cai direto no que corrigir.
+ */
+function exibirErro(elementoDeErro, mensagem, campo = null) {
   elementoDeErro.textContent = mensagem;
+  elementoDeErro.setAttribute('role', 'alert');
   elementoDeErro.hidden = false;
+  if (!campo) return;
+  camposInvalidosPorErro.get(elementoDeErro)?.removeAttribute('aria-invalid');
+  camposInvalidosPorErro.set(elementoDeErro, campo);
+  campo.setAttribute('aria-invalid', 'true');
+  campo.addEventListener('input', () => campo.removeAttribute('aria-invalid'), { once: true });
+  campo.focus();
 }
 
 function abrirModalDeCadastro() {
@@ -5543,7 +5939,7 @@ async function salvarCliente(evento) {
 
   const nome = elementos.campoNome.value.trim();
   if (!nome) {
-    exibirErro(elementos.erroCliente, 'Informe o nome do cliente.');
+    exibirErro(elementos.erroCliente, 'Informe o nome do cliente.', elementos.campoNome);
     return;
   }
 
@@ -5557,26 +5953,24 @@ async function salvarCliente(evento) {
   }
 
   limparErro(elementos.erroCliente);
-  elementos.botaoSalvarCliente.disabled = true;
+  await comBotaoOcupado(elementos.botaoSalvarCliente, 'Salvando…', async () => {
+    try {
+      const emEdicao = estado.clienteEmEdicao;
+      let cliente = emEdicao ? await api.atualizar(emEdicao.id, nome) : await api.criar(nome);
+      // São duas gravações: se a dos nomes falhar, o cliente já existe, e salvar de novo
+      // precisa atualizá-lo em vez de cadastrar um segundo.
+      estado.clienteEmEdicao = cliente;
 
-  try {
-    const emEdicao = estado.clienteEmEdicao;
-    let cliente = emEdicao ? await api.atualizar(emEdicao.id, nome) : await api.criar(nome);
-    // São duas gravações: se a dos nomes falhar, o cliente já existe, e salvar de novo
-    // precisa atualizá-lo em vez de cadastrar um segundo.
-    estado.clienteEmEdicao = cliente;
+      cliente = await api.salvarNomesCompletos(cliente.id, nomesCompletos);
 
-    cliente = await api.salvarNomesCompletos(cliente.id, nomesCompletos);
-
-    estado.idSelecionado = cliente.id;
-    await recarregarClientes();
-    elementos.modalCliente.close();
-    exibirAviso(emEdicao ? 'Cliente atualizado.' : 'Cliente cadastrado.');
-  } catch (erro) {
-    exibirErro(elementos.erroCliente, erro.message);
-  } finally {
-    elementos.botaoSalvarCliente.disabled = false;
-  }
+      estado.idSelecionado = cliente.id;
+      await recarregarClientes();
+      elementos.modalCliente.close();
+      exibirAviso(emEdicao ? 'Cliente atualizado.' : 'Cliente cadastrado.');
+    } catch (erro) {
+      exibirErro(elementos.erroCliente, erro.message);
+    }
+  });
 }
 
 function abrirModalDeCadastroDeProjeto(cliente) {
@@ -5606,31 +6000,29 @@ async function salvarProjeto(evento) {
 
   const nome = elementos.campoNomeProjeto.value.trim();
   if (!nome) {
-    exibirErro(elementos.erroProjeto, 'Informe o nome do projeto.');
+    exibirErro(elementos.erroProjeto, 'Informe o nome do projeto.', elementos.campoNomeProjeto);
     return;
   }
 
   limparErro(elementos.erroProjeto);
-  elementos.botaoSalvarProjeto.disabled = true;
+  await comBotaoOcupado(elementos.botaoSalvarProjeto, 'Salvando…', async () => {
+    try {
+      const cliente = estado.clienteDoProjetoEmEdicao;
+      const emEdicao = estado.projetoEmEdicao;
 
-  try {
-    const cliente = estado.clienteDoProjetoEmEdicao;
-    const emEdicao = estado.projetoEmEdicao;
+      if (emEdicao) {
+        await api.atualizarProjeto(cliente.id, emEdicao.id, { nome });
+      } else {
+        await api.adicionarProjeto(cliente.id, { nome });
+      }
 
-    if (emEdicao) {
-      await api.atualizarProjeto(cliente.id, emEdicao.id, { nome });
-    } else {
-      await api.adicionarProjeto(cliente.id, { nome });
+      await recarregarClientes();
+      elementos.modalProjeto.close();
+      exibirAviso(emEdicao ? 'Projeto atualizado.' : 'Projeto cadastrado.');
+    } catch (erro) {
+      exibirErro(elementos.erroProjeto, erro.message);
     }
-
-    await recarregarClientes();
-    elementos.modalProjeto.close();
-    exibirAviso(emEdicao ? 'Projeto atualizado.' : 'Projeto cadastrado.');
-  } catch (erro) {
-    exibirErro(elementos.erroProjeto, erro.message);
-  } finally {
-    elementos.botaoSalvarProjeto.disabled = false;
-  }
+  });
 }
 
 /** Toggle genérico de mostrar/ocultar senha, reaproveitado pelos dois campos de token. */
@@ -5717,26 +6109,24 @@ async function salvarBase(evento) {
   }
 
   limparErro(elementos.erroBase);
-  elementos.botaoSalvarBase.disabled = true;
+  await comBotaoOcupado(elementos.botaoSalvarBase, 'Salvando…', async () => {
+    try {
+      const cliente = estado.clienteDaBaseEmEdicao;
+      const emEdicao = estado.baseEmEdicao;
 
-  try {
-    const cliente = estado.clienteDaBaseEmEdicao;
-    const emEdicao = estado.baseEmEdicao;
+      if (emEdicao) {
+        await api.atualizarBase(cliente.id, emEdicao.id, dados);
+      } else {
+        await api.adicionarBase(cliente.id, dados);
+      }
 
-    if (emEdicao) {
-      await api.atualizarBase(cliente.id, emEdicao.id, dados);
-    } else {
-      await api.adicionarBase(cliente.id, dados);
+      await recarregarClientes();
+      elementos.modalBase.close();
+      exibirAviso(emEdicao ? 'Base atualizada.' : 'Base cadastrada.');
+    } catch (erro) {
+      exibirErro(elementos.erroBase, erro.message);
     }
-
-    await recarregarClientes();
-    elementos.modalBase.close();
-    exibirAviso(emEdicao ? 'Base atualizada.' : 'Base cadastrada.');
-  } catch (erro) {
-    exibirErro(elementos.erroBase, erro.message);
-  } finally {
-    elementos.botaoSalvarBase.disabled = false;
-  }
+  });
 }
 
 function definirVisibilidadeDaSenhaDoBanco(visivel) {
@@ -5761,6 +6151,18 @@ function abrirModalDeBanco(cliente, base) {
     ? 'Editar banco de dados'
     : 'Vincular banco de dados';
   elementos.modalBancoSubtitulo.textContent = `Base: ${base.url}`;
+  preencherFormularioDeBanco(banco);
+  elementos.botaoDesvincularBanco.hidden = !banco;
+
+  definirVisibilidadeDaSenhaDoBanco(false);
+  limparErro(elementos.erroBanco);
+  void prepararBuscaNoVault();
+  elementos.modalBanco.showModal();
+  elementos.campoHost.focus();
+}
+
+/* Sem banco, os valores padrão do vínculo novo. */
+function preencherFormularioDeBanco(banco) {
   elementos.campoSgbd.value = banco?.sgbd ?? 'oracle';
   elementos.campoIdentificadorOracle.value = banco?.identificadorOracle ?? 'service-name';
   elementos.campoHost.value = banco?.host ?? '';
@@ -5768,13 +6170,123 @@ function abrirModalDeBanco(cliente, base) {
   elementos.campoServico.value = banco?.nomeDoServico ?? '';
   elementos.campoUsuarioBanco.value = banco?.usuario ?? '';
   elementos.campoSenhaBanco.value = banco?.senha ?? '';
-  elementos.botaoDesvincularBanco.hidden = !banco;
-
   atualizarCamposDoSgbd();
-  definirVisibilidadeDaSenhaDoBanco(false);
+}
+
+/*
+ * O login e a leitura do Vault são do app desktop: fora dele o botão não aparece. Com
+ * Terceiro também não, pela mesma regra das funcionalidades que dependem do Sankhya.
+ */
+async function prepararBuscaNoVault() {
+  estado.aberturaDoModalDeBanco += 1;
+  const abertura = estado.aberturaDoModalDeBanco;
+  elementos.grupoVault.hidden = true;
+  restaurarBotaoBuscarNoVault();
+  elementos.botaoBuscarNoVault.hidden = true;
+  if (estado.terceiro) {
+    return;
+  }
+  try {
+    const { disponivel } = await api.shellSankhya();
+    if (aindaNaMesmaAberturaDoModalDeBanco(abertura)) {
+      elementos.botaoBuscarNoVault.hidden = !disponivel;
+    }
+  } catch {
+    // Backend fora do ar: o próprio Salvar vai mostrar o erro; o botão só fica escondido.
+  }
+}
+
+function restaurarBotaoBuscarNoVault() {
+  elementos.botaoBuscarNoVault.disabled = false;
+  elementos.botaoBuscarNoVault.textContent = 'Buscar no Vault';
+  elementos.botaoPreencherDoVault.disabled = false;
+}
+
+/*
+ * O login do Vault pode levar minutos: a resposta que chega com o modal fechado, ou já
+ * aberto para outra base, é descartada em vez de preencher o banco errado.
+ */
+function aindaNaMesmaAberturaDoModalDeBanco(abertura) {
+  return abertura === estado.aberturaDoModalDeBanco && elementos.modalBanco.open;
+}
+
+/* Abre o login do Vault no app desktop, se preciso, e espera a pessoa terminar nele. */
+async function buscarNoVault() {
+  const abertura = estado.aberturaDoModalDeBanco;
   limparErro(elementos.erroBanco);
-  elementos.modalBanco.showModal();
-  elementos.campoHost.focus();
+  elementos.botaoBuscarNoVault.disabled = true;
+  elementos.botaoBuscarNoVault.textContent = 'Aguardando o Vault…';
+  try {
+    const { pastas, sugerida } = await api.listarPastasDoVault(estado.clienteDoBancoEmEdicao.nome);
+    if (!aindaNaMesmaAberturaDoModalDeBanco(abertura)) {
+      return;
+    }
+    if (!pastas.length) {
+      exibirErro(elementos.erroBanco, 'Nenhuma pasta de cliente encontrada no seu Vault.');
+      return;
+    }
+    mostrarEscolhaDoVault(pastas, sugerida);
+  } catch (erro) {
+    if (aindaNaMesmaAberturaDoModalDeBanco(abertura)) {
+      exibirErro(elementos.erroBanco, erro.message);
+    }
+  } finally {
+    if (abertura === estado.aberturaDoModalDeBanco) {
+      restaurarBotaoBuscarNoVault();
+    }
+  }
+}
+
+/* A pasta parecida com o cliente e o ambiente do tipo da base já vêm escolhidos. */
+function mostrarEscolhaDoVault(pastas, sugerida) {
+  estado.pastasDoVault = pastas;
+  // Com um mount só, o nome dele repetido em toda opção só atrapalha a leitura.
+  const variosMounts = new Set(pastas.map((pasta) => pasta.mount)).size > 1;
+  elementos.campoPastaVault.replaceChildren(
+    new Option('Escolha a pasta', ''),
+    ...pastas.map(
+      (pasta, indice) =>
+        new Option(variosMounts ? `${pasta.mount}/${pasta.pasta}` : pasta.pasta, String(indice)),
+    ),
+  );
+  const indiceSugerido = pastas.findIndex(
+    (pasta) => pasta.mount === sugerida?.mount && pasta.pasta === sugerida?.pasta,
+  );
+  elementos.campoPastaVault.value = indiceSugerido >= 0 ? String(indiceSugerido) : '';
+  elementos.campoAmbienteVault.value =
+    AMBIENTE_DO_VAULT_POR_TIPO_DE_BASE[estado.baseDoBancoEmEdicao.tipo] ?? '';
+  elementos.grupoVault.hidden = false;
+  elementos.campoPastaVault.focus();
+}
+
+/* Só preenche: quem grava é o Salvar, depois de a pessoa conferir. */
+async function preencherComOVault() {
+  const pasta = estado.pastasDoVault[elementos.campoPastaVault.value];
+  const ambiente = elementos.campoAmbienteVault.value;
+  if (!pasta || !ambiente) {
+    exibirErro(elementos.erroBanco, 'Escolha a pasta e o ambiente do Vault.');
+    return;
+  }
+
+  const abertura = estado.aberturaDoModalDeBanco;
+  limparErro(elementos.erroBanco);
+  elementos.botaoPreencherDoVault.disabled = true;
+  try {
+    const banco = await api.lerBancoDoVault({ ...pasta, ambiente });
+    if (!aindaNaMesmaAberturaDoModalDeBanco(abertura)) {
+      return;
+    }
+    preencherFormularioDeBanco(banco);
+    exibirAviso('Campos preenchidos com o Vault. Confira e salve.');
+  } catch (erro) {
+    if (aindaNaMesmaAberturaDoModalDeBanco(abertura)) {
+      exibirErro(elementos.erroBanco, erro.message);
+    }
+  } finally {
+    if (abertura === estado.aberturaDoModalDeBanco) {
+      elementos.botaoPreencherDoVault.disabled = false;
+    }
+  }
 }
 
 function lerFormularioDeBanco() {
@@ -5873,38 +6385,38 @@ async function salvarBanco(evento) {
   }
 
   limparErro(elementos.erroBanco);
-  elementos.botaoSalvarBanco.disabled = true;
+  await comBotaoOcupado(elementos.botaoSalvarBanco, 'Salvando…', async () => {
+    try {
+      await api.definirBancoDeDados(
+        estado.clienteDoBancoEmEdicao.id,
+        estado.baseDoBancoEmEdicao.id,
+        { ...dados, porta: Number(dados.porta) },
+      );
 
-  try {
-    await api.definirBancoDeDados(estado.clienteDoBancoEmEdicao.id, estado.baseDoBancoEmEdicao.id, {
-      ...dados,
-      porta: Number(dados.porta),
-    });
-
-    await recarregarClientes();
-    elementos.modalBanco.close();
-    exibirAviso('Banco de dados salvo.');
-  } catch (erro) {
-    exibirErro(elementos.erroBanco, erro.message);
-  } finally {
-    elementos.botaoSalvarBanco.disabled = false;
-  }
+      await recarregarClientes();
+      elementos.modalBanco.close();
+      exibirAviso('Banco de dados salvo.');
+    } catch (erro) {
+      exibirErro(elementos.erroBanco, erro.message);
+    }
+  });
 }
 
 async function desvincularBanco() {
-  elementos.botaoDesvincularBanco.disabled = true;
+  await comBotaoOcupado(elementos.botaoDesvincularBanco, 'Desvinculando…', async () => {
+    try {
+      await api.removerBancoDeDados(
+        estado.clienteDoBancoEmEdicao.id,
+        estado.baseDoBancoEmEdicao.id,
+      );
 
-  try {
-    await api.removerBancoDeDados(estado.clienteDoBancoEmEdicao.id, estado.baseDoBancoEmEdicao.id);
-
-    await recarregarClientes();
-    elementos.modalBanco.close();
-    exibirAviso('Banco de dados desvinculado.');
-  } catch (erro) {
-    exibirErro(elementos.erroBanco, erro.message);
-  } finally {
-    elementos.botaoDesvincularBanco.disabled = false;
-  }
+      await recarregarClientes();
+      elementos.modalBanco.close();
+      exibirAviso('Banco de dados desvinculado.');
+    } catch (erro) {
+      exibirErro(elementos.erroBanco, erro.message);
+    }
+  });
 }
 
 /* --------------------------- base e banco locais --------------------------- */
@@ -5916,6 +6428,13 @@ function abrirModalDeBaseLocal(base) {
   elementos.campoNomeBaseLocal.value = base?.nome ?? '';
   elementos.campoCaminhoWildfly.value = base?.caminhoWildfly ?? '';
   elementos.campoPortaBaseLocal.value = base?.porta ?? '';
+  elementos.campoUsuarioBaseLocal.value = base?.usuario ?? '';
+  elementos.campoSenhaBaseLocal.value = base?.senha ?? '';
+  mostrarOuMascararSenha(elementos.campoSenhaBaseLocal, elementos.botaoVerSenhaBaseLocal, false);
+  // Base em container: sem pasta na máquina, e a porta é a publicada no `docker run`.
+  const emContainer = Boolean(base?.container);
+  elementos.grupoCaminhoWildfly.hidden = emContainer;
+  elementos.campoPortaBaseLocal.disabled = emContainer;
 
   limparErro(elementos.erroBaseLocal);
   elementos.modalBaseLocal.showModal();
@@ -5929,19 +6448,17 @@ function abrirModalDeBaseLocal(base) {
  * seletor.
  */
 async function escolherCaminhoDoWildfly() {
-  elementos.botaoEscolherCaminhoWildfly.disabled = true;
-
-  try {
-    const escolha = await api.selecionarPasta();
-    // Sem resposta o usuário cancelou: o que já estava digitado continua valendo.
-    if (escolha?.caminho) {
-      elementos.campoCaminhoWildfly.value = escolha.caminho;
+  await comBotaoOcupado(elementos.botaoEscolherCaminhoWildfly, null, async () => {
+    try {
+      const escolha = await api.selecionarPasta();
+      // Sem resposta o usuário cancelou: o que já estava digitado continua valendo.
+      if (escolha?.caminho) {
+        elementos.campoCaminhoWildfly.value = escolha.caminho;
+      }
+    } catch (erro) {
+      exibirErro(elementos.erroBaseLocal, erro.message);
     }
-  } catch (erro) {
-    exibirErro(elementos.erroBaseLocal, erro.message);
-  } finally {
-    elementos.botaoEscolherCaminhoWildfly.disabled = false;
-  }
+  });
 }
 
 function abrirModalDeCadastroDeBaseLocal() {
@@ -5959,67 +6476,84 @@ async function salvarBaseLocal(evento) {
     nome: elementos.campoNomeBaseLocal.value.trim(),
     caminhoWildfly: elementos.campoCaminhoWildfly.value.trim(),
     porta: elementos.campoPortaBaseLocal.value.trim(),
+    usuario: elementos.campoUsuarioBaseLocal.value.trim(),
+    senha: elementos.campoSenhaBaseLocal.value,
   };
 
   if (!dados.nome) {
-    exibirErro(elementos.erroBaseLocal, 'Informe o nome da base.');
+    exibirErro(elementos.erroBaseLocal, 'Informe o nome da base.', elementos.campoNomeBaseLocal);
     return;
   }
 
-  if (!dados.caminhoWildfly) {
-    exibirErro(elementos.erroBaseLocal, 'Informe o caminho do WildFly.');
+  if (!dados.caminhoWildfly && !estado.baseLocalEmEdicao?.container) {
+    exibirErro(
+      elementos.erroBaseLocal,
+      'Informe o caminho do WildFly.',
+      elementos.campoCaminhoWildfly,
+    );
     return;
   }
 
   const porta = Number(dados.porta);
   if (!Number.isInteger(porta) || porta < 1 || porta > 65535) {
-    exibirErro(elementos.erroBaseLocal, 'A porta deve ser um número inteiro entre 1 e 65535.');
+    exibirErro(
+      elementos.erroBaseLocal,
+      'A porta deve ser um número inteiro entre 1 e 65535.',
+      elementos.campoPortaBaseLocal,
+    );
     return;
   }
 
   limparErro(elementos.erroBaseLocal);
-  elementos.botaoSalvarBaseLocal.disabled = true;
+  await comBotaoOcupado(elementos.botaoSalvarBaseLocal, 'Salvando…', async () => {
+    try {
+      const emEdicao = estado.baseLocalEmEdicao;
+      const dadosComPortaNumerica = { ...dados, porta };
 
-  try {
-    const emEdicao = estado.baseLocalEmEdicao;
-    const dadosComPortaNumerica = { ...dados, porta };
+      if (emEdicao) {
+        await api.atualizarBaseLocal(emEdicao.id, dadosComPortaNumerica);
+      } else {
+        await api.criarBaseLocal(dadosComPortaNumerica);
+      }
 
-    if (emEdicao) {
-      await api.atualizarBaseLocal(emEdicao.id, dadosComPortaNumerica);
-    } else {
-      await api.criarBaseLocal(dadosComPortaNumerica);
+      await carregarLocal();
+      elementos.modalBaseLocal.close();
+      exibirAviso(emEdicao ? 'Base atualizada.' : 'Base cadastrada.');
+    } catch (erro) {
+      exibirErro(elementos.erroBaseLocal, erro.message);
     }
-
-    await carregarLocal();
-    elementos.modalBaseLocal.close();
-    exibirAviso(emEdicao ? 'Base atualizada.' : 'Base cadastrada.');
-  } catch (erro) {
-    exibirErro(elementos.erroBaseLocal, erro.message);
-  } finally {
-    elementos.botaoSalvarBaseLocal.disabled = false;
-  }
+  });
 }
 
 function pedirExclusaoDeBaseLocal(base) {
   pedirExclusao(
     'Excluir base',
     `Excluir a base "${base.nome}"? Esta ação não pode ser desfeita.`,
-    () => api.removerBaseLocal(base.id),
+    (removerContainer) => api.removerBaseLocal(base.id, removerContainer),
     'Base excluída.',
     carregarLocal,
   );
+  // Só oferece apagar o que o HUB SNK criou: container de fora pode ser de outro uso.
+  elementos.grupoRemoverContainer.hidden = !base.volumes?.length;
+}
+
+/** Olho ao lado de um campo de senha: mostra ou mascara o que foi digitado. */
+function mostrarOuMascararSenha(campo, botao, visivel) {
+  const rotulo = visivel ? 'Ocultar senha' : 'Mostrar senha';
+
+  campo.type = visivel ? 'text' : 'password';
+  botao.replaceChildren(criarIcone(visivel ? ICONES.olhoFechado : ICONES.olho));
+  botao.title = rotulo;
+  botao.setAttribute('aria-label', rotulo);
+  botao.setAttribute('aria-pressed', String(visivel));
 }
 
 function definirVisibilidadeDaSenhaDoBancoLocal(visivel) {
-  const rotulo = visivel ? 'Ocultar senha' : 'Mostrar senha';
-
-  elementos.campoSenhaBancoLocal.type = visivel ? 'text' : 'password';
-  elementos.botaoVerSenhaBancoLocal.replaceChildren(
-    criarIcone(visivel ? ICONES.olhoFechado : ICONES.olho),
+  mostrarOuMascararSenha(
+    elementos.campoSenhaBancoLocal,
+    elementos.botaoVerSenhaBancoLocal,
+    visivel,
   );
-  elementos.botaoVerSenhaBancoLocal.title = rotulo;
-  elementos.botaoVerSenhaBancoLocal.setAttribute('aria-label', rotulo);
-  elementos.botaoVerSenhaBancoLocal.setAttribute('aria-pressed', String(visivel));
 }
 
 function abrirModalDeBancoLocal(banco) {
@@ -6028,6 +6562,8 @@ function abrirModalDeBancoLocal(banco) {
   elementos.modalBancoLocalTitulo.textContent = banco
     ? 'Editar banco de dados'
     : 'Cadastrar banco de dados';
+  elementos.campoSgbdLocal.value = banco?.sgbd ?? 'oracle';
+  atualizarRotuloDoServicoLocal();
   elementos.campoContainerLocal.value = banco?.container ?? '';
   elementos.campoHostLocal.value = banco?.host ?? '';
   elementos.campoPortaLocal.value = banco?.porta ?? PORTA_PADRAO_DO_BANCO;
@@ -6041,6 +6577,12 @@ function abrirModalDeBancoLocal(banco) {
   elementos.campoContainerLocal.focus();
 }
 
+/** No SQL Server o campo do serviço guarda o nome do database. */
+function atualizarRotuloDoServicoLocal() {
+  elementos.rotuloServicoLocal.textContent =
+    elementos.campoSgbdLocal.value === 'sqlserver' ? ROTULO_DO_DATABASE : 'Service Name';
+}
+
 function abrirModalDeCadastroDeBancoLocal() {
   abrirModalDeBancoLocal(null);
 }
@@ -6051,6 +6593,7 @@ function abrirModalDeEdicaoDeBancoLocal(banco) {
 
 function lerFormularioDeBancoLocal() {
   return {
+    sgbd: elementos.campoSgbdLocal.value,
     container: elementos.campoContainerLocal.value.trim(),
     host: elementos.campoHostLocal.value.trim(),
     porta: elementos.campoPortaLocal.value.trim(),
@@ -6100,46 +6643,326 @@ async function salvarBancoLocal(evento) {
   }
 
   limparErro(elementos.erroBancoLocal);
-  elementos.botaoSalvarBancoLocal.disabled = true;
+  await comBotaoOcupado(elementos.botaoSalvarBancoLocal, 'Salvando…', async () => {
+    try {
+      const emEdicao = estado.bancoLocalEmEdicao;
+      const dadosComPortaNumerica = { ...dados, porta: Number(dados.porta) };
 
-  try {
-    const emEdicao = estado.bancoLocalEmEdicao;
-    const dadosComPortaNumerica = { ...dados, porta: Number(dados.porta) };
+      if (emEdicao) {
+        await api.atualizarBancoLocal(emEdicao.id, dadosComPortaNumerica);
+      } else {
+        await api.criarBancoLocal(dadosComPortaNumerica);
+      }
 
-    if (emEdicao) {
-      await api.atualizarBancoLocal(emEdicao.id, dadosComPortaNumerica);
-    } else {
-      await api.criarBancoLocal(dadosComPortaNumerica);
+      await carregarLocal();
+      elementos.modalBancoLocal.close();
+      exibirAviso(emEdicao ? 'Banco atualizado.' : 'Banco cadastrado.');
+    } catch (erro) {
+      exibirErro(elementos.erroBancoLocal, erro.message);
     }
-
-    await carregarLocal();
-    elementos.modalBancoLocal.close();
-    exibirAviso(emEdicao ? 'Banco atualizado.' : 'Banco cadastrado.');
-  } catch (erro) {
-    exibirErro(elementos.erroBancoLocal, erro.message);
-  } finally {
-    elementos.botaoSalvarBancoLocal.disabled = false;
-  }
+  });
 }
 
 function pedirExclusaoDeBancoLocal(banco) {
   pedirExclusao(
     'Excluir banco',
     `Excluir o banco "${banco.host}:${banco.porta}/${banco.nomeDoServico}"? Esta ação não pode ser desfeita.`,
-    () => api.removerBancoLocal(banco.id),
+    (removerContainer) => api.removerBancoLocal(banco.id, removerContainer),
     'Banco excluído.',
     carregarLocal,
   );
+  elementos.grupoRemoverContainer.hidden = !banco.volumes?.length;
 }
+
+/* ------------------------- criação em container ------------------------- */
+
+function enderecoDoWpm(porta) {
+  return `http://localhost:${porta}/wpm/`;
+}
+
+function mostrarEtapaDaCriacaoEmContainer(emProgresso) {
+  elementos.etapaFormularioContainer.hidden = emProgresso;
+  elementos.etapaProgressoContainer.hidden = !emProgresso;
+  elementos.botaoCriarContainerLocal.hidden = emProgresso;
+  elementos.botaoCancelarContainerLocal.textContent = emProgresso ? 'Fechar' : 'Cancelar';
+}
+
+function preencherBancosParaOWpm() {
+  const opcoes = [new Option('Nenhum (configuro depois)', '')];
+  for (const banco of estado.bancosLocais) {
+    const rotulo = `${banco.container} (${ROTULOS_DE_SGBD[banco.sgbd] ?? banco.sgbd})`;
+    opcoes.push(new Option(rotulo, banco.id));
+  }
+  elementos.campoBancoExistente.replaceChildren(...opcoes);
+}
+
+/** O banco cadastrado para o WPM só vale quando o WildFly sobe sem banco junto. */
+function atualizarCamposDaCriacaoEmContainer() {
+  const criarWildfly = elementos.campoCriarWildfly.checked;
+  const criarBanco = elementos.campoCriarBanco.checked;
+  elementos.grupoWildflyContainer.hidden = !criarWildfly;
+  elementos.grupoBancoContainer.hidden = !criarBanco;
+  elementos.grupoBancoExistente.hidden = criarBanco || estado.bancosLocais.length === 0;
+}
+
+/** Com uma criação ainda rodando, o modal reabre direto no acompanhamento dela. */
+async function abrirModalDeCriacaoEmContainer() {
+  limparErro(elementos.erroContainerLocal);
+  const { id } = await api.criacaoEmContainerEmAndamento().catch(() => ({ id: null }));
+
+  if (id) {
+    mostrarEtapaDaCriacaoEmContainer(true);
+    acompanharCriacaoEmContainer(id);
+  } else {
+    mostrarEtapaDaCriacaoEmContainer(false);
+    elementos.campoNomeContainer.value = '';
+    elementos.campoPortaWildflyContainer.value = '';
+    elementos.campoPortaBancoContainer.value = '';
+    preencherBancosParaOWpm();
+    atualizarCamposDaCriacaoEmContainer();
+  }
+
+  elementos.modalContainerLocal.showModal();
+  if (!id) elementos.campoNomeContainer.focus();
+}
+
+function lerPedidoDeCriacaoEmContainer() {
+  const pedido = { nome: elementos.campoNomeContainer.value.trim().toLowerCase() };
+  const portaDoWildfly = elementos.campoPortaWildflyContainer.value.trim();
+  const portaDoBanco = elementos.campoPortaBancoContainer.value.trim();
+
+  if (elementos.campoCriarWildfly.checked) {
+    pedido.wildfly = {};
+    if (portaDoWildfly) pedido.wildfly.porta = Number(portaDoWildfly);
+    const bancoParaOWpm = elementos.campoBancoExistente.value;
+    if (!elementos.campoCriarBanco.checked && bancoParaOWpm) {
+      pedido.wildfly.bancoLocalId = bancoParaOWpm;
+    }
+  }
+
+  if (elementos.campoCriarBanco.checked) {
+    pedido.banco = { sgbd: elementos.campoSgbdContainer.value };
+    if (portaDoBanco) pedido.banco.porta = Number(portaDoBanco);
+  }
+
+  return pedido;
+}
+
+function validarPedidoDeCriacaoEmContainer(pedido) {
+  if (!pedido.nome) return 'Informe o nome.';
+  if (!/^[a-z0-9][a-z0-9_.-]*$/.test(pedido.nome)) {
+    return 'Use só letras, números, ponto, hífen e sublinhado no nome.';
+  }
+  if (!pedido.wildfly && !pedido.banco) return 'Escolha o WildFly, o banco ou os dois.';
+  return null;
+}
+
+function exibirErroDaCriacaoEmContainer(erro) {
+  exibirErro(elementos.erroContainerLocal, erro.message);
+  if (!erro.dockerAusente) return;
+
+  const link = criarElemento('a', null, 'Baixar o Docker Desktop');
+  link.href = erro.dockerAusente;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  elementos.erroContainerLocal.append(' ', link);
+}
+
+async function criarEmContainer(evento) {
+  evento.preventDefault();
+
+  const pedido = lerPedidoDeCriacaoEmContainer();
+  const mensagemDeErro = validarPedidoDeCriacaoEmContainer(pedido);
+  if (mensagemDeErro) {
+    exibirErro(elementos.erroContainerLocal, mensagemDeErro);
+    return;
+  }
+
+  limparErro(elementos.erroContainerLocal);
+  await comBotaoOcupado(elementos.botaoCriarContainerLocal, 'Criando…', async () => {
+    try {
+      const { id } = await api.criarEmContainer(pedido);
+      mostrarEtapaDaCriacaoEmContainer(true);
+      acompanharCriacaoEmContainer(id);
+    } catch (erro) {
+      exibirErroDaCriacaoEmContainer(erro);
+    }
+  });
+}
+
+function adicionarSaidaDaCriacaoEmContainer(trecho) {
+  const saida = elementos.saidaContainerLocal;
+  saida.textContent = (saida.textContent + trecho).slice(-TAMANHO_MAXIMO_DA_SAIDA_DA_CRIACAO);
+  saida.scrollTop = saida.scrollHeight;
+}
+
+function pararDeAcompanharCriacaoEmContainer() {
+  estado.fonteDaCriacaoEmContainer?.close();
+  estado.fonteDaCriacaoEmContainer = null;
+}
+
+function exibirSituacaoDaCriacaoEmContainer(texto, comErro = false) {
+  elementos.situacaoContainerLocal.textContent = texto;
+  elementos.situacaoContainerLocal.classList.toggle('erro', comErro);
+}
+
+/** Falha (da criação ou do acompanhamento): texto de erro e a ação ao lado, no lugar. */
+function exibirFalhaDaCriacaoEmContainer(texto, rotuloDaAcao, acao) {
+  exibirSituacaoDaCriacaoEmContainer(texto, true);
+  elementos.resultadoContainerLocal.replaceChildren(criarBotao('btn', rotuloDaAcao, acao));
+  elementos.resultadoContainerLocal.hidden = false;
+}
+
+/* O servidor reenvia o andamento inteiro a cada conexão: reconectar não perde nada. */
+let temporizadorDaReconexaoDaCriacao = null;
+
+/*
+ * Fechar o modal com a reconexão agendada desiste dela: reabrir o modal retoma pela
+ * criação em andamento no servidor. Com a conexão de pé, o acompanhamento segue fechado
+ * para o fim sair no aviso.
+ */
+function cancelarReconexaoDaCriacaoEmContainer() {
+  clearTimeout(temporizadorDaReconexaoDaCriacao);
+  temporizadorDaReconexaoDaCriacao = null;
+}
+const ESPERA_PARA_RECONECTAR_A_CRIACAO_MS = 3_000;
+const TENTATIVAS_DE_RECONECTAR_A_CRIACAO = 5;
+
+/**
+ * Conexão do acompanhamento caiu (HUB reiniciando, rede): tenta de novo algumas vezes. Sem
+ * volta, diz que perdeu o acompanhamento — a criação pode seguir no Docker — e oferece
+ * tentar de novo, em vez de ficar em "Criando…" para sempre.
+ */
+function reconectarCriacaoEmContainer(id, tentativa) {
+  pararDeAcompanharCriacaoEmContainer();
+  // Modal fechado: não insiste em segundo plano; reabrir retoma pela criação em andamento.
+  if (!elementos.modalContainerLocal.open) return;
+  if (tentativa > TENTATIVAS_DE_RECONECTAR_A_CRIACAO) {
+    exibirFalhaDaCriacaoEmContainer(
+      'Perdi a conexão com o andamento. A criação pode continuar no Docker: confira a lista Local.',
+      'Tentar de novo',
+      () => acompanharCriacaoEmContainer(id),
+    );
+    return;
+  }
+  exibirSituacaoDaCriacaoEmContainer('A conexão com o andamento caiu. Reconectando…');
+  temporizadorDaReconexaoDaCriacao = setTimeout(
+    () => acompanharCriacaoEmContainer(id, tentativa),
+    ESPERA_PARA_RECONECTAR_A_CRIACAO_MS,
+  );
+}
+
+function concluirCriacaoEmContainer(resultado) {
+  pararDeAcompanharCriacaoEmContainer();
+  mostrarResultadoDaCriacaoEmContainer(resultado);
+  exibirAviso('Criação em container concluída.');
+  carregarLocal();
+}
+
+function falharCriacaoEmContainer(mensagem) {
+  pararDeAcompanharCriacaoEmContainer();
+  exibirFalhaDaCriacaoEmContainer(`Falhou: ${mensagem}`, 'Tentar de novo', () =>
+    mostrarEtapaDaCriacaoEmContainer(false),
+  );
+  exibirAviso(`A criação em container falhou: ${mensagem}`, 'erro');
+  carregarLocal();
+}
+
+function acompanharCriacaoEmContainer(id, tentativa = 0) {
+  cancelarReconexaoDaCriacaoEmContainer();
+  pararDeAcompanharCriacaoEmContainer();
+  elementos.saidaContainerLocal.textContent = '';
+  elementos.resultadoContainerLocal.hidden = true;
+  exibirSituacaoDaCriacaoEmContainer('Criando… a primeira subida pode levar até 30 minutos.');
+
+  const fonte = new EventSource(`${CAMINHO_DOS_CONTAINERS}/${id}/stream`);
+  estado.fonteDaCriacaoEmContainer = fonte;
+  let recebeuAlgo = false;
+
+  fonte.addEventListener('saida', (evento) => {
+    recebeuAlgo = true;
+    adicionarSaidaDaCriacaoEmContainer(JSON.parse(evento.data));
+  });
+  fonte.addEventListener('concluida', (evento) =>
+    concluirCriacaoEmContainer(JSON.parse(evento.data)),
+  );
+  fonte.addEventListener('falhou', (evento) => falharCriacaoEmContainer(JSON.parse(evento.data)));
+  fonte.addEventListener('error', () => {
+    if (estado.fonteDaCriacaoEmContainer !== fonte) return;
+    reconectarCriacaoEmContainer(id, recebeuAlgo ? 1 : tentativa + 1);
+  });
+}
+
+function criarListaDeDadosDoWpm(pares) {
+  const lista = criarElemento('dl', 'dados-do-wpm');
+  for (const [rotulo, valor] of pares) {
+    lista.append(criarElemento('dt', null, rotulo), criarElemento('dd', null, String(valor)));
+  }
+  return lista;
+}
+
+/**
+ * Fim da criação: os dados para copiar no WPM e, se subiu WildFly, o WPM aberto
+ * numa guia — a instalação do Sankhya OM continua manual.
+ */
+function mostrarResultadoDaCriacaoEmContainer(resultado) {
+  exibirSituacaoDaCriacaoEmContainer('Pronto.');
+  const blocos = [];
+  // Sem WildFly não há WPM: os dados mostrados são os de acesso pela máquina.
+  const conexao = resultado.conexaoParaOWpm ?? resultado.banco;
+
+  if (resultado.base) {
+    const endereco = enderecoDoWpm(resultado.base.porta);
+    blocos.push(
+      criarElemento(
+        'p',
+        null,
+        `No WPM (senha inicial "${SENHA_INICIAL_DO_WPM}"), configure o banco com os dados abaixo e instale o Sankhya OM. No primeiro acesso ao /mge, o usuário SUP entra sem senha.`,
+      ),
+    );
+    const link = criarElemento('a', 'btn tiny primario', 'Abrir WPM');
+    link.href = endereco;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    blocos.push(link);
+    window.open(endereco, '_blank', 'noopener');
+  }
+
+  if (conexao) {
+    const rotuloDoServico = conexao.sgbd === 'sqlserver' ? ROTULO_DO_DATABASE : 'SID';
+    blocos.push(
+      criarListaDeDadosDoWpm([
+        ['Banco', ROTULOS_DE_SGBD[conexao.sgbd] ?? conexao.sgbd],
+        ['Host', conexao.host],
+        ['Porta', conexao.porta],
+        [rotuloDoServico, conexao.nomeDoServico],
+        ['Usuário', conexao.usuario],
+        ['Senha', conexao.senha],
+      ]),
+    );
+  }
+
+  if (resultado.senhaDoSys) {
+    blocos.push(
+      criarElemento('p', 'texto-auxiliar', 'Senha do SYS/SYSTEM (anote, não fica gravada):'),
+      criarListaDeDadosDoWpm([['SYS', resultado.senhaDoSys]]),
+    );
+  }
+
+  elementos.resultadoContainerLocal.replaceChildren(...blocos);
+  elementos.resultadoContainerLocal.hidden = blocos.length === 0;
+}
+
+const SUBTITULO_DO_MODAL_DE_DIRETORIO = 'Informe a pasta. Branch e URL são opcionais.';
 
 function abrirModalDeRepositorio(cliente, repositorio) {
   estado.clienteDoRepositorioEmEdicao = cliente;
   estado.repositorioEmEdicao = repositorio;
 
   elementos.modalRepositorioTitulo.textContent = repositorio
-    ? 'Editar repositório'
-    : 'Cadastrar repositório';
-  elementos.modalRepositorioSubtitulo.textContent = `Cliente: ${cliente.nome}`;
+    ? 'Editar diretório'
+    : 'Cadastrar diretório';
+  elementos.modalRepositorioSubtitulo.textContent = `Cliente: ${cliente.nome}. ${SUBTITULO_DO_MODAL_DE_DIRETORIO}`;
   elementos.campoUrlRepositorio.value = repositorio?.url ?? '';
   elementos.campoCaminhoLocal.value = repositorio?.caminhoLocal ?? '';
   elementos.campoBranchPrincipal.value = repositorio?.branchPrincipal ?? '';
@@ -6154,9 +6977,9 @@ function nomeDaPasta(caminho) {
   return caminho.split(/[\\/]/).filter(Boolean).pop() ?? '';
 }
 
-/** Nome de exibição do repositório: a pasta do clone ou, sem clone, a URL. */
+/** Nome de exibição do diretório: a pasta ou, em cadastro antigo sem pasta, a URL. */
 function nomeDeExibicaoDoRepositorio(repositorio) {
-  return nomeDaPasta(repositorio.caminhoLocal ?? repositorio.url.replace(/\.git$/, ''));
+  return nomeDaPasta(repositorio.caminhoLocal ?? (repositorio.url ?? '').replace(/\.git$/, ''));
 }
 
 /**
@@ -6166,20 +6989,18 @@ function nomeDeExibicaoDoRepositorio(repositorio) {
  * seletor ou cadastrar uma pasta que ainda não foi clonada.
  */
 async function escolherCaminhoLocalDoRepositorio() {
-  elementos.botaoEscolherCaminhoLocal.disabled = true;
-
-  try {
-    const escolha = await api.selecionarPasta();
-    // Sem resposta o usuário cancelou: o que já estava digitado continua valendo.
-    if (escolha?.caminho) {
-      elementos.campoCaminhoLocal.value = escolha.caminho;
-      await sugerirBranchPrincipalDaPasta(escolha.caminho);
+  await comBotaoOcupado(elementos.botaoEscolherCaminhoLocal, null, async () => {
+    try {
+      const escolha = await api.selecionarPasta();
+      // Sem resposta o usuário cancelou: o que já estava digitado continua valendo.
+      if (escolha?.caminho) {
+        elementos.campoCaminhoLocal.value = escolha.caminho;
+        await sugerirBranchPrincipalDaPasta(escolha.caminho);
+      }
+    } catch (erro) {
+      exibirErro(elementos.erroRepositorio, erro.message);
     }
-  } catch (erro) {
-    exibirErro(elementos.erroRepositorio, erro.message);
-  } finally {
-    elementos.botaoEscolherCaminhoLocal.disabled = false;
-  }
+  });
 }
 
 /** Só preenche campo vazio: o que o usuário já digitou nunca é sobrescrito. */
@@ -6216,46 +7037,39 @@ async function salvarRepositorio(evento) {
   };
 
   if (!dados.caminhoLocal) {
-    exibirErro(elementos.erroRepositorio, 'Informe o caminho local do repositório.');
+    exibirErro(elementos.erroRepositorio, 'Informe o diretório.', elementos.campoCaminhoLocal);
     return;
   }
 
-  if (!dados.branchPrincipal) {
-    exibirErro(elementos.erroRepositorio, 'Informe a branch principal do repositório.');
-    return;
-  }
-
-  if (!dados.url) {
-    exibirErro(elementos.erroRepositorio, 'Informe a URL do repositório.');
-    return;
-  }
-
-  if (!ehEnderecoNavegavel(dados.url)) {
-    exibirErro(elementos.erroRepositorio, 'Informe uma URL http ou https válida.');
+  // Branch e URL são opcionais; sem branch, o servidor tenta a do `origin/HEAD`.
+  if (dados.url && !ehEnderecoNavegavel(dados.url)) {
+    exibirErro(
+      elementos.erroRepositorio,
+      'Informe uma URL http ou https válida.',
+      elementos.campoUrlRepositorio,
+    );
     return;
   }
 
   limparErro(elementos.erroRepositorio);
-  elementos.botaoSalvarRepositorio.disabled = true;
+  await comBotaoOcupado(elementos.botaoSalvarRepositorio, 'Salvando…', async () => {
+    try {
+      const cliente = estado.clienteDoRepositorioEmEdicao;
+      const emEdicao = estado.repositorioEmEdicao;
 
-  try {
-    const cliente = estado.clienteDoRepositorioEmEdicao;
-    const emEdicao = estado.repositorioEmEdicao;
+      if (emEdicao) {
+        await api.atualizarRepositorio(cliente.id, emEdicao.id, dados);
+      } else {
+        await api.adicionarRepositorio(cliente.id, dados);
+      }
 
-    if (emEdicao) {
-      await api.atualizarRepositorio(cliente.id, emEdicao.id, dados);
-    } else {
-      await api.adicionarRepositorio(cliente.id, dados);
+      await recarregarClientes();
+      elementos.modalRepositorio.close();
+      exibirAviso(emEdicao ? 'Diretório atualizado.' : 'Diretório cadastrado.');
+    } catch (erro) {
+      exibirErro(elementos.erroRepositorio, erro.message);
     }
-
-    await recarregarClientes();
-    elementos.modalRepositorio.close();
-    exibirAviso(emEdicao ? 'Repositório atualizado.' : 'Repositório cadastrado.');
-  } catch (erro) {
-    exibirErro(elementos.erroRepositorio, erro.message);
-  } finally {
-    elementos.botaoSalvarRepositorio.disabled = false;
-  }
+  });
 }
 
 /* ------------------------------ links do cliente -------------------------- */
@@ -6303,48 +7117,46 @@ async function salvarLink(evento) {
   };
 
   if (!dados.nome) {
-    exibirErro(elementos.erroLink, 'Informe o nome do link.');
+    exibirErro(elementos.erroLink, 'Informe o nome do link.', elementos.campoNomeLink);
     return;
   }
 
   if (!dados.url) {
-    exibirErro(elementos.erroLink, 'Informe a URL do link.');
+    exibirErro(elementos.erroLink, 'Informe a URL do link.', elementos.campoUrlLink);
     return;
   }
 
   if (!ehEnderecoNavegavel(dados.url)) {
-    exibirErro(elementos.erroLink, 'Informe uma URL http ou https válida.');
+    exibirErro(elementos.erroLink, 'Informe uma URL http ou https válida.', elementos.campoUrlLink);
     return;
   }
 
   limparErro(elementos.erroLink);
-  elementos.botaoSalvarLink.disabled = true;
+  await comBotaoOcupado(elementos.botaoSalvarLink, 'Salvando…', async () => {
+    try {
+      const cliente = estado.clienteDoLinkEmEdicao;
+      const projeto = estado.projetoDoLinkEmEdicao;
+      const emEdicao = estado.linkEmEdicao;
 
-  try {
-    const cliente = estado.clienteDoLinkEmEdicao;
-    const projeto = estado.projetoDoLinkEmEdicao;
-    const emEdicao = estado.linkEmEdicao;
-
-    if (projeto) {
-      if (emEdicao) {
-        await api.atualizarLinkDoProjeto(cliente.id, projeto.id, emEdicao.id, dados);
+      if (projeto) {
+        if (emEdicao) {
+          await api.atualizarLinkDoProjeto(cliente.id, projeto.id, emEdicao.id, dados);
+        } else {
+          await api.adicionarLinkDoProjeto(cliente.id, projeto.id, dados);
+        }
+      } else if (emEdicao) {
+        await api.atualizarLink(cliente.id, emEdicao.id, dados);
       } else {
-        await api.adicionarLinkDoProjeto(cliente.id, projeto.id, dados);
+        await api.adicionarLink(cliente.id, dados);
       }
-    } else if (emEdicao) {
-      await api.atualizarLink(cliente.id, emEdicao.id, dados);
-    } else {
-      await api.adicionarLink(cliente.id, dados);
-    }
 
-    await recarregarClientes();
-    elementos.modalLink.close();
-    exibirAviso(emEdicao ? 'Link atualizado.' : 'Link cadastrado.');
-  } catch (erro) {
-    exibirErro(elementos.erroLink, erro.message);
-  } finally {
-    elementos.botaoSalvarLink.disabled = false;
-  }
+      await recarregarClientes();
+      elementos.modalLink.close();
+      exibirAviso(emEdicao ? 'Link atualizado.' : 'Link cadastrado.');
+    } catch (erro) {
+      exibirErro(elementos.erroLink, erro.message);
+    }
+  });
 }
 
 /* ------------------------- banco de dados do MCP -------------------------- */
@@ -6520,95 +7332,93 @@ async function salvarConfiguracaoMcp(evento) {
   }
 
   limparErro(elementos.erroMcp);
-  elementos.botaoSalvarMcp.disabled = true;
-
   const alvo = estado.alvoDoMcp;
 
-  try {
-    await alvo.salvar(dados);
+  await comBotaoOcupado(elementos.botaoSalvarMcp, 'Salvando…', async () => {
+    try {
+      await alvo.salvar(dados);
 
-    // Recarrega para o botão trocar de cor com a nova situação do arquivo.
-    await alvo.recarregar();
-    elementos.modalMcp.close();
-    exibirAviso(`${NOME_DO_ARQUIVO_MCP} gravado em ${alvo.caminho}.`);
-  } catch (erro) {
-    exibirErro(elementos.erroMcp, erro.message);
-  } finally {
-    elementos.botaoSalvarMcp.disabled = false;
-  }
+      // Recarrega para o botão trocar de cor com a nova situação do arquivo.
+      await alvo.recarregar();
+      elementos.modalMcp.close();
+      exibirAviso(`${NOME_DO_ARQUIVO_MCP} gravado em ${alvo.caminho}.`);
+    } catch (erro) {
+      exibirErro(elementos.erroMcp, erro.message);
+    }
+  });
 }
 
 /* ------------------------------- sankhya id ------------------------------- */
 
-/** Os elementos do cartão do Sankhya ID (usuário e senha), lidos pelo atributo `data-papel`. */
+/** Os elementos do cartão do Sankhya ID (e-mail, senha e conexões), pelo `data-papel`. */
 function elementosDoSankhyaId() {
   const cartao = document.getElementById('cartao-sankhya-id');
   return {
-    status: cartao.querySelector('[data-papel="status"]'),
     campoUsuario: cartao.querySelector('[data-papel="usuario"]'),
     campoSenha: cartao.querySelector('[data-papel="senha"]'),
     botaoVerSenha: cartao.querySelector('[data-papel="ver-senha"]'),
-    botaoSalvar: cartao.querySelector('[data-papel="salvar"]'),
+    seloDoSankhyaOm: cartao.querySelector('[data-papel="status-sankhya-erp"]'),
+    seloDaExperience: cartao.querySelector('[data-papel="status-sankhya-experience"]'),
+    acaoDoSankhyaOm: cartao.querySelector('[data-papel="acao-sankhya-erp"]'),
+    acaoDaExperience: cartao.querySelector('[data-papel="acao-sankhya-experience"]'),
+    botaoEntrarComGoogle: cartao.querySelector('[data-papel="entrar-com-google"]'),
+    botaoConectarExperience: cartao.querySelector('[data-papel="conectar-experience"]'),
     botaoRemover: cartao.querySelector('[data-papel="remover"]'),
     aviso: cartao.querySelector('[data-papel="aviso"]'),
     erro: cartao.querySelector('[data-papel="erro"]'),
   };
 }
 
-/** Os elementos de um cartão de sessão (SankhyaOm ou Experience), pelo `data-papel`. */
-function elementosDoCartaoDeSessao(cartao) {
-  return {
-    sistema: cartao.dataset.sistema,
-    status: cartao.querySelector('[data-papel="status"]'),
-    botaoAbrirAba: cartao.querySelector('[data-papel="abrir-aba"]'),
-    botaoCapturarSessao: cartao.querySelector('[data-papel="capturar-sessao"]'),
-    erro: cartao.querySelector('[data-papel="erro"]'),
-  };
-}
-
-/* Só os cartões de sessão têm `data-sistema`; o do Sankhya ID e o do CODUSU ficam de fora. */
-function cartoesDeCredenciaisSankhya() {
-  return [
-    ...elementos.painelConfiguracaoSankhyaId.querySelectorAll('.cartao-credencial[data-sistema]'),
-  ].map(elementosDoCartaoDeSessao);
-}
-
-/** Pinta o selo do Sankhya ID, o aviso da migração e o usuário salvo. */
+/** Pinta o e-mail salvo e o aviso da migração. */
 function renderizarSankhyaId(sankhyaId, status) {
   sankhyaId.campoUsuario.value = status.usuario;
-  sankhyaId.status.className = status.definido ? 'selo-situacao ok' : 'selo-situacao';
-  sankhyaId.status.textContent = status.definido ? 'Salvo' : 'Sem Sankhya ID';
   sankhyaId.aviso.textContent = status.aviso ?? '';
   sankhyaId.aviso.hidden = !status.aviso;
 }
 
-/** Pinta o selo do cartão da sessão a partir do status devolvido pelo cofre do app desktop. */
-function renderizarStatusDaSessao(cartaoElementos, status) {
-  const { status: selo } = cartaoElementos;
+/** Conectado é ter a sessão capturada pelo app desktop; o resto é desconectado. */
+const ROTULOS_DA_ACAO_DA_CONEXAO = { entrar: 'Entrar', renovar: 'Renovar' };
 
-  if (status.sessaoCapturada) {
-    const expira = status.sessaoExpiraEm
-      ? ` até ${new Date(status.sessaoExpiraEm).toLocaleString('pt-BR')}`
-      : '';
-    selo.className = 'selo-situacao ok';
-    selo.textContent = `Sessão ativa${expira}`;
-    return;
-  }
-
-  if (status.definido) {
-    selo.className = 'selo-situacao atencao';
-    selo.textContent = 'Sankhya ID salvo, sem sessão capturada';
-    return;
-  }
-
-  selo.className = 'selo-situacao';
-  selo.textContent = 'Sem Sankhya ID';
+/*
+ * O selo diz o estado real (o mesmo do sino), e o botão ao lado, quando há o que fazer,
+ * abre a janela de login: Entrar, ou Renovar quando a sessão vence ainda no expediente.
+ */
+function renderizarConexao(selo, botao, status, nomeDoSistema) {
+  const { texto, classe, acao } = seloDaConexao(status);
+  selo.className = classe ? `selo-situacao ${classe}` : 'selo-situacao';
+  selo.textContent = texto;
+  botao.hidden = !acao;
+  botao.dataset.acao = acao ?? '';
+  botao.textContent = acao ? ROTULOS_DA_ACAO_DA_CONEXAO[acao] : '';
+  botao.setAttribute(
+    'aria-label',
+    acao ? `${ROTULOS_DA_ACAO_DA_CONEXAO[acao]} no ${nomeDoSistema}` : '',
+  );
 }
 
-/** Recarrega o Sankhya ID e as duas sessões; app desktop fora do ar avisa uma vez só. */
+/* O botão do selo: a janela de login do sistema, e o selo é refeito com o resultado. */
+async function executarAcaoDaConexao(sankhyaId, botao, sistema) {
+  limparErro(sankhyaId.erro);
+  const renovar = botao.dataset.acao === 'renovar';
+  let falha = '';
+  await comBotaoOcupado(botao, renovar ? 'Renovando…' : 'Entrando…', async () => {
+    try {
+      await api.entrarNoSankhya(sistema, renovar);
+    } catch (erro) {
+      falha = erro.message;
+    }
+  });
+  await atualizarConexoesEMostrarFalha(sankhyaId, falha);
+}
+
+/* O selo acompanha o sino: refeito quando chega um aviso de login, se a aba estiver aberta. */
+function atualizarConexoesSeVisiveis() {
+  if (!elementos.painelConfiguracaoSankhyaId.hidden) void atualizarCredenciaisSankhya();
+}
+
+/** Recarrega o Sankhya ID e as duas conexões; app desktop fora do ar avisa uma vez só. */
 async function atualizarCredenciaisSankhya() {
   const sankhyaId = elementosDoSankhyaId();
-  const cartoes = cartoesDeCredenciaisSankhya();
 
   let shellDisponivel = true;
   try {
@@ -6617,20 +7427,28 @@ async function atualizarCredenciaisSankhya() {
     shellDisponivel = false;
   }
   elementos.avisoShellSankhya.hidden = shellDisponivel;
-
-  for (const { erro } of [sankhyaId, ...cartoes]) {
-    limparErro(erro);
-  }
+  limparErro(sankhyaId.erro);
 
   try {
     const { credenciais } = await api.credenciaisSankhya();
-    // Usuário, "definido" e aviso são os mesmos nos dois itens: vêm do Sankhya ID.
+    const statusDe = (sistema) => credenciais.find((status) => status.sistema === sistema);
+    // E-mail e aviso são os mesmos nos dois itens: vêm do Sankhya ID.
     if (credenciais.length) renderizarSankhyaId(sankhyaId, credenciais[0]);
-    for (const status of credenciais) {
-      const cartaoElementos = cartoes.find((c) => c.sistema === status.sistema);
-      if (cartaoElementos) renderizarStatusDaSessao(cartaoElementos, status);
-    }
-    sankhyaId.campoSenha.value = credenciais[0]?.definido ? (await api.senhaSankhyaId()).senha : '';
+    renderizarConexao(
+      sankhyaId.seloDoSankhyaOm,
+      sankhyaId.acaoDoSankhyaOm,
+      statusDe('sankhya-erp') ?? {},
+      'SankhyaOm',
+    );
+    renderizarConexao(
+      sankhyaId.seloDaExperience,
+      sankhyaId.acaoDaExperience,
+      statusDe('sankhya-experience') ?? {},
+      'Experience',
+    );
+    sankhyaId.campoSenha.value = statusDe('sankhya-experience')?.definido
+      ? (await api.senhaSankhyaId()).senha
+      : '';
   } catch (erro) {
     exibirErro(sankhyaId.erro, erro.message);
   }
@@ -6655,108 +7473,99 @@ async function carregarCodusuSankhyaOm() {
 /* Gravado sozinho, sem o formulário das configurações: é o único campo global daqui. */
 async function salvarCodusuSankhyaOm() {
   limparErro(elementos.erroCodusu);
-  elementos.botaoSalvarCodusu.disabled = true;
-  try {
-    await api.salvarSankhyaOmCodUsu(elementos.campoConfigSankhyaOmCodUsu.value.trim());
-    exibirAviso('Código de usuário do SankhyaOm salvo.');
-  } catch (erro) {
-    exibirErro(elementos.erroCodusu, erro.message);
-  } finally {
-    elementos.botaoSalvarCodusu.disabled = false;
-  }
+  await comBotaoOcupado(elementos.botaoSalvarCodusu, 'Salvando…', async () => {
+    try {
+      await api.salvarSankhyaOmCodUsu(elementos.campoConfigSankhyaOmCodUsu.value.trim());
+      exibirAviso('Código de usuário do SankhyaOm salvo.');
+    } catch (erro) {
+      exibirErro(elementos.erroCodusu, erro.message);
+    }
+  });
 }
 
-async function salvarSankhyaId(sankhyaId) {
+/** Grava o e-mail (e a senha que estiver no campo); `null` quando o e-mail não serve. */
+async function gravarSankhyaId(sankhyaId) {
   const usuario = sankhyaId.campoUsuario.value.trim();
-  const senha = sankhyaId.campoSenha.value;
+  // O SankhyaOm entra pelo Sankhya Pass, que só aceita e-mail.
+  if (!usuario.includes('@')) {
+    exibirErro(sankhyaId.erro, 'Informe o seu e-mail.');
+    sankhyaId.campoUsuario.focus();
+    return null;
+  }
+  const status = await api.salvarSankhyaId(usuario, sankhyaId.campoSenha.value);
+  renderizarSankhyaId(sankhyaId, status);
+  return status;
+}
+
+/*
+ * O mesmo botão do sino: abre a janela do login (Google e código do app autenticador) e
+ * espera a pessoa terminar.
+ */
+async function entrarComGoogle(sankhyaId) {
   limparErro(sankhyaId.erro);
+  let falha = '';
+  const emailValido = await comBotaoOcupado(
+    sankhyaId.botaoEntrarComGoogle,
+    'Aguardando o login…',
+    async () => {
+      try {
+        if (!(await gravarSankhyaId(sankhyaId))) return false;
+        await api.entrarNoSankhya('sankhya-erp');
+        exibirAviso('SankhyaOm conectado.');
+      } catch (erro) {
+        falha = erro.message;
+      }
+      return true;
+    },
+  );
+  if (emailValido) await atualizarConexoesEMostrarFalha(sankhyaId, falha);
+}
 
-  if (!usuario || !senha) {
-    exibirErro(sankhyaId.erro, 'Informe usuário e senha.');
+async function conectarExperience(sankhyaId) {
+  limparErro(sankhyaId.erro);
+  if (!sankhyaId.campoSenha.value) {
+    exibirErro(sankhyaId.erro, 'Informe a senha do Experience.');
+    sankhyaId.campoSenha.focus();
     return;
   }
+  let falha = '';
+  const emailValido = await comBotaoOcupado(
+    sankhyaId.botaoConectarExperience,
+    'Aguardando o código…',
+    async () => {
+      try {
+        if (!(await gravarSankhyaId(sankhyaId))) return false;
+        // A janela abre com o e-mail e a senha preenchidos; a pessoa digita o código do e-mail.
+        await api.entrarNoSankhya('sankhya-experience');
+        exibirAviso('Experience conectado.');
+      } catch (erro) {
+        falha = erro.message;
+      }
+      return true;
+    },
+  );
+  if (emailValido) await atualizarConexoesEMostrarFalha(sankhyaId, falha);
+}
 
-  sankhyaId.botaoSalvar.disabled = true;
-  try {
-    const status = await api.salvarSankhyaId(usuario, senha);
-    renderizarSankhyaId(sankhyaId, status);
-    exibirAviso('Sankhya ID salvo. Logando automaticamente…');
-  } catch (erro) {
-    exibirErro(sankhyaId.erro, erro.message);
-    return;
-  } finally {
-    sankhyaId.botaoSalvar.disabled = false;
-  }
-
-  for (const cartaoElementos of cartoesDeCredenciaisSankhya()) {
-    await autoLoginDoCartao(cartaoElementos);
-  }
+/* A atualização limpa o erro do cartão: a falha do login entra depois, para ficar à vista. */
+async function atualizarConexoesEMostrarFalha(sankhyaId, falha) {
+  await atualizarCredenciaisSankhya();
+  if (falha) exibirErro(sankhyaId.erro, falha);
 }
 
 async function removerSankhyaId(sankhyaId) {
   limparErro(sankhyaId.erro);
-  sankhyaId.botaoRemover.disabled = true;
-  try {
-    const status = await api.removerSankhyaId();
-    sankhyaId.campoSenha.value = '';
-    renderizarSankhyaId(sankhyaId, status);
-    exibirAviso('Sankhya ID removido.');
-    await atualizarCredenciaisSankhya();
-  } catch (erro) {
-    exibirErro(sankhyaId.erro, erro.message);
-  } finally {
-    sankhyaId.botaoRemover.disabled = false;
-  }
-}
-
-/**
- * Loga sozinho na guia do sistema (usuário/senha do cofre) e já captura a sessão —
- * substitui o "abrir aba > logar na mão > capturar sessão" manual. Chamado depois de
- * salvar a credencial; os botões manuais continuam à mão como reserva se isto falhar.
- */
-async function autoLoginDoCartao(cartaoElementos) {
-  limparErro(cartaoElementos.erro);
-  try {
-    await api.autoLoginSankhya(cartaoElementos.sistema);
-    exibirAviso('Sessão capturada automaticamente.');
-    await atualizarCredenciaisSankhya();
-  } catch (erro) {
-    exibirErro(
-      cartaoElementos.erro,
-      `${erro.message} — use "Abrir aba" e "Capturar sessão" manualmente.`,
-    );
-  }
-}
-
-/**
- * Troca para a guia do sistema no app desktop. O modal fica aberto por baixo:
- * ao voltar para o Painel depois do login, o "Capturar sessão" está à mão.
- */
-async function abrirAbaDoCartao(cartaoElementos) {
-  limparErro(cartaoElementos.erro);
-  cartaoElementos.botaoAbrirAba.disabled = true;
-  try {
-    await api.abrirNavegadorSankhya(cartaoElementos.sistema);
-    exibirAviso('Faça login na guia e volte ao Painel para clicar em "Capturar sessão".');
-  } catch (erro) {
-    exibirErro(cartaoElementos.erro, erro.message);
-  } finally {
-    cartaoElementos.botaoAbrirAba.disabled = false;
-  }
-}
-
-async function capturarSessaoDoCartao(cartaoElementos) {
-  limparErro(cartaoElementos.erro);
-  cartaoElementos.botaoCapturarSessao.disabled = true;
-  try {
-    await api.capturarSessaoSankhya(cartaoElementos.sistema);
-    exibirAviso('Sessão capturada.');
-    await atualizarCredenciaisSankhya();
-  } catch (erro) {
-    exibirErro(cartaoElementos.erro, erro.message);
-  } finally {
-    cartaoElementos.botaoCapturarSessao.disabled = false;
-  }
+  await comBotaoOcupado(sankhyaId.botaoRemover, 'Removendo…', async () => {
+    try {
+      const status = await api.removerSankhyaId();
+      sankhyaId.campoSenha.value = '';
+      renderizarSankhyaId(sankhyaId, status);
+      exibirAviso('Sankhya ID removido. SankhyaOm e Experience desconectados.');
+      await atualizarCredenciaisSankhya();
+    } catch (erro) {
+      exibirErro(sankhyaId.erro, erro.message);
+    }
+  });
 }
 
 function registrarEventosDoSankhyaId(sankhyaId) {
@@ -6768,15 +7577,15 @@ function registrarEventosDoSankhyaId(sankhyaId) {
       sankhyaId.campoSenha.type === 'password',
     );
   });
-  sankhyaId.botaoSalvar.addEventListener('click', () => salvarSankhyaId(sankhyaId));
-  sankhyaId.botaoRemover.addEventListener('click', () => removerSankhyaId(sankhyaId));
-}
-
-function registrarEventosDoCartaoDeSessao(cartaoElementos) {
-  cartaoElementos.botaoAbrirAba.addEventListener('click', () => abrirAbaDoCartao(cartaoElementos));
-  cartaoElementos.botaoCapturarSessao.addEventListener('click', () =>
-    capturarSessaoDoCartao(cartaoElementos),
+  sankhyaId.botaoEntrarComGoogle.addEventListener('click', () => entrarComGoogle(sankhyaId));
+  sankhyaId.botaoConectarExperience.addEventListener('click', () => conectarExperience(sankhyaId));
+  sankhyaId.acaoDoSankhyaOm.addEventListener('click', () =>
+    executarAcaoDaConexao(sankhyaId, sankhyaId.acaoDoSankhyaOm, 'sankhya-erp'),
   );
+  sankhyaId.acaoDaExperience.addEventListener('click', () =>
+    executarAcaoDaConexao(sankhyaId, sankhyaId.acaoDaExperience, 'sankhya-experience'),
+  );
+  sankhyaId.botaoRemover.addEventListener('click', () => removerSankhyaId(sankhyaId));
 }
 
 /* ----------------------------- configuração global ------------------------ */
@@ -6819,6 +7628,7 @@ function selecionarAbaDaConfiguracao(abaEscolhida) {
     void backup.abrir();
   } else if (abaEscolhida === elementos.abaConfiguracaoKanban) {
     void configuracaoDoKanban.carregar();
+    void contaDoTrello.carregar();
   }
 }
 
@@ -6835,23 +7645,21 @@ function preencherCamposDoMcpGlobal(configuracao) {
  * contém. A gravação continua no "Salvar" da janela.
  */
 async function importarEnvDoMcpGlobal() {
-  elementos.botaoImportarEnvMcp.disabled = true;
+  await comBotaoOcupado(elementos.botaoImportarEnvMcp, 'Importando…', async () => {
+    try {
+      const importado = await api.importarEnvDoMcpGlobal();
+      // Sem resposta o usuário cancelou: o que já estava nos campos continua valendo.
+      if (!importado) {
+        return;
+      }
 
-  try {
-    const importado = await api.importarEnvDoMcpGlobal();
-    // Sem resposta o usuário cancelou: o que já estava nos campos continua valendo.
-    if (!importado) {
-      return;
+      limparErro(elementos.erroConfiguracao);
+      elementos.campoCaminhoSchemaMcp.value = importado.caminhoDoSchemaMcp;
+      preencherCamposDoMcpGlobal(importado.configuracao);
+    } catch (erro) {
+      exibirErro(elementos.erroConfiguracao, erro.message);
     }
-
-    limparErro(elementos.erroConfiguracao);
-    elementos.campoCaminhoSchemaMcp.value = importado.caminhoDoSchemaMcp;
-    preencherCamposDoMcpGlobal(importado.configuracao);
-  } catch (erro) {
-    exibirErro(elementos.erroConfiguracao, erro.message);
-  } finally {
-    elementos.botaoImportarEnvMcp.disabled = false;
-  }
+  });
 }
 
 function lerCamposDoMcpGlobal() {
@@ -6915,19 +7723,17 @@ function criarLinhaDeAtalhoDaConfiguracao(atalho) {
  * seletor ou cadastrar o caminho de um programa ainda não instalado.
  */
 async function escolherExecutavelDoAtalho(campoDoCaminho, botao) {
-  botao.disabled = true;
-
-  try {
-    const escolha = await api.selecionarExecutavel();
-    // Sem resposta o usuário cancelou: o que já estava digitado continua valendo.
-    if (escolha?.caminho) {
-      campoDoCaminho.value = escolha.caminho;
+  await comBotaoOcupado(botao, null, async () => {
+    try {
+      const escolha = await api.selecionarExecutavel();
+      // Sem resposta o usuário cancelou: o que já estava digitado continua valendo.
+      if (escolha?.caminho) {
+        campoDoCaminho.value = escolha.caminho;
+      }
+    } catch (erro) {
+      exibirErro(elementos.erroConfiguracao, erro.message);
     }
-  } catch (erro) {
-    exibirErro(elementos.erroConfiguracao, erro.message);
-  } finally {
-    botao.disabled = false;
-  }
+  });
 }
 
 function adicionarLinhaDeAtalho(atalho) {
@@ -7215,10 +8021,6 @@ function abrirCredenciaisSankhyaNoCampo(campo) {
   return abrirConfiguracaoNaAba(elementos.abaConfiguracaoSankhyaId, campo);
 }
 
-function cartaoDeCredencialSankhya(sistema) {
-  return cartoesDeCredenciaisSankhya().find((cartao) => cartao.sistema === sistema);
-}
-
 /**
  * Para onde leva cada configuração que falta: o botão do topo que a abre e o campo que
  * recebe o foco. As chaves `codusu`, `login-erp`, `sessao-experience` e `ide` são as do
@@ -7235,10 +8037,7 @@ const DESTINOS_DE_CONFIGURACAO_PENDENTE = {
   },
   'sessao-experience': {
     botao: () => elementos.botaoConfiguracao,
-    abrir: () =>
-      abrirCredenciaisSankhyaNoCampo(
-        cartaoDeCredencialSankhya('sankhya-experience')?.botaoCapturarSessao,
-      ),
+    abrir: () => abrirCredenciaisSankhyaNoCampo(elementosDoSankhyaId().campoSenha),
   },
   ide: {
     botao: () => elementos.botaoConfiguracao,
@@ -7392,55 +8191,53 @@ async function salvarConfiguracao(evento) {
   }
 
   limparErro(elementos.erroConfiguracao);
-  elementos.botaoSalvarConfiguracao.disabled = true;
+  await comBotaoOcupado(elementos.botaoSalvarConfiguracao, 'Salvando…', async () => {
+    try {
+      const salva = await api.salvarConfiguracao({
+        caminhoDoSchemaMcp,
+        mcp,
+        intervaloDeExecucaoAutomaticaSegundos: Number(
+          elementos.campoIntervaloDeExecucaoAutomatica.value,
+        ),
+        tempoLimiteSegundos: Number(elementos.campoTempoLimite.value),
+        atalhos,
+        destinoDosLinks: elementos.campoDestinoDosLinks.value,
+        caminhoDoExecutavelDaIde: elementos.campoCaminhoExecutavelDaIde.value.trim(),
+        perfil: elementos.campoPerfil.value,
+        funcionalidadesOcultas: lerFuncionalidadesOcultasDaConfiguracao(),
+        terceiro: elementos.campoTerceiro.checked,
+        smtp: lerSmtpDaConfiguracao(),
+        alertaDaAgenda,
+        avisoDaBranchPrincipal: elementos.campoAvisoDaBranchPrincipal.checked,
+        assistenteDeIa: lerAssistenteDeIaDaConfiguracao(ASSISTENTES_DA_CONFIGURACAO.kanban),
+        assistenteDoRepositorio: {
+          ...lerAssistenteDeIaDaConfiguracao(ASSISTENTES_DA_CONFIGURACAO.repositorio),
+          opcoes: elementos.campoOpcoesIaRepositorio.value.trim(),
+        },
+        nomeDoUsuario: elementos.campoNomeDoUsuario.value.trim(),
+        empresaDoUsuario: elementos.campoEmpresaDoUsuario.value.trim(),
+        timeDoUsuario: elementos.campoTimeDoUsuario.value.trim(),
+        cargoDoUsuario: elementos.campoCargoDoUsuario.value.trim(),
+        emailDoUsuario: elementos.campoEmailDoUsuario.value.trim(),
+      });
+      elementos.modalConfiguracao.close();
+      if (acessosMudaram(salva)) {
+        recarregarPainelPorMudancaDeAcessos();
+        return;
+      }
 
-  try {
-    const salva = await api.salvarConfiguracao({
-      caminhoDoSchemaMcp,
-      mcp,
-      intervaloDeExecucaoAutomaticaSegundos: Number(
-        elementos.campoIntervaloDeExecucaoAutomatica.value,
-      ),
-      tempoLimiteSegundos: Number(elementos.campoTempoLimite.value),
-      atalhos,
-      destinoDosLinks: elementos.campoDestinoDosLinks.value,
-      caminhoDoExecutavelDaIde: elementos.campoCaminhoExecutavelDaIde.value.trim(),
-      perfil: elementos.campoPerfil.value,
-      funcionalidadesOcultas: lerFuncionalidadesOcultasDaConfiguracao(),
-      terceiro: elementos.campoTerceiro.checked,
-      smtp: lerSmtpDaConfiguracao(),
-      alertaDaAgenda,
-      avisoDaBranchPrincipal: elementos.campoAvisoDaBranchPrincipal.checked,
-      assistenteDeIa: lerAssistenteDeIaDaConfiguracao(ASSISTENTES_DA_CONFIGURACAO.kanban),
-      assistenteDoRepositorio: {
-        ...lerAssistenteDeIaDaConfiguracao(ASSISTENTES_DA_CONFIGURACAO.repositorio),
-        opcoes: elementos.campoOpcoesIaRepositorio.value.trim(),
-      },
-      nomeDoUsuario: elementos.campoNomeDoUsuario.value.trim(),
-      empresaDoUsuario: elementos.campoEmpresaDoUsuario.value.trim(),
-      timeDoUsuario: elementos.campoTimeDoUsuario.value.trim(),
-      cargoDoUsuario: elementos.campoCargoDoUsuario.value.trim(),
-      emailDoUsuario: elementos.campoEmailDoUsuario.value.trim(),
-    });
-    elementos.modalConfiguracao.close();
-    if (acessosMudaram(salva)) {
-      recarregarPainelPorMudancaDeAcessos();
-      return;
+      exibirAviso('Configurações salvas.');
+      definirExecucaoAutomatica(Number(elementos.campoIntervaloDeExecucaoAutomatica.value));
+
+      /* A resposta traz os ids gerados: é dela que a barra passa a viver. */
+      estado.atalhos = salva.atalhos ?? [];
+      estado.ideConfigurada = Boolean(salva.caminhoDoExecutavelDaIde);
+      estado.assistenteDoRepositorio = salva.assistenteDoRepositorio?.assistente ?? 'auto';
+      renderizarListaDeAtalhos();
+    } catch (erro) {
+      exibirErro(elementos.erroConfiguracao, erro.message);
     }
-
-    exibirAviso('Configurações salvas.');
-    definirExecucaoAutomatica(Number(elementos.campoIntervaloDeExecucaoAutomatica.value));
-
-    /* A resposta traz os ids gerados: é dela que a barra passa a viver. */
-    estado.atalhos = salva.atalhos ?? [];
-    estado.ideConfigurada = Boolean(salva.caminhoDoExecutavelDaIde);
-    estado.assistenteDoRepositorio = salva.assistenteDoRepositorio?.assistente ?? 'auto';
-    renderizarListaDeAtalhos();
-  } catch (erro) {
-    exibirErro(elementos.erroConfiguracao, erro.message);
-  } finally {
-    elementos.botaoSalvarConfiguracao.disabled = false;
-  }
+  });
 }
 
 /* ------------------------ assistentes de IA da aba IA ---------------------- */
@@ -7745,9 +8542,21 @@ function preencherGitlabDaConfiguracao(situacao) {
     ? 'Token gravado: digite outro para trocar'
     : 'Cole o Personal Access Token';
   definirVisibilidadeDoCampo(elementos.campoGitlabToken, elementos.botaoVerTokenGitlab, false);
-  elementos.situacaoTokenGitlab.textContent = situacao.tokenDefinido
-    ? 'Há um token gravado nas variáveis de ambiente do usuário.'
-    : 'Nenhum token gravado.';
+  // O HUB não testa o token: o selo diz só que ele está gravado, não que vale.
+  const selo = criarSeloDeEstado('neutro', situacao.tokenDefinido ? 'Token gravado' : 'Sem token');
+  selo.title = situacao.tokenDefinido
+    ? 'A validade não é testada aqui: um token vencido só aparece quando o GitLab recusar.'
+    : '';
+  elementos.situacaoTokenGitlab.replaceChildren(
+    selo,
+    criarElemento(
+      'span',
+      'texto-auxiliar',
+      situacao.tokenDefinido
+        ? 'Nas variáveis de ambiente do usuário. A validade só é conferida quando o GitLab é usado.'
+        : 'Cole o Personal Access Token abaixo.',
+    ),
+  );
   elementos.botaoRemoverTokenGitlab.hidden = !situacao.tokenDefinido;
 }
 
@@ -7821,13 +8630,15 @@ async function salvarConfiguracaoDoAutosync(evento) {
 const PERFIL_PADRAO = 'desenvolvedor';
 
 /*
- * Ocultar a aba Git do cliente leva junto o que só existe por causa dos repositórios:
- * filtro e indicadores do Git, a aba MCP da configuração e a seção AutoSync.
+ * O Git dos diretórios do cliente: selo de situação, filtro e indicadores do Git, a seção
+ * do Resumo, os itens da busca rápida, a aba MCP e o assistente do repositório nas
+ * Configurações e os botões de terminal, IDE, assistente e MCP de cada diretório. A aba
+ * Diretórios em si é `cliente.repositorios`.
  */
-const FUNCIONALIDADE_REPOSITORIOS = 'cliente.repositorios';
+const FUNCIONALIDADE_GIT = 'cliente.git';
 
 /*
- * O que só funciona com as credenciais do SankhyaOm ou da Experience. Com Terceiro,
+ * O que só funciona com as credenciais do SankhyaOm ou do Experience. Com Terceiro,
  * somem por cima das caixas, sem mexer no que está gravado nelas.
  */
 const FUNCIONALIDADES_QUE_DEPENDEM_DO_SANKHYA = new Set([
@@ -7858,7 +8669,7 @@ function funcionalidadeVisivel(chave) {
  */
 function visualizacaoVisivel(chave) {
   if (chave === 'resumo') {
-    return ['agenda', 'lembretes', 'os', FUNCIONALIDADE_REPOSITORIOS].some(funcionalidadeVisivel);
+    return ['agenda', 'lembretes', 'os', FUNCIONALIDADE_GIT].some(funcionalidadeVisivel);
   }
   if (chave === 'kanban') {
     return funcionalidadeVisivel('kanban') && funcionalidadeVisivel('cliente.projetos');
@@ -7940,19 +8751,19 @@ function aplicarAcessos({ perfil, funcionalidadesOcultas = [], terceiro = false 
   elementos.botaoVisualizacaoResumo.hidden = !visualizacaoVisivel('resumo');
   elementos.botaoVisualizacaoKanban.hidden = !visualizacaoVisivel('kanban');
 
-  const repositoriosVisiveis = funcionalidadeVisivel(FUNCIONALIDADE_REPOSITORIOS);
-  elementos.botaoFiltros.hidden = !repositoriosVisiveis;
+  const gitVisivel = funcionalidadeVisivel(FUNCIONALIDADE_GIT);
+  elementos.botaoFiltros.hidden = !gitVisivel;
   // A aba MCP também guarda o MCP do kanban, que mora em Projetos: some só sem os dois.
   const projetosVisiveis = funcionalidadeVisivel('cliente.projetos');
-  elementos.abaConfiguracaoMcp.hidden = !repositoriosVisiveis && !projetosVisiveis;
-  elementos.grupoSankhyaSchema.hidden = !repositoriosVisiveis;
+  elementos.abaConfiguracaoMcp.hidden = !gitVisivel && !projetosVisiveis;
+  elementos.grupoSankhyaSchema.hidden = !gitVisivel;
   elementos.grupoKanbanMcp.hidden = !projetosVisiveis;
   // Um assistente gera as tarefas do kanban, que mora em Projetos; o outro abre no repositório.
-  elementos.abaConfiguracaoIa.hidden = !repositoriosVisiveis && !projetosVisiveis;
+  elementos.abaConfiguracaoIa.hidden = !gitVisivel && !projetosVisiveis;
   elementos.grupoAssistenteIaKanban.hidden = !projetosVisiveis;
-  elementos.grupoAssistenteIaRepositorio.hidden = !repositoriosVisiveis;
+  elementos.grupoAssistenteIaRepositorio.hidden = !gitVisivel;
   elementos.abaConfiguracaoKanban.hidden = !projetosVisiveis;
-  if (!repositoriosVisiveis) {
+  if (!gitVisivel) {
     // Filtro marcado e escondido sumiria com clientes sem o usuário ter como desfazer.
     estado.situacoesFiltradas.clear();
     definirPainelDeFiltros(false);
@@ -8317,14 +9128,9 @@ function sugerirClientesDosRepositorios(repositorios) {
   );
 }
 
-/*
- * Repositório sem remoto http/https não pode ser cadastrado: o HUB SNK guarda a
- * URL da página do repositório, e não há como deduzi-la de um clone sem remoto.
- */
+/* Sem remoto http/https o repositório também entra: fica sem URL, que é opcional. */
 function repositoriosImportaveis() {
-  return estado.importacao.repositoriosLocais.encontrados.filter(
-    (repositorio) => repositorio.url !== '',
-  );
+  return estado.importacao.repositoriosLocais.encontrados;
 }
 
 function renderizarPastasDaVarredura() {
@@ -8363,28 +9169,26 @@ function removerPastaDaVarredura(pasta) {
 /** Uma pasta por vez: o diálogo do sistema não faz seleção múltipla. */
 async function adicionarPastaDaVarredura() {
   limparErro(elementos.erroImportacao);
-  elementos.botaoAdicionarPastaVarrida.disabled = true;
+  await comBotaoOcupado(elementos.botaoAdicionarPastaVarrida, 'Adicionando…', async () => {
+    try {
+      const escolha = await api.selecionarPasta();
+      // Sem resposta o usuário cancelou o diálogo: nada a acrescentar.
+      if (!escolha?.caminho) {
+        return;
+      }
 
-  try {
-    const escolha = await api.selecionarPasta();
-    // Sem resposta o usuário cancelou o diálogo: nada a acrescentar.
-    if (!escolha?.caminho) {
-      return;
+      const { pastasVarridas } = estado.importacao.repositoriosLocais;
+      if (pastasVarridas.includes(escolha.caminho)) {
+        exibirAviso('Esta pasta já está na lista.');
+        return;
+      }
+
+      estado.importacao.repositoriosLocais.pastasVarridas = [...pastasVarridas, escolha.caminho];
+      renderizarPastasDaVarredura();
+    } catch (erro) {
+      exibirErro(elementos.erroImportacao, erro.message);
     }
-
-    const { pastasVarridas } = estado.importacao.repositoriosLocais;
-    if (pastasVarridas.includes(escolha.caminho)) {
-      exibirAviso('Esta pasta já está na lista.');
-      return;
-    }
-
-    estado.importacao.repositoriosLocais.pastasVarridas = [...pastasVarridas, escolha.caminho];
-    renderizarPastasDaVarredura();
-  } catch (erro) {
-    exibirErro(elementos.erroImportacao, erro.message);
-  } finally {
-    elementos.botaoAdicionarPastaVarrida.disabled = false;
-  }
+  });
 }
 
 /**
@@ -8422,11 +9226,6 @@ async function varrerPastasEscolhidas() {
 
   definirEtapaDaImportacao('repositorios');
   renderizarRepositoriosEncontrados();
-
-  const semRemoto = repositorios.length - repositoriosImportaveis().length;
-  if (semRemoto > 0) {
-    exibirAviso(`${semRemoto} repositório(s) sem remoto http/https não podem ser importados.`);
-  }
 }
 
 function definirSelecaoDeRepositorios(repositorios, marcado) {
@@ -8540,12 +9339,10 @@ function criarCampoDeClienteDoRepositorio(repositorio) {
 
 function criarLinhaDeRepositorioEncontrado(repositorio) {
   const cartao = criarElemento('div', 'repositorio-encontrado');
-  const importavel = repositorio.url !== '';
 
   const caixa = document.createElement('input');
   caixa.type = 'checkbox';
   caixa.checked = estado.importacao.repositoriosLocais.selecionados.has(repositorio.caminho);
-  caixa.disabled = !importavel;
   caixa.addEventListener('change', () =>
     definirSelecaoDeRepositorios([repositorio], caixa.checked),
   );
@@ -8557,7 +9354,7 @@ function criarLinhaDeRepositorioEncontrado(repositorio) {
     criarElemento(
       'span',
       'repositorio-encontrado-detalhe',
-      importavel ? repositorio.url : 'Sem remoto http ou https — não é possível importar.',
+      repositorio.url || 'Sem remoto http ou https: entra sem URL.',
     ),
     criarElemento(
       'span',
@@ -8569,19 +9366,11 @@ function criarLinhaDeRepositorioEncontrado(repositorio) {
   const cabecalho = criarElemento('label', 'repositorio-encontrado-cabecalho');
   cabecalho.append(caixa, identificacao);
 
-  if (!importavel) {
-    cartao.classList.add('desabilitado');
-  }
-
   const erro = criarElemento('p', 'erro-formulario');
   erro.hidden = true;
   estado.importacao.repositoriosLocais.errosPorCaminho.set(repositorio.caminho, erro);
 
-  cartao.append(cabecalho);
-  if (importavel) {
-    cartao.append(criarCampoDeClienteDoRepositorio(repositorio));
-  }
-  cartao.append(erro);
+  cartao.append(cabecalho, criarCampoDeClienteDoRepositorio(repositorio), erro);
   return cartao;
 }
 
@@ -8604,9 +9393,17 @@ function renderizarRepositoriosEncontrados() {
   atualizarValidacaoDosRepositorios();
 }
 
-/* O mesmo par que o servidor usa para recusar a importação. */
-function chaveDeRepositorio(nomeDoCliente, url) {
-  return [nomeDoCliente, url].map((valor) => valor.trim().toLocaleLowerCase('pt-BR')).join('|');
+/*
+ * Os mesmos critérios que o servidor usa para recusar a importação: cliente + diretório
+ * (sem diferenciar maiúsculas nem barra final) e cliente + URL, só quando há URL.
+ */
+function chaveDeDiretorio(nomeDoCliente, caminho) {
+  const pasta = caminho.trim().replace(/\\/g, '/').replace(/\/+$/, '');
+  return `${nomeDoCliente.trim()}|pasta|${pasta}`.toLocaleLowerCase('pt-BR');
+}
+
+function chaveDeUrl(nomeDoCliente, url) {
+  return url ? `${nomeDoCliente.trim()}|url|${url.trim()}`.toLocaleLowerCase('pt-BR') : null;
 }
 
 function chavesDeRepositoriosCadastrados() {
@@ -8614,7 +9411,12 @@ function chavesDeRepositoriosCadastrados() {
 
   for (const cliente of estado.clientes) {
     for (const repositorio of cliente.repositorios) {
-      chaves.add(chaveDeRepositorio(cliente.nome, repositorio.url));
+      if (repositorio.caminhoLocal) {
+        chaves.add(chaveDeDiretorio(cliente.nome, repositorio.caminhoLocal));
+      }
+      if (repositorio.url) {
+        chaves.add(chaveDeUrl(cliente.nome, repositorio.url));
+      }
     }
   }
 
@@ -8638,13 +9440,22 @@ function validarRepositorioSelecionado(selecionado, chavesCadastradas, contagemP
     return 'Informe o cliente deste repositório.';
   }
 
-  const chave = chaveDeRepositorio(selecionado.nomeDoCliente, selecionado.url);
+  const chaveDaPasta = chaveDeDiretorio(selecionado.nomeDoCliente, selecionado.caminho);
+  const chaveDaUrl = chaveDeUrl(selecionado.nomeDoCliente, selecionado.url);
 
-  if (chavesCadastradas.has(chave)) {
+  if (chavesCadastradas.has(chaveDaPasta)) {
+    return 'Este cliente já tem este diretório.';
+  }
+
+  if (chavesCadastradas.has(chaveDaUrl)) {
     return 'Este cliente já tem um repositório com esta URL.';
   }
 
-  if (contagemPorChave.get(chave) > 1) {
+  if (contagemPorChave.get(chaveDaPasta) > 1) {
+    return 'Outro repositório desta importação repete o mesmo cliente e o mesmo diretório.';
+  }
+
+  if (chaveDaUrl && contagemPorChave.get(chaveDaUrl) > 1) {
     return 'Outro repositório desta importação repete o mesmo cliente e a mesma URL.';
   }
 
@@ -8658,8 +9469,13 @@ function atualizarValidacaoDosRepositorios() {
   const contagemPorChave = new Map();
 
   for (const selecionado of selecionados) {
-    const chave = chaveDeRepositorio(selecionado.nomeDoCliente, selecionado.url);
-    contagemPorChave.set(chave, (contagemPorChave.get(chave) ?? 0) + 1);
+    const chaves = [
+      chaveDeDiretorio(selecionado.nomeDoCliente, selecionado.caminho),
+      chaveDeUrl(selecionado.nomeDoCliente, selecionado.url),
+    ].filter(Boolean);
+    for (const chave of chaves) {
+      contagemPorChave.set(chave, (contagemPorChave.get(chave) ?? 0) + 1);
+    }
   }
 
   let tudoValido = selecionados.length > 0;
@@ -8703,26 +9519,24 @@ async function concluirImportacaoDeRepositorios() {
   }
 
   limparErro(elementos.erroImportacao);
-  elementos.botaoConcluirImportacao.disabled = true;
-
   const repositorios = repositoriosSelecionadosParaImportacao().map((selecionado) => ({
     nomeDoCliente: selecionado.nomeDoCliente.trim(),
     url: selecionado.url,
     caminhoLocal: selecionado.caminho,
   }));
 
-  try {
-    const resultado = await api.importarRepositorios(repositorios);
-    await recarregarClientes();
-    elementos.modalImportacao.close();
-    exibirAviso(
-      `${resultado.repositoriosImportados} repositório(s) importado(s), ${resultado.clientesCriados} cliente(s) criado(s).`,
-    );
-  } catch (erro) {
-    exibirErro(elementos.erroImportacao, erro.message);
-  } finally {
-    elementos.botaoConcluirImportacao.disabled = false;
-  }
+  await comBotaoOcupado(elementos.botaoConcluirImportacao, 'Importando…', async () => {
+    try {
+      const resultado = await api.importarRepositorios(repositorios);
+      await recarregarClientes();
+      elementos.modalImportacao.close();
+      exibirAviso(
+        `${resultado.repositoriosImportados} repositório(s) importado(s), ${resultado.clientesCriados} cliente(s) criado(s).`,
+      );
+    } catch (erro) {
+      exibirErro(elementos.erroImportacao, erro.message);
+    }
+  });
 }
 
 function criarNoDeFavorito(favorito) {
@@ -8981,8 +9795,6 @@ async function concluirImportacao(evento) {
   }
 
   limparErro(elementos.erroImportacao);
-  elementos.botaoConcluirImportacao.disabled = true;
-
   const bases = estado.importacao.linhas.map((linha) => ({
     nomeDoCliente: linha.nome.trim(),
     url: linha.url.trim(),
@@ -8991,18 +9803,18 @@ async function concluirImportacao(evento) {
     senha: linha.senha,
   }));
 
-  try {
-    const resultado = await api.importarFavoritos(bases);
-    await recarregarClientes();
-    elementos.modalImportacao.close();
-    exibirAviso(
-      `${resultado.basesImportadas} base(s) importada(s), ${resultado.clientesCriados} cliente(s) criado(s).`,
-    );
-  } catch (erro) {
-    exibirErro(elementos.erroImportacao, erro.message);
-  } finally {
-    elementos.botaoConcluirImportacao.disabled = false;
-  }
+  await comBotaoOcupado(elementos.botaoConcluirImportacao, 'Importando…', async () => {
+    try {
+      const resultado = await api.importarFavoritos(bases);
+      await recarregarClientes();
+      elementos.modalImportacao.close();
+      exibirAviso(
+        `${resultado.basesImportadas} base(s) importada(s), ${resultado.clientesCriados} cliente(s) criado(s).`,
+      );
+    } catch (erro) {
+      exibirErro(elementos.erroImportacao, erro.message);
+    }
+  });
 }
 
 /* ------------------ importação do arquivo de cadastros -------------------- */
@@ -9328,18 +10140,16 @@ async function concluirImportacaoDeCadastros() {
   }));
 
   limparErro(elementos.erroImportacao);
-  elementos.botaoConcluirImportacao.disabled = true;
-
-  try {
-    const resultado = await api.importarCadastros(paraImportar);
-    await recarregarClientes();
-    elementos.modalImportacao.close();
-    exibirAviso(mensagemDaImportacaoDeCadastros(resultado));
-  } catch (erro) {
-    exibirErro(elementos.erroImportacao, erro.message);
-  } finally {
-    elementos.botaoConcluirImportacao.disabled = false;
-  }
+  await comBotaoOcupado(elementos.botaoConcluirImportacao, 'Importando…', async () => {
+    try {
+      const resultado = await api.importarCadastros(paraImportar);
+      await recarregarClientes();
+      elementos.modalImportacao.close();
+      exibirAviso(mensagemDaImportacaoDeCadastros(resultado));
+    } catch (erro) {
+      exibirErro(elementos.erroImportacao, erro.message);
+    }
+  });
 }
 
 /* ------------------------- exportação de bases ---------------------------- */
@@ -9901,6 +10711,9 @@ function pedirExclusao(
   recarregar = recarregarClientes,
 ) {
   estado.exclusaoPendente = { executar, mensagemDeSucesso, recarregar };
+  // Quem oferece apagar o container mostra a opção depois de chamar aqui.
+  elementos.grupoRemoverContainer.hidden = true;
+  elementos.campoRemoverContainer.checked = false;
   elementos.tituloExclusao.textContent = titulo;
   elementos.textoExclusao.textContent = texto;
   elementos.modalExclusao.showModal();
@@ -9937,10 +10750,10 @@ function pedirExclusaoDeBase(cliente, base) {
 
 function pedirExclusaoDeRepositorio(cliente, repositorio) {
   pedirExclusao(
-    'Excluir repositório',
-    `Excluir o repositório "${repositorio.url}" de ${cliente.nome}? Esta ação não pode ser desfeita.`,
+    'Excluir diretório',
+    `Excluir o diretório "${repositorio.caminhoLocal ?? repositorio.url}" de ${cliente.nome}? Esta ação não pode ser desfeita.`,
     () => api.removerRepositorio(cliente.id, repositorio.id),
-    'Repositório excluído.',
+    'Diretório excluído.',
   );
 }
 
@@ -9982,19 +10795,20 @@ async function confirmarExclusao() {
     return;
   }
 
-  elementos.botaoConfirmarExclusao.disabled = true;
-
-  try {
-    await pendente.executar();
-    await pendente.recarregar();
-    elementos.modalExclusao.close();
-    exibirAviso(pendente.mensagemDeSucesso);
-  } catch (erro) {
-    exibirAviso(erro.message, 'erro');
-  } finally {
-    elementos.botaoConfirmarExclusao.disabled = false;
-    estado.exclusaoPendente = null;
-  }
+  // Só o sucesso consome a exclusão: na falha o modal fica aberto e Excluir tenta de novo.
+  await comBotaoOcupado(elementos.botaoConfirmarExclusao, 'Excluindo…', async () => {
+    try {
+      await pendente.executar(
+        !elementos.grupoRemoverContainer.hidden && elementos.campoRemoverContainer.checked,
+      );
+      estado.exclusaoPendente = null;
+      await pendente.recarregar();
+      elementos.modalExclusao.close();
+      exibirAviso(pendente.mensagemDeSucesso);
+    } catch (erro) {
+      exibirAviso(erro.message, 'erro');
+    }
+  });
 }
 
 /* ------------------------------ notificações ------------------------------ */
@@ -10126,6 +10940,12 @@ function criarCabecalhoDaNotificacao(notificacao) {
       tag,
     ),
   );
+  // Não lida não se distingue só pela cor do cartão: leva o ponto e a palavra.
+  if (!notificacao.lida) {
+    const marca = criarElemento('span', 'marca-nao-lida');
+    marca.append(criarPontoDeSituacao('info'), 'Nova');
+    cabecalho.append(marca);
+  }
   cabecalho.append(
     criarElemento('time', 'notificacao-quando', formatarDataEHora(notificacao.criadaEm)),
   );
@@ -10171,7 +10991,7 @@ async function marcarNotificacaoComoLida(notificacao) {
   }
 }
 
-/* Só o alerta da agenda tem tarefa a cobrar na Experience. */
+/* Só o alerta da agenda tem tarefa a cobrar no Experience. */
 function ehAlertaDeAgendaSemTarefa(notificacao) {
   return notificacao.origem === 'agenda' && notificacao.tag === 'OS';
 }
@@ -10179,6 +10999,10 @@ function ehAlertaDeAgendaSemTarefa(notificacao) {
 function criarAcaoDaNotificacao(notificacao) {
   if (notificacao.chave === `atualizacao:${estado.versaoDisponivel}`) {
     return criarBotaoDeAtualizarAgora(notificacao);
+  }
+  const loginPedido = loginPedidoNaNotificacao(notificacao.chave);
+  if (loginPedido) {
+    return criarBotaoDeEntrarNoSankhya(notificacao, loginPedido);
   }
   if (!ehAlertaDeAgendaSemTarefa(notificacao)) {
     return null;
@@ -10195,6 +11019,66 @@ function criarAcaoDaNotificacao(notificacao) {
   const acoes = criarElemento('div', 'acoes-da-notificacao');
   acoes.append(criarBotaoDeDecidirCobranca(notificacao.cobranca), cobrarPorEmail);
   return acoes;
+}
+
+/*
+ * Avisos que pedem o login, com o sistema logo depois do prefixo (`<prefixo><sistema>:...`):
+ * o de `src/rotas/rotasSistema.ts` (o login parou no código, no Google ou na sessão
+ * vencida) e o de `src/notificacoes/avisoDeVencimentoDaSessao.ts` (a sessão vence no
+ * expediente). O `sankhya-pede-google:` é o de antes do código, que ainda está no sino de
+ * quem atualizou e só existia para o SankhyaOm.
+ */
+const PREFIXO_DO_PEDIDO_DE_LOGIN = 'sankhya-precisa-do-usuario:';
+const PREFIXO_DO_AVISO_DE_VENCIMENTO = 'sessao-vence:';
+const PREFIXO_DO_PEDIDO_DO_GOOGLE = 'sankhya-pede-google:';
+/* Mesmo prefixo de `src/rotas/rotasSistema.ts`: o login foi pedido sem o Sankhya ID salvo. */
+const PREFIXO_DO_SANKHYA_ID_AUSENTE = 'sankhya-id-ausente:';
+const NOMES_DOS_SISTEMAS_SANKHYA = {
+  'sankhya-erp': 'SankhyaOm',
+  'sankhya-experience': 'Experience',
+};
+
+/* Aviso que muda o estado do login: o selo de Configurações › Sankhya acompanha. */
+function ehAvisoDeLogin(chave) {
+  return (
+    Boolean(loginPedidoNaNotificacao(chave)) || chave.startsWith(PREFIXO_DO_SANKHYA_ID_AUSENTE)
+  );
+}
+
+/* O sistema e o rótulo do botão de um aviso que pede o login; `null` nos outros avisos. */
+function loginPedidoNaNotificacao(chave) {
+  if (chave.startsWith(PREFIXO_DO_PEDIDO_DO_GOOGLE)) {
+    return { sistema: 'sankhya-erp', rotulo: 'Entrar', renovar: false };
+  }
+  const prefixos = [
+    [PREFIXO_DO_PEDIDO_DE_LOGIN, 'Entrar', false],
+    [PREFIXO_DO_AVISO_DE_VENCIMENTO, 'Renovar', true],
+  ];
+  const [prefixo, rotulo, renovar] = prefixos.find(([inicio]) => chave.startsWith(inicio)) ?? [];
+  if (!prefixo) {
+    return null;
+  }
+  const sistema = chave.slice(prefixo.length).split(':')[0];
+  return sistema in NOMES_DOS_SISTEMAS_SANKHYA ? { sistema, rotulo, renovar } : null;
+}
+
+/* Renovar descarta a sessão que ainda vale: o shell só responde bem com uma de prazo novo. */
+function criarBotaoDeEntrarNoSankhya(notificacao, { sistema, rotulo, renovar }) {
+  const botao = criarBotao('btn tiny', rotulo, async () => {
+    botao.disabled = true;
+    try {
+      await api.entrarNoSankhya(sistema, renovar);
+      const situacao = renovar ? 'sessão renovada' : 'conectado';
+      exibirAviso(`${NOMES_DOS_SISTEMAS_SANKHYA[sistema]}: ${situacao}.`);
+      atualizarConexoesSeVisiveis();
+      await marcarNotificacaoComoLida(notificacao);
+    } catch (erro) {
+      exibirAviso(erro.message, 'erro');
+    } finally {
+      botao.disabled = false;
+    }
+  });
+  return botao;
 }
 
 /* Só nasce com o e-mail pausado: as cinco escolhas valem, sem recalcular a pausa. */
@@ -10273,19 +11157,28 @@ async function enviarCobrancaDaAgenda(evento) {
   }
 
   limparErro(elementos.erroCobrancaAgenda);
-  elementos.botaoEnviarCobrancaAgenda.disabled = true;
-  try {
-    const { mensagem } = await api.enviarCobrancaDaAgenda(estado.notificacaoEmCobranca.id, {
-      contatoIds,
-      observacao: elementos.campoObservacaoCobrancaAgenda.value.trim(),
-    });
-    elementos.modalCobrancaAgenda.close();
-    exibirAviso(mensagem);
-  } catch (erro) {
-    exibirErroComConfiguracao(elementos.erroCobrancaAgenda, erro);
-  } finally {
-    elementos.botaoEnviarCobrancaAgenda.disabled = false;
-  }
+  await comBotaoOcupado(elementos.botaoEnviarCobrancaAgenda, 'Enviando…', () =>
+    comModalTravado(
+      elementos.modalCobrancaAgenda,
+      elementos.botaoCancelarCobrancaAgenda,
+      async () => {
+        try {
+          const { mensagem } = await api.enviarCobrancaDaAgenda(estado.notificacaoEmCobranca.id, {
+            contatoIds,
+            observacao: elementos.campoObservacaoCobrancaAgenda.value.trim(),
+          });
+          elementos.modalCobrancaAgenda.close();
+          exibirAviso(mensagem);
+        } catch (erro) {
+          if (elementos.modalCobrancaAgenda.open) {
+            exibirErroComConfiguracao(elementos.erroCobrancaAgenda, erro);
+          } else {
+            exibirAviso(erro.message, 'erro', criarLinkDaConfiguracaoDoErro(erro));
+          }
+        }
+      },
+    ),
+  );
 }
 
 function registrarEventosDaCobrancaDaAgenda() {
@@ -10431,7 +11324,9 @@ function conectarFluxoDeNotificacoes() {
   const fluxo = new EventSource(`${CAMINHO_DAS_NOTIFICACOES}/fluxo`);
   fluxo.addEventListener('open', () => void carregarNotificacoes());
   fluxo.addEventListener('notificacao', (evento) => {
-    receberNotificacao(JSON.parse(evento.data));
+    const notificacao = JSON.parse(evento.data);
+    receberNotificacao(notificacao);
+    if (ehAvisoDeLogin(notificacao.chave)) atualizarConexoesSeVisiveis();
   });
 }
 
@@ -10445,14 +11340,18 @@ async function marcarTodasAsNotificacoesComoLidas() {
   }
 }
 
-async function limparNotificacoes() {
-  try {
-    await api.limparNotificacoes();
-    estado.notificacoes = [];
-    renderizarNotificacoes();
-  } catch (erro) {
-    exibirAviso(`Não foi possível limpar as notificações: ${erro.message}`, 'erro');
-  }
+/* Apagar todas não tem volta: passa pela mesma confirmação das exclusões. */
+function limparNotificacoes() {
+  pedirExclusao(
+    'Limpar notificações',
+    'Apagar todas as notificações, lidas e não lidas? Esta ação não pode ser desfeita.',
+    async () => {
+      await api.limparNotificacoes();
+      estado.notificacoes = [];
+    },
+    'Notificações apagadas.',
+    async () => renderizarNotificacoes(),
+  );
 }
 
 function registrarEventosDasNotificacoes() {
@@ -10569,16 +11468,15 @@ function exibirResultadoDoTesteDoSmtp(resultado) {
  * aviso: o erro do SMTP é longo e precisa ficar na tela enquanto o usuário corrige o campo.
  */
 async function testarSmtp() {
-  exibirResultadoDoTesteDoSmtp({ sucesso: null, mensagem: 'Enviando o e-mail de teste…' });
-  elementos.botaoTestarSmtp.disabled = true;
-  try {
-    const resposta = await api.enviarEmailDeTeste(lerSmtpDaConfiguracao());
-    exibirResultadoDoTesteDoSmtp({ sucesso: true, mensagem: resposta.mensagem });
-  } catch (erro) {
-    exibirResultadoDoTesteDoSmtp({ sucesso: false, mensagem: erro.message });
-  } finally {
-    elementos.botaoTestarSmtp.disabled = false;
-  }
+  await comBotaoOcupado(elementos.botaoTestarSmtp, 'Testando…', async () => {
+    exibirResultadoDoTesteDoSmtp({ sucesso: null, mensagem: 'Enviando o e-mail de teste…' });
+    try {
+      const resposta = await api.enviarEmailDeTeste(lerSmtpDaConfiguracao());
+      exibirResultadoDoTesteDoSmtp({ sucesso: true, mensagem: resposta.mensagem });
+    } catch (erro) {
+      exibirResultadoDoTesteDoSmtp({ sucesso: false, mensagem: erro.message });
+    }
+  });
 }
 
 /* -------------------------------- lembretes ------------------------------- */
@@ -10875,22 +11773,21 @@ async function salvarLembrete(evento) {
   }
 
   limparErro(elementos.erroLembrete);
-  elementos.botaoSalvarLembrete.disabled = true;
-  try {
-    const emEdicao = estado.lembreteEmEdicao;
-    if (emEdicao) {
-      await api.atualizarLembrete(emEdicao.id, dados);
-    } else {
-      await api.criarLembrete(dados);
+  await comBotaoOcupado(elementos.botaoSalvarLembrete, 'Salvando…', async () => {
+    try {
+      const emEdicao = estado.lembreteEmEdicao;
+      if (emEdicao) {
+        await api.atualizarLembrete(emEdicao.id, dados);
+      } else {
+        await api.criarLembrete(dados);
+      }
+      elementos.modalLembrete.close();
+      exibirAviso(emEdicao ? 'Lembrete atualizado.' : 'Lembrete cadastrado.');
+      await recarregarLembretes();
+    } catch (erro) {
+      exibirErro(elementos.erroLembrete, erro.message);
     }
-    elementos.modalLembrete.close();
-    exibirAviso(emEdicao ? 'Lembrete atualizado.' : 'Lembrete cadastrado.');
-    await recarregarLembretes();
-  } catch (erro) {
-    exibirErro(elementos.erroLembrete, erro.message);
-  } finally {
-    elementos.botaoSalvarLembrete.disabled = false;
-  }
+  });
 }
 
 function pedirExclusaoDeLembrete(lembrete) {
@@ -11409,24 +12306,23 @@ async function salvarContato(evento) {
   }
 
   limparErro(elementos.erroContato);
-  elementos.botaoSalvarContato.disabled = true;
-  try {
-    const emEdicao = estado.contatoEmEdicao;
-    const salvo = emEdicao
-      ? await api.atualizarContato(emEdicao.id, dados)
-      : await api.criarContato(dados);
-    elementos.modalContato.close();
-    exibirAviso(emEdicao ? 'Contato atualizado.' : 'Contato cadastrado.');
-    await recarregarContatosNasTelas();
-    if (estado.contatoParaOLembrete && elementos.modalLembrete.open) {
-      incluirContatoNovoNoLembrete(salvo);
+  await comBotaoOcupado(elementos.botaoSalvarContato, 'Salvando…', async () => {
+    try {
+      const emEdicao = estado.contatoEmEdicao;
+      const salvo = emEdicao
+        ? await api.atualizarContato(emEdicao.id, dados)
+        : await api.criarContato(dados);
+      elementos.modalContato.close();
+      exibirAviso(emEdicao ? 'Contato atualizado.' : 'Contato cadastrado.');
+      await recarregarContatosNasTelas();
+      if (estado.contatoParaOLembrete && elementos.modalLembrete.open) {
+        incluirContatoNovoNoLembrete(salvo);
+      }
+      estado.aoCadastrarContato?.(salvo);
+    } catch (erro) {
+      exibirErro(elementos.erroContato, erro.message);
     }
-    estado.aoCadastrarContato?.(salvo);
-  } catch (erro) {
-    exibirErro(elementos.erroContato, erro.message);
-  } finally {
-    elementos.botaoSalvarContato.disabled = false;
-  }
+  });
 }
 
 function pedirExclusaoDeContato(contato) {
@@ -11779,7 +12675,7 @@ async function abrirAtalhoDaBusca({ atalho }) {
 /* Ação do Enter para cada tipo de item. */
 const ACOES_PRINCIPAIS_DA_BUSCA = {
   cliente: ({ cliente }) => abrirClienteDaBusca(cliente.id, null),
-  base: ({ base }) => abrirEnderecoDaBusca(base.url),
+  base: ({ base }) => abrirEnderecoDaBusca(enderecoDoAcesso(base)),
   repositorio: abrirRepositorioDaBusca,
   link: ({ link }) => abrirEnderecoDaBusca(link.url),
   linkDeProjeto: ({ link }) => abrirEnderecoDaBusca(link.url),
@@ -11952,6 +12848,7 @@ let cronometroDeExecucaoAutomatica = null;
  * comandos `docker` que ninguém vai ver.
  */
 function definirExecucaoAutomatica(intervaloSegundos) {
+  estado.intervaloDeExecucaoAutomaticaS = intervaloSegundos;
   if (cronometroDeExecucaoAutomatica !== null) {
     clearInterval(cronometroDeExecucaoAutomatica);
     cronometroDeExecucaoAutomatica = null;
@@ -12539,7 +13436,7 @@ function criarSecaoDeEstadoDoAutosync(visao) {
   if (visao.horarios.length > 0 && visao.tarefas.length === 0) {
     selos.append(criarSeloDoAutosync('erro', 'Horário configurado, tarefa não instalada'));
   } else if (visao.tarefas.length === 0) {
-    selos.append(criarSeloDoAutosync('desconhecido', 'Sem tarefa no Agendador'));
+    selos.append(criarSeloDoAutosync('neutro', 'Sem tarefa no Agendador'));
   }
   for (const tarefa of visao.tarefas) {
     selos.append(
@@ -12767,7 +13664,7 @@ function descreverOrigemNoAutosync(repositorio) {
       ? criarSeloDoAutosync('ok', `Ativo pela pasta ${nomeDaPasta(repositorio.alvo)}`)
       : criarSeloDoAutosync('atencao', `Excluído da pasta ${nomeDaPasta(repositorio.alvo)}`);
   }
-  return criarSeloDoAutosync('desconhecido', 'Fora do Git AutoSync');
+  return criarSeloDoAutosync('neutro', 'Fora do Git AutoSync');
 }
 
 function criarLinhaDoAutosyncGeral(repositorio) {
@@ -12910,7 +13807,7 @@ function criarSecaoDeRepositoriosDoAutosync(visao) {
       criarElemento(
         'p',
         'secao-vazia',
-        'Nenhum repositório no Git AutoSync. Adicione pela aba Git de cada cliente ou com o botão acima.',
+        'Nenhum repositório no Git AutoSync. Adicione pela aba Diretórios de cada cliente ou com o botão acima.',
       ),
     );
     return secao;
@@ -13076,7 +13973,15 @@ function criarLinhaDoAutosyncDoCliente(item) {
 }
 
 /**
- * Seção AutoSync da aba Git do cliente: só os repositórios dele com pasta local. É montada uma
+ * Pasta sem Git não tem o que o AutoSync fazer: fica fora da seção. A exceção é a que o
+ * AutoSync ainda tem como alvo próprio (o `.git` sumiu depois), para poder tirá-la de lá.
+ */
+function entraNaSecaoDoAutosyncDoCliente(item) {
+  return item.situacao !== 'nao-e-repositorio' || Boolean(item.repositorio?.alvoProprio);
+}
+
+/**
+ * Seção AutoSync da aba Diretórios do cliente: só os repositórios dele com pasta local. É montada uma
  * vez por cliente (ver `secaoConsultadaDoCliente`) e se redesenha sozinha quando uma
  * ação termina, sem esperar o detalhe inteiro ser refeito.
  */
@@ -13118,17 +14023,22 @@ function criarSecaoDoAutosyncDoCliente(cliente) {
       return;
     }
 
-    const doCliente = clientes.repositorios.filter((item) => item.clienteId === cliente.id);
+    const comPasta = clientes.repositorios.filter((item) => item.clienteId === cliente.id);
+    const doCliente = comPasta.filter(entraNaSecaoDoAutosyncDoCliente);
     const semPasta = cliente.repositorios.filter((repositorio) => !repositorio.caminhoLocal);
     const partes = [cabecalho];
 
-    if (doCliente.length === 0) {
+    if (comPasta.length === 0) {
       partes.push(
         criarElemento(
           'p',
           'secao-vazia',
-          'Nenhum repositório deste cliente tem pasta local. Informe o caminho local na seção Repositórios, acima.',
+          'Nenhum diretório deste cliente tem pasta local. Informe o diretório na seção Diretórios, acima.',
         ),
+      );
+    } else if (doCliente.length === 0) {
+      partes.push(
+        criarElemento('p', 'secao-vazia', 'Nenhum diretório deste cliente é repositório Git.'),
       );
     } else {
       const lista = criarElemento('div', 'lista-recursos');
@@ -13136,12 +14046,13 @@ function criarSecaoDoAutosyncDoCliente(cliente) {
       partes.push(lista);
     }
 
-    if (semPasta.length > 0 && doCliente.length > 0) {
+    const semGit = comPasta.length - doCliente.length;
+    if (doCliente.length > 0 && semPasta.length + semGit > 0) {
       partes.push(
         criarElemento(
           'p',
           'texto-auxiliar',
-          `${semPasta.length} repositório(s) sem pasta local ficam de fora.`,
+          `${semPasta.length + semGit} diretório(s) sem pasta local ou sem Git ficam de fora.`,
         ),
       );
     }
@@ -13578,10 +14489,11 @@ function registrarEventos() {
   });
 
   elementos.botaoSalvarCodusu.addEventListener('click', salvarCodusuSankhyaOm);
+  // O painel barra o envio do formulário pelo Enter; aqui o Enter grava o próprio campo.
+  elementos.campoConfigSankhyaOmCodUsu.addEventListener('keydown', (evento) => {
+    if (evento.key === 'Enter') void salvarCodusuSankhyaOm();
+  });
   registrarEventosDoSankhyaId(elementosDoSankhyaId());
-  for (const cartaoElementos of cartoesDeCredenciaisSankhya()) {
-    registrarEventosDoCartaoDeSessao(cartaoElementos);
-  }
 
   elementos.botaoConfiguracao.append(criarIcone(ICONES.engrenagem));
   elementos.botaoConfiguracao.addEventListener('click', abrirModalDeConfiguracao);
@@ -13632,6 +14544,22 @@ function registrarEventos() {
     ),
   );
   elementos.botaoTestarSmtp.addEventListener('click', testarSmtp);
+  // O resultado do teste vale para os campos testados: mudou um, ele some.
+  for (const campo of [
+    elementos.campoSmtpHost,
+    elementos.campoSmtpPorta,
+    elementos.campoSmtpSeguranca,
+    elementos.campoSmtpUsuario,
+    elementos.campoSmtpSenha,
+    elementos.campoSmtpRemetente,
+    elementos.campoSmtpDestinatario,
+  ]) {
+    campo.addEventListener('input', () => {
+      if (elementos.botaoTestarSmtp.getAttribute('aria-busy') !== 'true') {
+        exibirResultadoDoTesteDoSmtp(null);
+      }
+    });
+  }
   elementos.abaConfiguracaoKanban.addEventListener('click', () =>
     selecionarAbaDaConfiguracao(elementos.abaConfiguracaoKanban),
   );
@@ -13706,10 +14634,18 @@ function registrarEventos() {
   elementos.botaoVerSenha.addEventListener('click', () => {
     definirVisibilidadeDaSenha(elementos.campoSenha.type === 'password');
   });
+  elementos.campoUrl.addEventListener('input', () => {
+    // Só no cadastro: na edição o tipo já foi escolhido e não deve mudar sozinho.
+    if (!estado.baseEmEdicao && /teste/i.test(elementos.campoUrl.value)) {
+      elementos.campoTipo.value = 'teste';
+    }
+  });
 
   elementos.formularioBanco.addEventListener('submit', salvarBanco);
   elementos.botaoCancelarBanco.addEventListener('click', () => elementos.modalBanco.close());
   elementos.botaoDesvincularBanco.addEventListener('click', desvincularBanco);
+  elementos.botaoBuscarNoVault.addEventListener('click', buscarNoVault);
+  elementos.botaoPreencherDoVault.addEventListener('click', preencherComOVault);
   elementos.botaoVerSenhaBanco.addEventListener('click', () => {
     definirVisibilidadeDaSenhaDoBanco(elementos.campoSenhaBanco.type === 'password');
   });
@@ -13761,6 +14697,24 @@ function registrarEventos() {
   elementos.botaoVerSenhaBancoLocal.addEventListener('click', () => {
     definirVisibilidadeDaSenhaDoBancoLocal(elementos.campoSenhaBancoLocal.type === 'password');
   });
+  elementos.campoSgbdLocal.addEventListener('change', atualizarRotuloDoServicoLocal);
+  elementos.botaoVerSenhaBaseLocal.addEventListener('click', () => {
+    mostrarOuMascararSenha(
+      elementos.campoSenhaBaseLocal,
+      elementos.botaoVerSenhaBaseLocal,
+      elementos.campoSenhaBaseLocal.type === 'password',
+    );
+  });
+
+  elementos.formularioContainerLocal.addEventListener('submit', criarEmContainer);
+  elementos.campoCriarWildfly.addEventListener('change', atualizarCamposDaCriacaoEmContainer);
+  elementos.campoCriarBanco.addEventListener('change', atualizarCamposDaCriacaoEmContainer);
+  elementos.modalContainerLocal.addEventListener('close', cancelarReconexaoDaCriacaoEmContainer);
+  elementos.botaoCancelarContainerLocal.addEventListener('click', () =>
+    elementos.modalContainerLocal.close(),
+  );
+  // Fechar só para de acompanhar: a criação segue no servidor e avisa pelo sino.
+  elementos.modalContainerLocal.addEventListener('close', pararDeAcompanharCriacaoEmContainer);
 
   registrarEventosDaImportacao();
 
@@ -14015,7 +14969,14 @@ const kanban = iniciarKanban({
   clienteSelecionado,
   listarClientes: () => estado.clientes,
   excluirProjetoSemKanban: pedirExclusaoDeProjetoSemKanban,
+  abrirContaDoTrello: () =>
+    abrirConfiguracaoNaAba(
+      elementos.abaConfiguracaoKanban,
+      document.getElementById('btn-trello-autorizar'),
+    ),
 });
+
+const contaDoTrello = iniciarContaDoTrello({ requisitar, exibirAviso });
 
 const configuracaoDoKanban = iniciarConfiguracaoDoKanban({
   requisitar,

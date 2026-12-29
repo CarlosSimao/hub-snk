@@ -1,7 +1,7 @@
 {
   "name": "hub-snk-desktop",
   "productName": "HUB SNK",
-  "version": "2.27.3",
+  "version": "2.39.0",
   "private": true,
   "description": "Shell desktop (Electron) do HUB SNK — ver docs/distribuicao.md.",
   "author": "Carlos Nascimento <carlos.nascimento@sankhya.com.br>",
@@ -13,13 +13,14 @@
     "build": "tsc -p tsconfig.json",
     "start": "npm run build && electron .",
     "dev": "tsc -p tsconfig.json --watch",
+    "test": "tsc -p tsconfig.json && node --test \"dist/**/*.teste.js\"",
     "preparar-hub": "node scripts/preparar-hub.mjs",
     "empacotar": "npm run build && node scripts/preparar-hub.mjs && electron-builder --config electron-builder.yml --publish never",
     "empacotar:rapido": "npm run build && node scripts/preparar-hub.mjs && electron-builder --config electron-builder.yml --publish never --dir"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
-    "electron": "^45.2.1",
+    "@types/node": "^26.6.11",
+    "electron": "^45.5.0",
     "electron-builder": "^26.18.0",
     "typescript": "^5.9.2"
   },
@@ -27,7 +28,7 @@
     "electron@44.4.1": true
   },
   "dependencies": {
-    "@ruffle-rs/ruffle": "^0.7.1",
+    "@ruffle-rs/ruffle": "^0.8.0",
     "electron-updater": "^6.8.11"
   }
 }

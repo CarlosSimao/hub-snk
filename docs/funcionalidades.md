@@ -4,21 +4,88 @@ O que cada recurso do HUB SNK faz, com as regras que valem por baixo: qual
 programa é chamado em cada sistema, que formato de arquivo é aceito, o que
 dispara cada cor. O [README](../README.md) traz o resumo; aqui está o detalhe.
 
+## Selos de situação
+
+Todo selo de estado do painel é ponto + texto (`.selo-situacao`), e só cinco estados têm cor:
+verde = ok, âmbar = atenção, vermelho = erro, azul = em andamento ou informativo, cinza =
+neutro (desconhecido, verificando, inativo). Contagens, tipos e categorias (como os status
+de OS fora de Concluído e Gerado) não usam verde, âmbar nem vermelho; a exceção é o selo
+**Produção** de uma base, vermelho por ser risco.
+
+- **Textos:** conexão diz _Conectado_, _Desconectado_, _Aguardando autorização_ ou _Sessão
+  vencida_ (o selo do Sankhya mantém _Conectado até…_, _Pede código_ e _Vencida_); serviço
+  diz _Operacional_, _Parado_, _Não responde_ ou _Não foi possível verificar_; carga diz
+  _Verificando…_; ação em curso vai no gerúndio (_Salvando…_, _Iniciando…_).
+- **Atualidade:** o selo de base e banco guarda a hora da conferência (no `title`). Passados
+  dois intervalos da execução automática (5 minutos com ela desligada) sem conferência
+  nova, mostra _desatualizado desde HH:MM_. Conferência que falha não apaga o estado: o selo
+  diz _Não foi possível verificar_, com **Tentar de novo**, e o último estado e o histórico
+  de uptime continuam.
+- **Botões:** a ação em curso marca o botão como ocupado (`aria-busy` e `aria-disabled`,
+  sem `disabled`, que tiraria o foco do teclado), troca o texto pelo gerúndio e barra o
+  segundo clique (`comBotaoOcupado`, em `public/js/situacao.js`). Iniciar, Parar e
+  Reiniciar de base e banco locais ficam ocupados mesmo com o redesenho do tique, e o selo
+  diz _Iniciando…_ até o processo subir (ou parar); daí em diante mostra o estado real,
+  _Não responde_ inclusive. A espera vai até 10 minutos, o fim sai num aviso e **Parar**
+  continua livre durante Iniciar e Reiniciar, cancelando a espera. Botão bloqueado pelo
+  estado leva o motivo no `title`; sem nenhuma conferência bem-sucedida, nada é bloqueado.
+- **Avisos:** o de sucesso some em 4 s, na região `aria-live=polite`; o de erro fica 10 s,
+  na região `role=alert`, e não some com o mouse ou o foco em cima. Os dois têm botão de
+  fechar. Erro de modal aberto fica só no formulário (`role=alert`, campo marcado com
+  `aria-invalid` e com o foco), sem repetir no aviso.
+- **Movimento:** com as animações do Windows desligadas, nada pisca: o indicador do Git ganha
+  um anel, o W fica sublinhado ao iniciar e o sino fica aceso.
+
 ## Cadastro de clientes
 
 Cada cliente reúne **bases** (a URL do ERP, com usuário, senha e o banco de dados
-vinculado), **repositórios** Git, **links** avulsos, **projetos** (com anotações e
+vinculado), **diretórios** (pastas na máquina, com ou sem Git), **links** avulsos, **projetos** (com anotações e
 links próprios), **contatos**, as **anotações** e os **nomes completos** — as
 razões sociais dele no Sankhya, que casam o cliente com a agenda e as OS.
 
 Nomes de cliente não se repetem. Nas bases, a mesma URL pode aparecer várias
 vezes desde que o usuário mude — assim dá para cadastrar um acesso de
-administração e outro de consulta na mesma base. Repositório com URL repetida no
-mesmo cliente é recusado. Todas as comparações ignoram maiúsculas e espaços nas
+administração e outro de consulta na mesma base. Diretório repetido no mesmo
+cliente é recusado; a URL do repositório também, mas só quando está preenchida. Todas as comparações ignoram maiúsculas e espaços nas
 pontas.
 
 Cada base tem no máximo um banco de dados. A senha não é aparada: espaço nas
 pontas pode fazer parte dela.
+
+No cadastro de uma base nova, digitar uma URL com `teste` (em qualquer caixa)
+já troca o tipo para Teste. Apagar a palavra não volta o tipo, e na edição de
+uma base existente o tipo nunca muda sozinho.
+
+## Banco da base buscado no Vault
+
+No formulário do banco de uma base, **Buscar no Vault** lê a credencial do banco no
+Vault da Sankhya (`vault-external.sankhyacloud.com.br`) e preenche os campos. Nada é
+gravado nessa hora: a pessoa confere e clica em **Salvar**, e a credencial fica no
+cadastro como qualquer outra.
+
+- **Login.** Sem sessão do Vault, o aplicativo abre uma janela com a tela de login do
+  próprio Vault, e a pessoa entra com o Google ali (senha e 2FA ficam com ela). Quando a
+  tela do Vault guarda o token, o aplicativo o lê e confere no Vault. Em qualquer desfecho
+  (login, janela fechada ou prazo de 5 minutos esgotado), a janela e o pop-up do Google
+  fecham e o storage da janela é apagado. A janela só navega no Vault e no login do
+  Google, e o pop-up só abre nesses dois. A partição é só em memória: nem o token nem o
+  `localStorage` do Vault vão para o disco.
+- **Token.** Fica só na memória do aplicativo desktop enquanto ele está aberto: nunca em
+  disco, log, backup, exportação ou URL. Fechar o HUB SNK pede o login de novo. Token
+  recusado pelo Vault (vencido ou revogado) é esquecido, e o próximo **Buscar no Vault**
+  abre o login.
+- **Pastas.** Cada pessoa tem um secrets engine KV v2 próprio, com uma pasta por cliente e,
+  dentro dela, `prd` e `tst`. A lista junta as pastas de todos os KV v2 que o token
+  enxerga. Já vem escolhida a mais parecida com o nome do cliente no HUB SNK, comparando
+  sem acento, espaço, pontuação nem maiúsculas: a igual, senão uma contida na outra (com 4
+  letras ou mais), senão a mais semelhante; nada parecido fica sem escolha.
+- **Ambiente.** Base de produção lê `prd`; de teste, `tst`; outro tipo, a pessoa escolhe.
+- **Campos.** `hostname`, `port`, `servicename`, `username` e `password` viram host,
+  porta, service name, usuário e senha, com SGBD Oracle por service name (o Vault não diz o
+  SGBD). Segredo inexistente ou sem algum desses campos mostra o erro no formulário e não
+  preenche nada.
+- **Quem vê o botão.** Só no aplicativo desktop (o login e as chamadas ao Vault são dele,
+  sem CORS) e nunca com **Terceiro** marcado em Acessos, a mesma regra da Agenda e das OS.
 
 ## Onde os links abrem
 
@@ -39,11 +106,31 @@ configuração — mudar a opção vale no próximo clique, sem reiniciar. As re
   aponta para uma tela da base abre como link, sem o preenchimento do login.
 - Link aberto no HUB SNK com a mesma origem de uma guia já aberta (a da base, por
   exemplo) navega aquela guia até o endereço do link.
+- **Dois usuários na mesma base** abrem em guias separadas, cada uma com os próprios cookies e
+  o login do usuário clicado, e o nome da guia leva o usuário (`Alfa · teste · ana`). Clicar de
+  novo no mesmo acesso foca a guia dele. A guia aberta antes de o segundo usuário ser cadastrado
+  continua com o nome que tinha. Com um usuário só, nada muda. Aqui o acesso clicado vale mais
+  que um link de mesma URL.
+- **Trocar o usuário de um acesso** no cadastro abre, no próximo clique, outra guia com sessão
+  limpa. A guia do usuário antigo, se estiver aberta, continua como está. Trocar só a senha
+  mantém a guia e a sessão.
+- Com mais de uma guia da mesma origem, o link abre na última que você viu, na sessão dela. Com
+  todas fechadas, abre uma guia na sessão do último acesso visto. O pop-up fica sempre na sessão
+  da guia que o abriu.
 - O monitor de log de uma base abre sempre na guia dela.
 - Endereço da própria máquina (`localhost`) abre numa guia do aplicativo, e
-  qualquer link que não esteja no cadastro abre no navegador do sistema.
+  qualquer link que não esteja no cadastro abre no navegador do sistema. Se a
+  porta é a de uma base da aba Local, a guia leva o nome dela e o login gravado
+  nela é preenchido.
 - Só `http` e `https` abrem no navegador do sistema; outro esquema (`file:`,
   `mailto:`) é recusado e fica registrado no log.
+
+**Senha recusada na guia da base.** Quando o Sankhya responde que o usuário ou a senha está
+errado, o HUB SNK para de enviar aquela senha, mesmo fechando e reabrindo a guia, para não
+bloquear o usuário, e mostra o aviso do Windows _Senha recusada_. O login à mão continua
+possível na guia. O preenchimento volta quando o usuário ou a senha muda no cadastro. A recusa
+fica só em memória, sem o texto da senha, e some ao fechar o aplicativo. Só a mensagem de
+recusa conta: erro de rede, servidor fora e sessão expirada não suspendem nada.
 
 Com o painel aberto num navegador comum (só em desenvolvimento, com
 `HUB_SEM_TOKEN=1`), a escolha não se aplica: os links abrem nesse navegador.
@@ -62,7 +149,7 @@ abaixo das guias, e mostra o endereço da página. Nela, `Enter` abre:
 
 Outro esquema (`file:`) é recusado, e a barra volta a mostrar o endereço da guia;
 `Esc` desfaz o que foi digitado. As setas ao lado da barra, ou `Alt+←` e `Alt+→`,
-voltam e avançam — só na guia avulsa: no SankhyaOm e na Experience, voltar
+voltam e avançam — só na guia avulsa: no SankhyaOm e no Experience, voltar
 derrubaria a tela aberta.
 
 O título da guia é o da página, e o `×` a fecha. Pop-up aberto pela página vira
@@ -70,7 +157,38 @@ outra guia avulsa; a página perde o `window.opener`, então um login que conver
 com a janela de origem por ele pode não concluir. Todas as guias avulsas dividem
 uma partição própria e persistente: o login num site vale em todas e continua
 depois de reiniciar o aplicativo, mas nunca enxerga o cookie do SankhyaOm nem o
-token da Experience. As guias avulsas em si não voltam ao reabrir o aplicativo.
+token do Experience. As guias avulsas em si não voltam ao reabrir o aplicativo.
+
+## Fechar e alternar guias pelo teclado
+
+`Ctrl+W` — ou _Guias_ › _Fechar guia_ — fecha a guia que está na tela pela mesma rotina do
+`×`; no Painel, no SankhyaOm e no Experience, que não fecham, não faz nada. `Ctrl+Tab` e
+`Ctrl+Shift+Tab` vão para a próxima guia e para a anterior, na ordem da barra, dando a volta
+nas pontas e pulando as escondidas. Valem com o foco dentro da página. Com um painel de
+comunicação aberto, o `Ctrl+W` fecha o painel, e não a guia atrás dele. Em pop-ups e na
+janela do Meet, os três não fazem nada. No Mac são `Cmd+W`, `Ctrl+Tab` e `Ctrl+Shift+Tab`.
+
+## Baixar o Web Connection
+
+Quando o **W** do topo é clicado e o HUB SNK não encontra o executável do Web Connection, o
+aviso traz o link **Baixar na Central de Downloads da Sankhya**
+(<https://downloads.sankhya.com.br/>), que abre no navegador padrão; ele volta a aparecer se o
+seletor de arquivo for cancelado. No site, o instalador fica em _Navegadores_ › _Web
+Connection_, que pede o login da Sankhya. O HUB SNK não baixa nem instala nada.
+
+## Permissões das guias
+
+Nas guias do aplicativo (Painel, SankhyaOm, Experience, bases, links e avulsas), a página
+só recebe acesso à rede local — é por ele que a tela do Sankhya fala com o Web Connection em
+`localhost:9096` —, à área de transferência e à tela cheia. Todo o resto é negado sem
+perguntar: câmera, microfone, localização, notificação do site, captura de tela e USB. Link que
+abre outro programa só passa quando é `mailto:` ou `tel:`; qualquer outro protocolo é negado.
+Cada pedido negado vai para o log como `guia-permissao-negada`, com a permissão e o endereço da
+página, sem a query; no link de outro programa vai só o protocolo, sem o endereço. A lista é
+`PERMISSOES_DAS_GUIAS`, em `desktop/src/interface/permissoesDasGuias.ts`.
+
+A guia de um link do Google divide a partição com os painéis de comunicação e segue a regra
+deles, que também libera notificação, câmera, microfone e apresentação de tela.
 
 ## Recarregar sem cache
 
@@ -81,6 +199,61 @@ trazê-la para a frente, para o clique direito nela › _Recarregar sem cache_.
 
 O cache em disco não é apagado: ele é da partição, e não da guia — Painel,
 SankhyaOm e Experience dividem a mesma, e apagá-lo valeria para as três.
+
+## Limpar sessão e recarregar
+
+Clique direito na guia de uma base, de um link ou de um endereço local › _Limpar sessão e
+recarregar_: apaga os cookies, o armazenamento e o cache só da sessão daquela guia e volta ao
+endereço em que ela foi aberta. As outras bases e o outro usuário da mesma base não mudam. O
+item não aparece nas guias que dividem a sessão com outras: Painel, SankhyaOm, Experience, as
+avulsas e as de link do Google. Se a limpeza falhar, uma janela mostra o erro, e a guia fica
+como está.
+
+Depois da limpeza, o login da base é preenchido com o usuário e a senha que estão no cadastro
+nessa hora, e a guia passa a ser desse usuário. Se a base saiu do cadastro, mudou de endereço ou
+o cadastro não pôde ser lido, nada é preenchido. O preenchimento também só acontece quando a
+última senha enviada entrou. Senha recusada continua suspensa, e a que ficou sem confirmação (a tela não disse se
+entrou) também não é reenviada por aqui: entre à mão ou reabra a guia.
+
+## Estado das guias no aplicativo desktop
+
+A barra de guias segue o padrão dos [selos de situação](#selos-de-situação), com forma além
+da cor:
+
+- **Carregando:** anel girando ao lado do nome, enquanto a página carrega de verdade
+  (`did-start-loading` até `did-stop-loading`). O botão Recarregar gira junto, só enquanto a
+  guia na tela carrega.
+- **Não carregou:** `!` vermelho. A guia mostra a página do shell com o motivo em português
+  (endereço não encontrado — VPN fora —, conexão recusada, tempo esgotado, sem internet,
+  certificado inválido) e **Tentar de novo**, que volta ao endereço que falhou; Recarregar
+  faz o mesmo. O retorno de um login (`code`, `state`, `token`, `id_token`,
+  `access_token`… na query ou no fragmento) não se repete: volta à URL inicial da guia, ou à
+  origem e caminho sem a query, e a query nunca vai para a página de falha nem para a barra de
+  endereço. A página de falha sai do histórico: **Voltar** leva à última página que abriu. A navegação cancelada (`ERR_ABORTED`, comum no login) não conta. O processo da
+  página que cai (`render-process-gone`) mostra **A página parou de responder**. Vale para
+  as guias fixas, as de base e de link, as avulsas, os painéis de comunicação e a janela do
+  Meet.
+- **Pede login:** ponto âmbar no SankhyaOm ou no Experience parado na tela de login com o
+  pedido ao usuário em aberto ([Login no SankhyaOm e no Experience](#login-no-sankhyaom-e-no-experience)).
+  Só lê o estado que o shell já guarda: nenhuma chamada nova ao servidor de login.
+
+Pelo teclado, as guias são uma lista de guias (`role=tab`, `aria-selected`): `Tab` chega à
+ativa, as setas, `Home` e `End` andam, `Enter` abre e `Delete` fecha a que tem `×`. O menu
+☰ aberto pelo teclado já foca o primeiro item, anda pelas setas e marca Inspetor e Flash como
+`menuitemcheckbox` com `aria-checked`. A barra, o menu, a lista de downloads, a barra de
+busca e a página de falha seguem o tema claro ou escuro do Painel (contraste AA: texto
+`>= 4,5:1`, ícones e pontos `>= 3:1`; contas em `desktop/telas/tema.css`), e nada gira,
+pisca ou pulsa com as animações do sistema desligadas.
+
+**Downloads:** o download que falha deixa um ponto vermelho no botão até a lista ser aberta
+e um aviso de canto com o nome do arquivo. Na lista, a linha diz até onde ele chegou e
+oferece **Tentar de novo**, que baixa o mesmo endereço pela mesma sessão — só para o que veio
+de um GET http(s): download de `blob:`, `data:` ou de um formulário (POST) fica sem o botão,
+e o aviso diz para baixar de novo pela página de origem.
+
+**Atualização:** _Ajuda_ mostra _Verificando atualizações…_, _Baixando a versão X: N%_ e,
+na falha, _A atualização falhou_ com o motivo e **Tentar atualizar de novo**. A versão já
+baixada continua com **Reiniciar para atualizar para a versão X**.
 
 ## Anotações do cliente
 
@@ -204,13 +377,14 @@ bloco sem `Cliente:`, base sem URL ou com URL que não é `http`/`https`, banco 
 dados incompleto e URL repetida no mesmo cliente (vale a primeira). O resto do
 arquivo entra normalmente.
 
-## Os botões do repositório
+## Os botões do diretório
 
-Repositório com **caminho local** cadastrado ganha cinco botões na própria
-linha: **Arquivos** abre a pasta no gerenciador de arquivos, **Shell** abre o
+Cada diretório cadastrado ganha cinco botões na própria linha: **Arquivos** abre a pasta no gerenciador de arquivos, **Shell** abre o
 terminal já posicionado nela, **Abrir IDE** (`{ }`) abre a pasta como projeto
 na IDE configurada em _Configurações_, a **estrela** abre o assistente de IA
-num terminal novo na pasta e a **tomada** edita o `.sankhya-mcp.env`.
+num terminal novo na pasta e a **tomada** edita o `.sankhya-mcp.env`. Com a caixa
+**Git** de _Configurações_ › _Acessos_ desmarcada, sobra só **Arquivos**, ao lado de
+editar e excluir.
 
 O botão **Abrir IDE** chama o executável cadastrado no campo **Executável da
 IDE** (_Configurações_ › _Geral_), passando a pasta do repositório como
@@ -367,13 +541,19 @@ direito ao aplicativo. **Iniciar HUB SNK automaticamente** grava o arquivo
 login; apagar o arquivo desliga.
 
 **Iniciar HUB SNK automaticamente** abre o HUB SNK junto com o Windows, a cada
-login, já escondido na bandeja: o backend, o login automático no Sankhya e o
+login, já escondido na bandeja: o backend, as sessões do Sankhya e o
 atalho global ficam prontos sem janela na frente. Vem desligado. A escolha é
 gravada no próprio Windows, na lista de programas que iniciam com ele — sem pedir
 administrador —, e por isso também aparece em _Gerenciador de Tarefas_ ›
 _Aplicativos de inicialização_; desligar por lá desmarca a caixa, e marcar de novo
 na bandeja religa. Atualizar o HUB SNK mantém a escolha; desinstalar apaga a
 entrada.
+
+Se o backend fechar sem o shell ter pedido, a guia Painel mostra **O HUB SNK parou de
+responder** com **Reiniciar o HUB** (sobe o backend de novo e recarrega o Painel), um aviso
+do Windows sai uma vez e a dica do ícone da bandeja passa a _HUB SNK: parou de responder_
+até o reinício. O encerramento pedido pelo shell — Sair, atualização, boot que não
+respondeu — não mostra nada disso.
 
 ## Atalhos
 
@@ -418,13 +598,69 @@ soma das **Horas** de cada uma, no formato `HHH:MM` (`20 OS neste mês · 134:00
 horas lançadas.`). OS sem horas, ou com um valor fora do formato `HH:MM`, fica
 fora da soma. As quantidades dos agrupadores contam sempre o mês inteiro.
 
+## Login no SankhyaOm e no Experience
+
+O SankhyaOm pede o código do app autenticador (Keycloak do Sankhya Pass, depois do Google), e o
+Experience pede o código enviado por e-mail (Sankhya ID: e-mail, senha e "Confirme sua
+identidade"). Todo login novo pede o código, e o HUB SNK nunca faz o segundo fator: preenche
+o e-mail e a senha e deixa o código com você.
+
+- **Sessões reaproveitadas.** A do SankhyaOm vale cerca de 24 horas depois do login no Sankhya
+  Pass (reabrir o HUB SNK não pede o código); o token do Experience vale 72 horas e não é
+  renovado sozinho.
+- **Segundo plano nunca abre janela.** O alerta da agenda do dia, o laço do Experience e o
+  login das guias ao abrir o aplicativo, quando o login precisa de você, guardam o pedido,
+  avisam **uma vez** no sino (com aviso do Windows) e param, sem nenhuma tentativa até
+  alguém entrar. Com a sessão já vencida, nem chamam o servidor de login. Os títulos:
+  _SankhyaOm pede o código do app autenticador_, _SankhyaOm pede o login do Google_, _A
+  sessão do SankhyaOm venceu_, _Experience pede o código enviado por e-mail_ e _A sessão do
+  Experience venceu_, todos com o botão **Entrar**.
+- **Ação sua abre a janela na hora.** Os cliques (abrir a aba Agenda, trocar o mês ou
+  Atualizar, lançar OS ou ocorrência, abrir uma DS ou o anexo dela, escolher o gestor na
+  cobrança) com a sessão caída abrem a janela de login; quando você termina, a ação continua
+  sozinha (espera até 5 minutos). O que o painel consulta sozinho (os selos de OS da agenda,
+  a agenda e as OS do cadastro do cliente, a aba OS e o Resumo) nunca abre janela: só mostra o
+  erro, e o aviso do sino leva ao login.
+- **Sem Sankhya ID salvo, nenhuma janela.** O pedido de login só gera, uma vez por sistema, o
+  aviso _Configure o Sankhya ID_ no sino.
+- **Selo da conexão.** Em Configurações › Sankhya, cada sistema mostra o estado real, o mesmo
+  do sino, por escrito e em cor: _Conectado até DD/MM HH:MM_ (verde; o vencimento é o do
+  token, no Experience, e o do Sankhya Pass, no SankhyaOm), _Pede código_ (amarelo, com o
+  pedido de código ou do Google em aberto), _Vencida_ (vermelho) e _Desconectado_ (sem Sankhya
+  ID ou sem sessão). Um cookie velho do SankhyaOm não conta mais como conectado. Ao lado, o
+  botão **Entrar** (pedido, vencida ou desconectado com Sankhya ID salvo) ou **Renovar**
+  (conectado e vencendo no expediente de hoje, a mesma regra do aviso do sino). O selo é
+  refeito depois do login e quando chega um aviso de login no sino.
+- **Janelas de login.** **Entrar — SankhyaOm** (a antiga "Entrar com Google"): o HUB SNK digita o
+  e-mail no Sankhya Pass e escolhe a conta do Google; você faz o que o Google pedir e digita o
+  código; ela fecha sozinha ao abrir o SankhyaOm. **Entrar — Experience**: o HUB SNK preenche
+  e-mail e senha e para na tela do código; ela fecha sozinha quando o login conclui. Há uma
+  janela por sistema: clicar de novo traz a já aberta para a frente. O botão **Conectar** do
+  Experience (Configurações › Sankhya) salva o Sankhya ID e abre essa janela (o rótulo vira
+  "Aguardando o código…"); **Entrar com Google** abre a do SankhyaOm.
+- **Aviso antes de vencer.** No expediente (dia útil, 08:00 às 17:59, fora dos feriados
+  nacionais), uma vez por dia por sistema, se a sessão vence antes das 18:00, o sino avisa
+  _SankhyaOm vence às HH:MM — renovar agora?_ ou _Experience vence às HH:MM — renovar
+  agora?_, com o botão **Renovar**, que abre a mesma janela. Para a sessão nova vir com prazo novo, o
+  Renovar descarta antes a atual (os cookies do Sankhya Pass, no SankhyaOm; o token, no
+  Experience): as guias caem no login até você terminar, e o aviso só sai do sino quando o
+  vencimento novo é posterior ao antigo. Não vale para o **Terceiro**.
+- **Proteção contra bloqueio.** A tela do código não conta como senha recusada: ela só
+  aparece com a senha aceita. Duas tentativas seguidas com a senha recusada de verdade ainda
+  suspendem o login automático do Experience (aviso _Login automático do Sankhya suspenso_ no
+  sino); com a suspensão, a janela **Entrar — Experience** abre sem preencher a senha, e você
+  a digita. A suspensão e o contador gravados por versões anteriores são limpos uma vez, na
+  atualização.
+
 ## Notificações
 
 O sino no topo do painel abre o **painel de notificações**, à direita, com a
 contagem das não lidas. Cada notificação nova chega na hora (o servidor a empurra
 pela conexão aberta com a tela), aumenta o contador do sino e toca um som curto; a
 janela que aparece é o aviso do Windows, abaixo. Clicar numa notificação a marca
-como lida; os botões do painel marcam todas ou limpam a lista.
+como lida; os botões do painel marcam todas ou limpam a lista (**Limpar** pede
+confirmação). A não lida leva a marca **Nova**, a borda azul à esquerda e o título em
+negrito, e não só a cor do cartão.
 
 No lembrete, a notificação não diz "Lembrete": o **resumo** vem em destaque e, abaixo,
 mais discretos, o texto e o cliente › projeto. O alerta da agenda e os avisos do
@@ -440,8 +676,8 @@ faz o sino voltar a piscar.
 
 ### Aviso do Windows
 
-No aplicativo desktop, toda notificação nova — lembrete, agenda sem tarefa na
-Experience e falha ao conferir a agenda — aparece como aviso do Windows, no canto
+No aplicativo desktop, toda notificação nova — lembrete, agenda sem tarefa no
+Experience, falha ao conferir a agenda e pedidos de login do Sankhya — aparece como aviso do Windows, no canto
 inferior direito da tela, como as mensagens do WhatsApp, em qualquer guia e com a
 janela em foco ou não. Com a janela minimizada, atrás de outra ou sem foco, o ícone
 do HUB SNK também pisca na barra de tarefas até a janela ganhar foco. O aviso é
@@ -477,20 +713,25 @@ e, conforme as opções, dos **dias úteis anteriores** (0 a 10; 0 desliga) e do
 dia útil**. A periodicidade conta da última verificação, gravada nesta máquina
 (`alerta-da-agenda/estado.json`, ao lado da pasta de log): fechar e reabrir o HUB não
 antecipa a verificação nem repete o aviso. Sem verificação anterior, ou passado o
-intervalo, a primeira roda dois minutos depois de abrir. A cada verificação:
+intervalo, a primeira roda dois minutos depois de abrir. A verificação só acontece em dia
+útil, das 08:00 às 17:59, fora dos feriados nacionais obrigatórios (01/01, Sexta-feira
+Santa, 21/04, 01/05, 07/09, 12/10, 02/11, 15/11, 20/11 e 25/12, calculados no próprio HUB;
+Carnaval e Corpus Christi, ponto facultativo, não contam). Fora disso ela fica para a
+primeira hora dentro do horário, e nenhum aviso nem e-mail de cobrança sai. A cada
+verificação:
 
 1. traz o período de novo do SankhyaOm, pela guia já logada — sem conseguir, vale o
    que já estava no snapshot;
 2. pega só os eventos do seu `CODUSU` que têm parceiro (folga e evento interno
    ficam de fora) e que não estão em **Não cobrar** (botão **Cobrança deste evento**, no
    card do evento na Agenda);
-3. para cada evento, confere na Experience se o parceiro tem **tarefa aberta** ou **OS
+3. para cada evento, confere no Experience se o parceiro tem **tarefa aberta** ou **OS
    lançada** no dia.
 
 Sem nenhuma das duas, sai uma notificação — e o e-mail, se marcado — **uma vez por
 evento por dia de verificação**: o evento de segunda é cobrado na sexta (véspera), de
 novo na segunda e, com dias anteriores ligados, a cada dia até sair da janela. Para o dia
-que já passou, o título é **Tarefa não lançada na Experience**, com "há X dias" (dias
+que já passou, o título é **Tarefa não lançada no Experience**, com "há X dias" (dias
 corridos) na mensagem e no assunto do e-mail. Com **Repetir o aviso**, sai a cada execução em vez de uma vez por dia.
 
 **Dias úteis para envolver a gerência** (`diasParaGerencia`, de 0 a `diasUteisRetroativos`;
@@ -513,9 +754,10 @@ dos dias úteis anteriores, qualquer que seja a decisão, e a cobrança manual p
 **Cobrar por e-mail** não é afetada.
 
 Precisa do código de usuário do SankhyaOm (em **Configurações › Sankhya**) e das sessões do Sankhya
-Om e da Experience ativas no aplicativo. Sessão caída vira uma notificação do
-próprio HUB SNK, uma vez por dia; com o backend rodando sem o aplicativo
-(`npm run dev`), a verificação só registra no log.
+Om e do Experience ativas no aplicativo. O alerta roda em segundo plano e nunca abre janela de login: com a sessão caída, ele
+para e o sino mostra o aviso de login, uma vez só
+(veja [Login no SankhyaOm e no Experience](#login-no-sankhyaom-e-no-experience)); com o
+backend rodando sem o aplicativo (`npm run dev`), a verificação só registra no log.
 
 ### Branch principal fora de sincronia
 
@@ -654,18 +896,19 @@ um assistente que leia o arquivo.
 O HUB SNK atende perfis diferentes, e cada um vê só o que usa. Em
 **Configurações › Acessos** ficam o **Perfil** e uma caixa por funcionalidade:
 as abas **Local**, **Agenda**, **OS**, **Contatos** e **Git** (o Git AutoSync) do menu
-principal, o botão **Lembretes** do painel de notificações e as abas **Bases**, **Git**,
-**Projetos**, **Agenda**, **OS** e **Contatos** do cadastro do cliente. A seção
-**AutoSync** da aba Git do cliente tem caixa própria e some junto com a aba.
+principal, o botão **Lembretes** do painel de notificações e as abas **Bases**, **Diretórios**,
+**Projetos**, **Agenda**, **OS** e **Contatos** do cadastro do cliente, mais a caixa
+**Git** do cadastro do cliente, que liga os recursos de Git (abaixo). A seção
+**AutoSync** da aba Diretórios tem caixa própria e some junto com a aba.
 **Clientes** e a aba **Geral** do cliente não entram na lista: sem elas a tela
 abriria vazia.
 
-| Perfil             | Oculto no preset                                  |
-| ------------------ | ------------------------------------------------- |
-| Desenvolvedor      | nada                                              |
-| Consultor          | aba Git do cliente e aba Git do menu              |
-| Analista           | aba Git do cliente e aba Git do menu              |
-| Gerente de projeto | aba Git do cliente, aba Git do menu e a aba Local |
+| Perfil             | Oculto no preset                                     |
+| ------------------ | ---------------------------------------------------- |
+| Desenvolvedor      | nada                                                 |
+| Consultor          | Git do cliente e aba Git AutoSync do menu            |
+| Analista           | Git do cliente e aba Git AutoSync do menu            |
+| Gerente de projeto | Git do cliente, aba Git AutoSync do menu e aba Local |
 
 O perfil é perguntado no assistente de boas-vindas (abaixo), e o preset dele vale
 desde a primeira abertura. Trocar o perfil na aba Acessos marca as caixas do preset;
@@ -674,14 +917,23 @@ alterados recarrega o Painel, que volta montado do zero com os acessos novos; as
 do Sankhya e das bases continuam abertas. Reinstalar ou atualizar não desfaz o ajuste:
 os acessos ficam no `configuracao.json`, na pasta de dados.
 
-Ocultar a aba **Git** do cliente leva junto o que só existe por causa dos
-repositórios: o filtro por situação do Git, as bolinhas do Git no topo e na lista
-de clientes, a aba **MCP** das configurações e a seção AutoSync da própria aba.
+Todos os perfis veem a aba **Diretórios**; ocultá-la tira só a aba (e a seção
+AutoSync dentro dela). Ocultar o **Git** do cliente deixa a aba e leva junto o que só
+existe por causa dos repositórios: o selo e a situação Git de cada diretório, o filtro
+por situação do Git, as bolinhas do Git no topo e na lista de clientes, a seção
+**Repositórios com pendência** do Resumo do dia, os repositórios na busca rápida, a aba
+**MCP** e o grupo do assistente de IA do repositório nas configurações, e os botões de
+terminal, IDE, assistente de IA e MCP de cada linha. Sem o Git, a linha do diretório
+mostra só abrir a pasta, editar e excluir.
+
+Na atualização para a versão com a aba Diretórios, a caixa Git herda o estado da antiga
+aba Git: fica oculta só se ela estava oculta, em qualquer perfil. Depois, quem não é
+desenvolvedor passa a ver a aba Diretórios uma vez; dá para ocultar de novo na aba Acessos.
 
 ### Terceiro
 
 A caixa **Terceiro**, na aba Acessos e no assistente de boas-vindas, é para
-quem não tem acesso ao SankhyaOm nem à Experience. Vale para qualquer perfil e,
+quem não tem acesso ao SankhyaOm nem ao Experience. Vale para qualquer perfil e,
 marcada, oculta tudo o que depende das credenciais Sankhya:
 
 - a aba **Sankhya** das Configurações;
@@ -691,7 +943,8 @@ marcada, oculta tudo o que depende das credenciais Sankhya:
 - o grupo **Agenda do dia sem OS lançada** de **Configurações › Avisos**, e a
   verificação a cada 15 minutos deixa de rodar mesmo com o alerta ligado;
 - as guias **SankhyaOm** e **Experience** do aplicativo: saem da barra, do menu
-  **Guias**, e o aplicativo deixa de logar sozinho nelas.
+  **Guias**, e o aplicativo deixa de logar sozinho nelas;
+- o botão **Buscar no Vault** do formulário do banco da base.
 
 Terceiro não altera as caixas gravadas: desmarcá-lo devolve a tela ao que era.
 
@@ -704,7 +957,7 @@ assistente de quatro passos antes do Painel:
    de problema ao suporte e nos e-mails do HUB SNK.
 2. **Perfil:** Consultor (marcado), Analista, Gerente de Projetos ou Desenvolvedor,
    com o que cada um esconde.
-3. **Login no SankhyaOm e na Experience:** "Não, sou terceiro" é a caixa Terceiro.
+3. **Login no SankhyaOm e no Experience:** "Não, sou terceiro" é a caixa Terceiro.
 4. **Resumo**, com o botão **Começar**.
 
 Todo passo já vem respondido; Esc não fecha, porque o assistente voltaria na próxima
@@ -725,13 +978,28 @@ subi-lo antes e esperam ele atender — a primeira subida da VM leva bem mais qu
 alguns segundos. Subir o Docker é abrir o `Docker Desktop.exe` do caminho de
 instalação encontrado.
 
+## Criar base e banco em container
+
+A aba Local cria o WildFly, o banco (Oracle ou SQL Server) ou os dois em containers, com a
+base modelo do Sankhya dentro da imagem. A criação roda no servidor e continua com o modal
+fechado; o fim sai no sino. Quando os dois são criados juntos, ficam numa rede própria e o
+WildFly acha o banco pelo apelido (`oracle` ou `sqlserver`); só o WildFly usa
+`host.docker.internal` para um banco da máquina. A instalação do Sankhya OM continua manual,
+pelo WPM, com os dados que o modal mostra no fim. Se a conexão com o andamento cair, o
+modal reconecta sozinho (o servidor reenvia o andamento inteiro); depois de cinco tentativas,
+diz que perdeu o acompanhamento e oferece **Tentar de novo**. O fim, com sucesso ou falha,
+também sai num aviso, e a falha aparece em texto de erro com **Tentar de novo**. A senha do SYS do Oracle é gerada e
+mostrada uma vez; a do SA do SQL Server vem fixa na imagem. Bloqueado no Mac: as imagens são
+só amd64.
+
 ## Diagnóstico dos repositórios Git
 
-Todo repositório com **caminho local** é verificado e ganha um selo na própria
+Todo diretório que é repositório Git é verificado e ganha um selo na própria
 linha, com a branch atual e a pendência mais grave. O clique no selo abre a
 lista completa, cada item com o comando que resolve e um botão de copiar. Na
 lista de clientes, uma bolinha resume a pior situação entre os repositórios
-daquele cliente.
+daquele cliente. Pasta que existe e não é repositório Git fica sem selo, sem pendência
+e sem erro; o cliente que só tem pastas assim entra no chip **Sem Git** do filtro.
 
 As cores nunca aparecem sozinhas — sempre acompanham o texto da pendência:
 
@@ -746,19 +1014,18 @@ O que é verificado, e com que gravidade:
 
 | Pendência                                                                                  | Gravidade |
 | ------------------------------------------------------------------------------------------ | --------- |
-| A pasta cadastrada não existe, ou existe e não é um repositório Git                        | Vermelho  |
+| A pasta cadastrada não existe (`git clone` sugerido só quando há URL)                      | Vermelho  |
 | O repositório local não tem remoto vinculado                                               | Vermelho  |
 | Merge, rebase, cherry-pick ou revert pela metade                                           | Vermelho  |
 | Arquivos com conflito não resolvido                                                        | Vermelho  |
 | `.sankhya-mcp.env` rastreado pelo Git — a senha do banco vai para o remoto no próximo push | Vermelho  |
-| O remoto aponta para endereço diferente da URL cadastrada no HUB SNK                       | Amarelo   |
+| O remoto aponta para endereço diferente da URL cadastrada no HUB SNK (quando há URL)       | Amarelo   |
 | Arquivos rastreados alterados e não commitados                                             | Amarelo   |
 | Arquivos novos fora do controle de versão e fora do `.gitignore`                           | Amarelo   |
 | Commits locais ainda não enviados ao remoto                                                | Amarelo   |
 | A branch atual não tem upstream — os commits dela só existem nesta máquina                 | Amarelo   |
 | Alterações guardadas no stash                                                              | Amarelo   |
 | O repositório ainda não tem nenhum commit                                                  | Amarelo   |
-| A branch principal não foi informada no cadastro                                           | Amarelo   |
 | A branch atual não é a principal cadastrada (inclui HEAD desanexado)                       | Amarelo   |
 | Na principal, atrás do remoto (`git pull --ff-only`)                                       | Amarelo   |
 | Na principal, atrás do remoto e com alterações locais — atualizar antes de commitar        | Amarelo   |
@@ -770,12 +1037,14 @@ O provedor (GitHub ou GitLab) é deduzido do host do remoto. GitLab instalado no
 domínio da empresa (`gitlab.suaempresa.com.br`) é reconhecido pelo nome no host;
 um domínio sem pista nenhuma fica como desconhecido, sem palpite.
 
-A **branch principal** é um campo obrigatório do repositório (nome exato, sem curinga).
-Ao informar a pasta local no cadastro, o campo é preenchido com a branch padrão do remoto,
-lida do arquivo `.git/refs/remotes/origin/HEAD` sem rodar `git`. Repositórios antigos, sem
-o campo, recebem o mesmo valor na leitura do `clientes.json`; sem o `origin/HEAD`, ficam
-com a pendência de branch não informada (a branch atual nunca é usada como palpite). Na
-importação em lote o campo é opcional e segue a mesma detecção.
+No cadastro do diretório só o **Diretório** é obrigatório. A **branch principal**
+(nome exato, sem curinga) e a **URL do repositório** (http ou https) são opcionais. Ao
+informar a pasta, a branch é preenchida com a branch padrão do remoto, lida do arquivo
+`.git/refs/remotes/origin/HEAD` sem rodar `git`; em branco, o HUB SNK tenta a mesma
+leitura. Sem o `origin/HEAD`, o diretório fica sem branch principal: sem pendência de
+branch e sem aviso de principal atrás do remoto (a branch atual nunca é usada como
+palpite). A importação de repositórios Git segue a mesma detecção e aceita repositório
+sem remoto http ou https, que entra sem URL.
 
 As pendências de atraso só valem na branch principal. Em qualquer outra branch o
 diagnóstico acusa apenas que o repositório está fora da principal.
@@ -809,7 +1078,7 @@ do HUB SNK e é instalado pela própria aba **Git AutoSync** (veja
 [Distribuição](distribuicao.md#o-git-autosync)). Ele faz commit e push dos
 repositórios cadastrados nele nos horários de uma tarefa do Agendador do Windows. O
 HUB SNK mostra e controla esse trabalho em três lugares: a aba **Git AutoSync** do
-menu principal, a seção **AutoSync** no fim da aba **Git** do cliente e a engrenagem
+menu principal, a seção **AutoSync** no fim da aba **Diretórios** do cliente e a engrenagem
 no canto superior direito da aba **Git AutoSync**.
 
 **O HUB SNK nunca grava o `config.json` do Git AutoSync.** Os arquivos da pasta dele
@@ -820,7 +1089,7 @@ atômica: uma escrita por fora perderia o que a bandeja ou a tarefa agendada
 gravassem ao mesmo tempo, e mudar os horários só no arquivo deixaria o Agendador
 dizendo outra coisa.
 
-### A aba Git do menu
+### A aba Git AutoSync do menu
 
 O cabeçalho tem sempre o ícone de informação, que explica o que é o Git AutoSync e
 abre o repositório dele. Sem o Git AutoSync instalado, as seções abaixo aparecem
@@ -875,14 +1144,17 @@ A comparação de caminhos unifica as barras, ignora a barra final e não difere
 maiúsculas: o `config.json` mistura `C:/...` e `C:\...`, e o Windows não distingue
 caixa. O caminho mandado ao CLI é sempre o original.
 
-| Situação                                    | Selo                                                  | Botão                                                |
-| ------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------- |
-| Fora do Git AutoSync                        | Fora do Git AutoSync                                  | **Adicionar**: entra como alvo próprio               |
-| Alvo próprio ativo                          | No Git AutoSync                                       | **Tirar**: sai do `config.json`                      |
-| Dentro de uma pasta-raiz, ativo             | No Git AutoSync pela pasta `<raiz>`                   | **Tirar**: vai para a lista de exclusão da raiz      |
-| Dentro de uma pasta-raiz, excluído          | Excluído da pasta `<raiz>`                            | **Reativar**: sai da lista de exclusão               |
-| Alvo próprio desligado (`enabled: false`)   | Desligado no Git AutoSync                             | **Reativar**: sai e entra de novo, como alvo próprio |
-| A pasta não existe ou não é repositório Git | A pasta não existe / A pasta não é um repositório Git | Nenhum, ou **Tirar** se ele for alvo próprio         |
+Pasta sem Git não entra nesta seção, a não ser que o Git AutoSync ainda a tenha como alvo
+próprio (o `.git` sumiu depois): aí ela aparece, para poder ser tirada de lá.
+
+| Situação                                                      | Selo                                                  | Botão                                                |
+| ------------------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------- |
+| Fora do Git AutoSync                                          | Fora do Git AutoSync                                  | **Adicionar**: entra como alvo próprio               |
+| Alvo próprio ativo                                            | No Git AutoSync                                       | **Tirar**: sai do `config.json`                      |
+| Dentro de uma pasta-raiz, ativo                               | No Git AutoSync pela pasta `<raiz>`                   | **Tirar**: vai para a lista de exclusão da raiz      |
+| Dentro de uma pasta-raiz, excluído                            | Excluído da pasta `<raiz>`                            | **Reativar**: sai da lista de exclusão               |
+| Alvo próprio desligado (`enabled: false`)                     | Desligado no Git AutoSync                             | **Reativar**: sai e entra de novo, como alvo próprio |
+| A pasta não existe, ou não é repositório Git e é alvo próprio | A pasta não existe / A pasta não é um repositório Git | Nenhum, ou **Tirar** se ele for alvo próprio         |
 
 Tirar um repositório de pasta-raiz nunca remove a raiz, que levaria junto todos os
 outros repositórios dela. E repositório dentro de uma raiz já cadastrada não vira alvo
@@ -943,6 +1215,9 @@ Request. Os dois vão para as variáveis de ambiente do seu usuário do Windows,
 `configuracao.json`, que pode estar sincronizado com a nuvem. É delas que o Git
 AutoSync lê, na bandeja, na tarefa agendada e no CLI, e ele só usa o token quando o
 host casa com o do remoto.
+
+O selo diz **Token gravado** ou **Sem token**, em cinza: o HUB SNK não testa o token, e um
+token vencido só aparece quando o GitLab o recusar.
 
 O token gravado nunca volta para a tela: deixar o campo em branco mantém o atual, e
 **Remover token** apaga o token e mantém o host. A bandeja do Git AutoSync que já

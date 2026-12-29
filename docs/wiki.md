@@ -17,6 +17,61 @@ publicada junto da página do projeto, em https://carlossimao.github.io/hub-snk/
   por `nome-claro.webp` no tema claro.
 - **Dados fictícios** em todos os prints: nomes, endereços (`.example`), mensagens.
 
+## Página inicial
+
+As funcionalidades de `site/index.html` ficam em abas (padrão de tabs da WAI-ARIA), e a aba
+aberta vai no endereço: `index.html#<slug>` dá link direto. Cada aba tem um vídeo
+`site/videos/<slug>.mp4` com o poster `site/videos/<slug>.jpg`, e o vídeo de abertura é o
+`overview`. Se o `.mp4` de uma aba faltar, o poster fica e, ao dar play, o painel mostra
+_Vídeo em gravação_ no lugar do player. Para trocar um vídeo, basta sobrescrever o `.mp4` e
+o `.jpg`: o HTML não muda.
+
+As abas ficam em dois grupos, nesta ordem:
+
+- **Para quem trabalha com Sankhya:** `clientes-e-bases`, `inspetor`, `flash-e-web-connection`,
+  `projetos-e-kanban`, `diretorios-e-git`, `ambiente-local`, `seu-dia`,
+  `contatos-e-comunicacao`, `navegacao-e-atalhos` e `do-seu-jeito`.
+- **Para quem trabalha na Sankhya** (sempre por último): `sankhya-no-hub`, `agenda-e-os` e
+  `cobranca`.
+
+### Regravar os vídeos (`ferramentas/captura-videos`)
+
+Os vídeos saem do HUB SNK desktop de verdade, isolado e sobre os mesmos dados fictícios da
+[captura da wiki](#capturador-ferramentascaptura-wiki). Cada aba é um roteiro em
+`roteiros/<slug>.mjs`, e o `overview` também é gravado de verdade, com as principais
+funcionalidades em sequência, numa velocidade só: o mesmo ritmo de cena e a mesma pausa de
+leitura em cada legenda, do começo ao fim, em tempo real (se passar de ~150 s, um fator único
+de até ~1,3x no vídeo inteiro, `VELOCIDADE_DO_VIDEO` no roteiro). As telas do SankhyaOm e do
+Experience saem borradas (`borrao.mjs`); a tela Flex abre vazia, sem registro carregado, e sem
+borrão.
+
+Pré-requisitos: os mesmos da captura da wiki, mais o `ffmpeg` no PATH e o ffmpeg do
+Playwright (`npx playwright-core install ffmpeg` em `ferramentas/captura-wiki`). O
+`overview` usa ainda o SankhyaOm da base local da máquina (WildFly na 8080) e o usuário e a
+senha dele salvos no HUB SNK instalado.
+
+```bash
+cd ferramentas/captura-videos
+CAPTURA_INSTANCIA=3 node gravar.mjs inspetor cobranca   # grava e copia para site/videos/
+CAPTURA_INSTANCIA=3 node gravar.mjs --so-compor inspetor # refaz só o ffmpeg da última gravação
+```
+
+Os vídeos das abas não têm áudio; só o `overview.mp4` tem música. A trilha é gerada por
+síntese em `trilha.mjs` (pad, arpejo, baixo e bateria sintetizados no próprio script, semente
+fixa), com andamento constante do começo ao acorde final no "E muito mais". Não usa faixa,
+amostra nem loop de terceiros, então não há licença de terceiros a cumprir: é do próprio
+projeto. O ffmpeg normaliza em torno de -16 LUFS, com fade-in e fade-out.
+
+- **Roteiros com o Experience** (`usaSessaoDoExperience`, como `agenda-e-os`): antes, rode
+  `node gravar.mjs --entrar`. O aplicativo abre visível num perfil novo; entre na guia
+  Experience com o seu código e feche. A sessão fica guardada no temporário e serve às
+  gravações seguintes enquanto valer. Ao terminar, `node gravar.mjs --apagar-sessao`.
+- **Conferir o borrão antes de publicar:** a folha de contato de cada vídeo vai para
+  `VIDEOS_PASTA_DAS_FOLHAS` (fora do repo; padrão no topo de `gravar.mjs`). A folha reduz cada
+  quadro: confira as cenas com tela de terceiros em resolução cheia, extraindo os quadros com
+  o ffmpeg. Nenhum dado real pode ficar legível.
+- A pasta de trabalho (gravações brutas) fica no temporário e nunca entra no repositório.
+
 ## Onde ficam os prints
 
 Nenhum print fica na `main` (`site/wiki/img/` está no `.gitignore`). Na publicação, o
@@ -64,7 +119,7 @@ cd ferramentas/captura-wiki
 npm install
 node capturar.mjs            # todas as páginas
 node capturar.mjs clientes   # só uma
-node verificar-links.mjs     # links, âncoras e prints quebrados
+node verificar-links.mjs     # links, âncoras e prints quebrados (precisa do site montado: veja "Ver localmente")
 ```
 
 Precisa do binário do Electron (`node desktop/node_modules/electron/install.js`) e do
@@ -107,20 +162,27 @@ E abrir `http://127.0.0.1:8080/wiki/`.
 
 ## Ao publicar uma versão nova
 
-O site é republicado sozinho quando a `main` recebe mudança em `site/`, `public/`,
-`desktop/` ou no capturador, e os prints do HUB SNK saem da tela da versão nova. O que fica
-para fazer à mão, antes do PR da versão:
+O workflow `Site` faz a captura inteira no Actions, em 4 partes paralelas (os roteiros se
+alternam entre elas na ordem alfabética; roteiro novo entra sozinho), e para a publicação
+se um roteiro quebrar ou o `verificar-links.mjs` achar link, âncora ou print faltando,
+inclusive os links `../` para a página inicial. Ele roda em dois momentos:
+
+- **No pull request para a `main`:** captura, monta o site e confere os links, sem publicar.
+  É aqui que se descobre roteiro ou link quebrado, antes do merge.
+- **No push na `main`:** o mesmo, e depois o job `implantar` publica. Se só o deploy falhar,
+  "Re-run failed jobs" refaz só o deploy, sem capturar de novo.
+
+Os dois só rodam quando muda `site/`, `public/`, `desktop/` ou o capturador; teste, script de
+empacotamento e instalador não disparam a captura.
+
+O que fica para fazer à mão, antes do PR da versão:
 
 - **Mudou um botão, um rótulo ou um fluxo?** Ajustar o roteiro da página
-  (`roteiros/<macro>.mjs`) e o texto da seção na wiki, e rodar `node capturar.mjs <macro>`
-  para conferir. Roteiro quebrado derruba a publicação do site.
+  (`roteiros/<macro>.mjs`) e o texto da seção, e capturar **só essa página** para conferir:
+  `node capturar.mjs <macro>`. A captura inteira na máquina não é mais necessária: o PR faz.
 - **Funcionalidade nova?** Nova seção na página da macro (ou página nova, com `pronta: true`
   no `wiki.js`), com roteiro, configurações e dependências.
 - **Mudou uma tela de terceiros** (SankhyaOm, Experience, WhatsApp, Google)? Atualizar a
   `wiki-img` (seção acima).
-- Rodar `node verificar-links.mjs`.
-
-## Teste do workflow
-
-Push na branch `teste/wiki-ci` roda só a captura e deixa os prints no artefato
-`prints-da-wiki` da execução, sem publicar nada. Quem publica é só a `main`.
+- Abrir o PR e esperar o `Site` e o `CI` verdes. Os prints gerados ficam nos artefatos
+  `prints-da-wiki-<parte>` da execução, para conferir sem publicar.

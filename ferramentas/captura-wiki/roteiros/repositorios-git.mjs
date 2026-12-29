@@ -1,5 +1,5 @@
 /**
- * Prints da página Repositórios Git da wiki (`site/wiki/repositorios-git.html`).
+ * Prints da página Diretórios da wiki (`site/wiki/repositorios-git.html`).
  *
  * O diagnóstico é de verdade, sobre os repositórios de `preparar-dados.mjs`. Os botões que
  * abrem programas da máquina (pasta, terminal, IDE) nunca chegam ao servidor: a IDE responde
@@ -35,22 +35,22 @@ export async function roteiro({ painel, print }) {
   await simularAutosync(painel);
   await simularProgramasDaMaquina(painel);
   const esperarAvisos = () => painel.waitForTimeout(ESPERA_DOS_AVISOS_MS);
-  const abaGit = painel.locator('.detalhe-abas button', { hasText: 'Git' });
+  const abaDiretorios = painel.locator('.detalhe-abas button', { hasText: 'Diretórios' });
   const repositorios = painel.locator('.detalhe .secao-recursos', {
-    has: painel.locator('h3', { hasText: 'Repositórios' }),
+    has: painel.locator('h3', { hasText: 'Diretórios' }),
   });
   const linha = (nome) => repositorios.locator('.linha-recurso', { hasText: nome });
   const abrirCliente = async (nome) => {
     await painel.locator('.item-cliente', { hasText: nome }).click();
-    await abaGit.click();
+    await abaDiretorios.click();
     await repositorios.locator('.situacao-git').first().waitFor();
   };
 
-  // Aba Git do cliente
+  // Aba Diretórios do cliente
   await painel.click('#btn-visualizacao-clientes');
   await painel.locator('.item-cliente', { hasText: 'Fazenda Boa Vista' }).click();
-  await print('aba-git-01-aba', { destacando: [abaGit] });
-  await abaGit.click();
+  await print('aba-git-01-aba', { destacando: [abaDiretorios] });
+  await abaDiretorios.click();
   const boaVista = linha('boavista-pesagem');
   await boaVista.locator('.situacao-git').waitFor();
   await print('aba-git-02-lista', { destacando: [repositorios] });
@@ -89,8 +89,8 @@ export async function roteiro({ painel, print }) {
   await print('mcp-do-repositorio-03-salvo', { destacando: [botaoDoMcpConfigurado] });
   await esperarAvisos();
 
-  // Cadastrar repositório
-  const botaoAdicionar = repositorios.locator('[aria-label="Adicionar repositório"]');
+  // Cadastrar diretório
+  const botaoAdicionar = repositorios.locator('[aria-label="Adicionar diretório"]');
   await print('cadastrar-repositorio-01-botao', { destacando: [botaoAdicionar] });
   await botaoAdicionar.click();
   await painel.fill('#campo-caminho-local', NOVO_REPOSITORIO.caminho);
@@ -117,14 +117,14 @@ export async function roteiro({ painel, print }) {
 
   // Editar e excluir (o repositório recém-cadastrado)
   await print('editar-e-excluir-01-editar', {
-    destacando: [novo.locator('[aria-label="Editar repositório"]')],
+    destacando: [novo.locator('[aria-label="Editar diretório"]')],
   });
-  await novo.locator('[aria-label="Editar repositório"]').click();
+  await novo.locator('[aria-label="Editar diretório"]').click();
   await print('editar-e-excluir-02-formulario', {
     destacando: ['#formulario-repositorio .modal-corpo'],
   });
   await painel.click('#btn-cancelar-repositorio');
-  await novo.locator('[aria-label="Excluir repositório"]').click();
+  await novo.locator('[aria-label="Excluir diretório"]').click();
   await print('editar-e-excluir-03-confirmar', { destacando: ['#btn-confirmar-exclusao'] });
   await painel.click('#btn-confirmar-exclusao');
   await novo.waitFor({ state: 'detached' });

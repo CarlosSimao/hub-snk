@@ -126,9 +126,21 @@ function lerPastaDeLog(): string {
 }
 
 /**
- * Endereço que recebe os relatos de problema e sugestões. Fixo: é o destino que o
- * aviso de privacidade promete. A variável existe para os testes e para apontar um
- * ambiente de homologação.
+ * Chave da API do Trello do aplicativo HUB SNK (Power-Up no portal do Trello). Não é
+ * segredo: o que dá acesso à conta é o token de cada usuário, que fica no cofre. Vazia, a
+ * publicação no Trello aparece como não disponível. A variável serve para testar outra chave.
+ */
+const CHAVE_DA_API_DO_TRELLO = '1299f283472ffd7d4eb8c838302e6331';
+
+function lerChaveDaApiDoTrello(): string {
+  return process.env.HUB_TRELLO_API_KEY?.trim() || CHAVE_DA_API_DO_TRELLO;
+}
+
+/**
+ * Endereço que recebe os relatos de problema e sugestões: o serviço de suporte do HUB
+ * SNK, que abre uma issue privada no GitHub. Fixo: é o destino que o aviso de
+ * privacidade promete. A variável existe para os testes e para apontar um ambiente de
+ * homologação.
  */
 const ENDERECO_DO_SUPORTE_PADRAO = 'https://hub-snk-suporte.carlos-snuk.workers.dev/api/relatos';
 
@@ -158,6 +170,7 @@ export const configuracao = {
   pastaDoInstalador: lerPastaDoInstalador(),
   pastaDeLog: lerPastaDeLog(),
   enderecoDoSuporte: lerEnderecoDoSuporte(),
+  chaveDaApiDoTrello: lerChaveDaApiDoTrello(),
   credencialDoGoogle: lerCredencialDoGoogle(
     join(raizDoProjeto, NOME_DO_ARQUIVO_DA_CREDENCIAL),
     process.env,

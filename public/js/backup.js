@@ -209,7 +209,12 @@ export function iniciarBackup(dependencias) {
     const cabecalho = criarElemento('div', 'cartao-credencial-cabecalho');
     cabecalho.append(criarElemento('h3', null, titulo));
     if (selo) {
-      cabecalho.append(criarElemento('span', `selo-situacao ${selo.classe}`, selo.texto));
+      // Ponto + texto: a cor nunca informa sozinha (padrão do .selo-situacao).
+      const elementoDoSelo = criarElemento('span', `selo-situacao ${selo.classe}`);
+      const ponto = criarElemento('span', `ponto-situacao ${selo.classe}`);
+      ponto.setAttribute('aria-hidden', 'true');
+      elementoDoSelo.append(ponto, criarElemento('span', null, selo.texto));
+      cabecalho.append(elementoDoSelo);
     }
     cartao.append(cabecalho);
     return cartao;
@@ -353,8 +358,8 @@ export function iniciarBackup(dependencias) {
   function seloDoDrive() {
     const { drive } = estado;
     if (drive.conectado) return { classe: 'ok', texto: 'Conectado' };
-    if (drive.autorizando) return { classe: 'atencao', texto: 'Aguardando a autorização' };
-    return { classe: '', texto: 'Não conectado' };
+    if (drive.autorizando) return { classe: 'info', texto: 'Aguardando autorização' };
+    return { classe: 'neutro', texto: 'Desconectado' };
   }
 
   function criarCartaoDoDrive() {
@@ -507,7 +512,7 @@ export function iniciarBackup(dependencias) {
     const ligado = configuracao.ativo && configuracao.pasta !== '';
     const cartao = criarCartao(
       'Backup neste computador',
-      ligado ? { classe: 'ok', texto: 'Ligado' } : { classe: '', texto: 'Desligado' },
+      ligado ? { classe: 'ok', texto: 'Ativo' } : { classe: 'neutro', texto: 'Inativo' },
     );
 
     // Ligar sem pasta abre o seletor: backup ligado sem destino não faria nada.

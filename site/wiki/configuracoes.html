@@ -22,7 +22,7 @@
         <nav>
           <a href="../#funcionalidades">Funcionalidades</a>
           <a href="./">Wiki</a>
-          <a href="../#instalacao">Baixar</a>
+          <a href="../#baixar">Baixar</a>
           <a href="https://github.com/CarlosSimao/hub-snk">GitHub</a>
         </nav>
       </div>
@@ -172,11 +172,11 @@
             </li>
             <li>
               login no SankhyaOm (Agenda de Recursos):
-              <a href="#sankhya-id-usuario-e-senha">Sankhya › Usuário</a>;
+              <a href="#sankhya-id-email-e-senha">Sankhya › E-mail</a>;
             </li>
             <li>
-              sessão da Experience (OS):
-              <a href="#sankhya-id-sessao-experience">Sankhya › Capturar sessão da Experience</a>;
+              sessão do Experience (OS):
+              <a href="#sankhya-id-experience">Sankhya › Senha do Experience</a>;
             </li>
             <li>
               IDE (botão Abrir IDE):
@@ -384,9 +384,10 @@
         <section class="funcionalidade" id="sankhya-id">
           <h2>Aba Sankhya</h2>
           <p>
-            O usuário e a senha que o HUB SNK usa para entrar sozinho no SankhyaOm e na Experience,
-            o seu código de usuário e a conexão com o organograma do Google. Tudo grava na hora,
-            cada coisa no seu botão. Só no aplicativo desktop. A aba some com
+            O e-mail e a senha que o HUB SNK usa para entrar sozinho no SankhyaOm (pela conta
+            Google) e no Experience, o seu código de usuário e a conexão com o organograma do
+            Google. Tudo grava na hora, cada coisa no seu botão. Só no aplicativo desktop. A aba
+            some com
             <a href="#acessos-terceiro">Terceiro</a> marcado. O passo a passo fica em
             <a href="sankhya-id.html">Sankhya ID e login automático</a>.
           </p>
@@ -398,7 +399,7 @@
               <figure>
                 <img
                   src="img/configuracoes/sankhya-id-01-aba.webp"
-                  alt="Aba Sankhya com o código de usuário, o cartão Usuário e senha, os cartões SankhyaOm e Experience com sessão ativa e o Organograma do Google conectado"
+                  alt="Aba Sankhya com o código de usuário, o cartão do Sankhya ID com o SankhyaOm e o Experience conectados e o Organograma do Google conectado"
                   width="1264"
                   height="821"
                   loading="lazy"
@@ -425,48 +426,51 @@
               <a href="lembretes-e-notificacoes.html#alerta-da-agenda">alerta da agenda</a>.
             </dd>
 
-            <dt id="sankhya-id-usuario-e-senha">
-              <strong>Usuário</strong> e <strong>Senha</strong>, com
-              <strong>Salvar Sankhya ID</strong> e <strong>Remover</strong>
+            <dt id="sankhya-id-email-e-senha">
+              <strong>E-mail</strong> e <strong>Remover</strong>
             </dt>
             <dd>
-              Um usuário e uma senha só, para o SankhyaOm e a Experience. Salvar grava e já faz o
-              login nos dois; Remover apaga. O selo diz <strong>Salvo</strong> ou
-              <strong>Sem Sankhya ID</strong>. Fica no cofre do aplicativo (cifrado pelo sistema; no
-              Linux, precisa do chaveiro), fora do <code>configuracao.json</code>. Padrão: vazio.
-              Afeta: <a href="sankhya-id.html#salvar-sankhya-id">salvar o Sankhya ID</a>,
+              O seu e-mail, o mesmo para o SankhyaOm e o Experience. Grava ao conectar qualquer um
+              dos dois. Remover sai dos dois sistemas e apaga o e-mail, a senha e as sessões. Fica
+              no cofre do aplicativo (cifrado pelo sistema; no Linux, precisa do chaveiro), fora do
+              <code>configuracao.json</code>. Padrão: vazio. Afeta:
+              <a href="sankhya-id.html#salvar-sankhya-id">conectar o SankhyaOm e o Experience</a>,
               <a href="sankhya-id.html#login-automatico">login automático</a>,
-              <a href="sankhya-id.html#sessao-da-experience">sessão da Experience</a>,
-              <a href="sankhya-id.html#bloqueio-de-conta">proteção contra bloqueio</a>,
+              <a href="sankhya-id.html#sessao-da-experience">sessão do Experience</a>,
               <a href="guias-e-navegacao.html#guias-fixas">guias SankhyaOm e Experience</a>,
               <a href="agenda-de-recursos.html">Agenda de Recursos</a>,
               <a href="ordens-de-servico.html">Ordens de Serviço</a> e
               <a href="lembretes-e-notificacoes.html#alerta-da-agenda">alerta da agenda</a>.
             </dd>
 
-            <dt id="sankhya-id-sessao-sankhyaom">
-              Cartão <strong>SankhyaOm</strong>: <strong>Abrir guia</strong> e
-              <strong>Capturar sessão</strong>
+            <dt id="sankhya-id-sankhyaom">
+              Linha <strong>SankhyaOm</strong>: <strong>Entrar com Google</strong>
             </dt>
             <dd>
-              Reserva para quando o login automático falha: abra a guia, entre à mão e capture a
-              sessão. O selo mostra <strong>Sessão ativa até …</strong>,
-              <strong>Sankhya ID salvo, sem sessão capturada</strong> ou
-              <strong>Sem Sankhya ID</strong>. Fica no cofre do aplicativo. Afeta:
-              <a href="sankhya-id.html#capturar-sessao">capturar sessão</a>,
+              Abre a janela <strong>Entrar — SankhyaOm</strong>, que digita o e-mail no Sankhya Pass
+              e escolhe a sua conta no Google; você faz o que o Google pedir e digita o código do
+              app autenticador. Ela fecha sozinha quando o SankhyaOm abre. O selo mostra
+              <strong>Conectado</strong> ou <strong>Desconectado</strong>. A sessão fica no
+              aplicativo e sobrevive a reiniciar o computador. Afeta:
+              <a href="sankhya-id.html#salvar-sankhya-id">conectar o SankhyaOm</a>,
+              <a href="sankhya-id.html#quando-o-login-pede-voce">quando o login pede você</a>,
               <a href="agenda-de-recursos.html#atualizar-da-sankhya">atualizar da Sankhya</a> e
               <a href="agenda-de-recursos.html#lancar-ocorrencia">lançar ocorrência</a>.
             </dd>
 
-            <dt id="sankhya-id-sessao-experience">
-              Cartão <strong>Experience</strong>: <strong>Abrir guia</strong> e
-              <strong>Capturar sessão</strong>
+            <dt id="sankhya-id-experience">
+              Linha <strong>Experience</strong>: senha e <strong>Conectar</strong>
             </dt>
             <dd>
-              O mesmo, para a Experience. Ao capturar, o HUB SNK descobre também quem você é na
+              A senha do Experience, a única que o aplicativo guarda. Conectar grava e abre a janela
+              <strong>Entrar — Experience</strong>, que preenche o e-mail e a senha e espera você
+              digitar o código enviado por e-mail (o botão mostra
+              <strong>Aguardando o código…</strong>); o selo mostra <strong>Conectado</strong> ou
+              <strong>Desconectado</strong>. Ao conectar, o HUB SNK descobre também quem você é no
               Experience, sem campo na tela; sem isso, as OS não carregam. Fica no cofre do
-              aplicativo e no <code>configuracao.json</code>. Afeta:
-              <a href="sankhya-id.html#capturar-sessao">capturar sessão</a>,
+              aplicativo e no <code>configuracao.json</code>. Padrão: vazio. Afeta:
+              <a href="sankhya-id.html#salvar-sankhya-id">conectar o Experience</a>,
+              <a href="sankhya-id.html#bloqueio-de-conta">proteção contra bloqueio</a>,
               <a href="ordens-de-servico.html">Ordens de Serviço</a>,
               <a href="resumo-do-dia.html#os-nao-concluidas">OS não concluídas</a> e
               <a href="agenda-de-recursos.html#situacao-no-experience">situação no Experience</a>.
@@ -628,9 +632,9 @@
         <section class="funcionalidade" id="avisos">
           <h2>Aba Avisos</h2>
           <p>
-            O alerta <strong>Agenda sem tarefa na Experience</strong>: na periodicidade escolhida, o
+            O alerta <strong>Agenda sem tarefa no Experience</strong>: na periodicidade escolhida, o
             HUB SNK confere os eventos de hoje na sua Agenda de Recursos e avisa quando o dia de um
-            cliente não tem tarefa nem OS na Experience. Precisa do código de usuário e do login, os
+            cliente não tem tarefa nem OS no Experience. Precisa do código de usuário e do login, os
             dois na aba <a href="#sankhya-id">Sankhya</a>. Grava no <strong>Salvar</strong> do
             rodapé. A aba some com <a href="#acessos-terceiro">Terceiro</a> marcado. O passo a passo
             fica em <a href="lembretes-e-notificacoes.html#alerta-da-agenda">Alerta da agenda</a>. A
@@ -679,7 +683,7 @@
               Liga a conferência. Com Terceiro marcado, não roda nem ligada. Padrão: desligado.
               Afeta: <a href="lembretes-e-notificacoes.html#alerta-da-agenda">alerta da agenda</a> e
               <a href="resumo-do-dia.html#sem-tarefa-na-experience"
-                >selo "Sem tarefa na Experience"</a
+                >selo "Sem tarefa no Experience"</a
               >.
             </dd>
 
@@ -743,8 +747,8 @@
         <section class="funcionalidade" id="kanban">
           <h2>Aba Kanban</h2>
           <p>
-            As colunas e os tipos de tarefa de todos os quadros. Cada botão grava na hora, e o
-            rodapé só tem <strong>Fechar</strong>. Fica no banco do HUB SNK
+            As colunas e os tipos de tarefa de todos os quadros, e a conta do Trello. Cada botão
+            grava na hora, e o rodapé só tem <strong>Fechar</strong>. Fica no banco do HUB SNK
             (<code>sankhya.db</code>), fora do <code>configuracao.json</code>. A aba some com
             <a href="#acessos-cliente-projetos">Acessos › Projetos</a> desmarcado. O passo a passo
             fica em <a href="kanban.html#colunas-e-tipos">Colunas e tipos de tarefa</a>.
@@ -793,6 +797,15 @@
               <a href="kanban.html#colunas-e-tipos">colunas e tipos</a>,
               <a href="kanban.html#editar-tarefa">editar tarefa</a> e
               <a href="kanban.html#gerar-tarefas-com-ia">tarefas da IA</a>.
+            </dd>
+
+            <dt id="kanban-trello"><strong>Trello</strong></dt>
+            <dd>
+              A conta do Trello que publica os kanbans. <strong>Gerar token no Trello</strong> abre
+              a autorização no navegador; cole o token e clique em <strong>Conectar</strong>.
+              Conectado, mostra a conta e <strong>Desconectar</strong>. O token fica guardado
+              cifrado neste computador, fora da pasta de dados. Afeta:
+              <a href="kanban.html#publicar-no-trello">publicar no Trello</a>.
             </dd>
           </dl>
         </section>
@@ -916,9 +929,10 @@
             escopo numa pasta temporária, sem poder alterar arquivos nem executar comandos; some com
             <a href="#acessos-cliente-projetos">Acessos › Projetos</a> desmarcado. O
             <strong>assistente do botão do repositório</strong> é o que a estrela do repositório
-            abre num terminal novo; some com Acessos › Repositórios desmarcado. Ao abrir a aba, o
-            HUB SNK procura os assistentes instalados. Grava no <strong>Salvar</strong> do rodapé. O
-            passo a passo fica em <a href="mcp.html#assistente-de-ia">Assistente de IA</a>.
+            abre num terminal novo; some com
+            <a href="#acessos-cliente-git">Acessos › Git</a> desmarcado. Ao abrir a aba, o HUB SNK
+            procura os assistentes instalados. Grava no <strong>Salvar</strong> do rodapé. O passo a
+            passo fica em <a href="mcp.html#assistente-de-ia">Assistente de IA</a>.
           </p>
 
           <h3>Passo a passo</h3>
@@ -1021,9 +1035,12 @@
             <dd>
               Consultor, Analista, Gerente de Projetos ou Desenvolvedor. Trocar marca as caixas do
               perfil; depois, ajuste como quiser. Desenvolvedor não oculta nada; Consultor e
-              Analista ocultam DS na agenda, Git, Git AutoSync e AutoSync (na aba Git); Gerente de
-              Projetos também Local. Vai junto com o relato ao suporte. Padrão: Desenvolvedor; o
-              assistente de boas-vindas sugere Consultor. Afeta:
+              Analista mostram a aba Diretórios, mas ocultam DS na agenda, Git, Git AutoSync e
+              AutoSync (na aba Diretórios); Gerente de Projetos também Local. Na atualização para a
+              versão com a aba Diretórios, a caixa Git fica como estava a antiga aba Git (oculta só
+              se ela estava oculta), e quem não é Desenvolvedor passa a ver a aba Diretórios uma
+              vez; dá para ocultar de novo aqui. Vai junto com o relato ao suporte. Padrão:
+              Desenvolvedor; o assistente de boas-vindas sugere Consultor. Afeta:
               <a href="#acessos-funcionalidades">as caixas</a>,
               <a href="suporte.html#reportar-problema">Reportar problema</a> e
               <a href="primeiros-passos.html#boas-vindas">boas-vindas</a>.
@@ -1031,13 +1048,14 @@
 
             <dt id="acessos-terceiro"><strong>Terceiro</strong></dt>
             <dd>
-              Para quem não tem acesso ao SankhyaOm nem à Experience. Esconde a aba Sankhya, a aba
+              Para quem não tem acesso ao SankhyaOm nem ao Experience. Esconde a aba Sankhya, a aba
               Avisos e o alerta da agenda, os nomes completos do cliente e as guias SankhyaOm e
-              Experience, e desliga o login automático. As caixas Agenda e OS ficam bloqueadas.
-              Padrão: desmarcado. Afeta:
+              Experience, o botão Buscar no Vault do banco da base, e desliga o login automático. As
+              caixas Agenda e OS ficam bloqueadas. Padrão: desmarcado. Afeta:
+              <a href="bases.html#buscar-no-vault">Buscar o banco no Vault</a>,
               <a href="sankhya-id.html#sem-login-no-sankhya">Terceiro</a>,
               <a href="sankhya-id.html#login-automatico">login automático</a>,
-              <a href="sankhya-id.html#sessao-da-experience">sessão da Experience</a>,
+              <a href="sankhya-id.html#sessao-da-experience">sessão do Experience</a>,
               <a href="lembretes-e-notificacoes.html#alerta-da-agenda">alerta da agenda</a>,
               <a href="agenda-de-recursos.html">Agenda de Recursos</a>,
               <a href="ordens-de-servico.html">Ordens de Serviço</a>,
@@ -1104,18 +1122,31 @@
                   <a href="bases.html#aba-bases">Bases</a> e
                   <a href="buscas-e-atalhos.html#busca-rapida">busca rápida</a>.
                 </li>
+                <li id="acessos-cliente-diretorios">
+                  Cadastro do cliente › <strong>Diretórios</strong>: a aba Diretórios, e com ela a
+                  seção AutoSync do cliente. Os recursos de Git dentro dela dependem da caixa
+                  <a href="#acessos-cliente-git">Git</a>. Afeta:
+                  <a href="repositorios-git.html">Diretórios</a> e
+                  <a href="git-autosync.html#aba-git-do-cliente">AutoSync do cliente</a>.
+                </li>
                 <li id="acessos-cliente-git">
-                  Cadastro do cliente › <strong>Git</strong>: a aba Git e o que só faz sentido com
-                  repositórios: filtro e bolinhas do Git, indicador do topo, repositórios com
-                  pendência no Resumo, grupo sankhya-schema da aba MCP e seção AutoSync. Afeta:
-                  <a href="repositorios-git.html">Repositórios Git</a>,
+                  Cadastro do cliente › <strong>Git</strong>: o que só faz sentido com repositórios
+                  Git: o selo e a situação de cada diretório, o filtro e as bolinhas do Git, o
+                  indicador do topo, os repositórios com pendência no Resumo, os repositórios na
+                  busca rápida, o grupo sankhya-schema da aba MCP, o grupo do assistente do
+                  repositório na aba IA e os botões de terminal, IDE, assistente e MCP de cada
+                  diretório. Desmarcada, a linha do diretório mostra só abrir a pasta, editar e
+                  excluir. Oculta fora do perfil Desenvolvedor. Afeta:
+                  <a href="repositorios-git.html">Diretórios</a>,
                   <a href="clientes.html#filtrar-pela-situacao-do-git">filtro</a>,
                   <a href="clientes.html#situacao-do-git">bolinhas</a>,
                   <a href="resumo-do-dia.html#repositorios-com-pendencia"
                     >repositórios com pendência</a
                   >, <a href="mcp.html#sankhya-schema">sankhya-schema-mcp</a>,
-                  <a href="git-autosync.html#aba-git-do-cliente">AutoSync do cliente</a> e
-                  <a href="buscas-e-atalhos.html#busca-rapida">busca rápida</a>.
+                  <a href="repositorios-git.html#abrir-pasta-terminal-ou-ide"
+                    >assistente do repositório</a
+                  >
+                  e <a href="buscas-e-atalhos.html#busca-rapida">busca rápida</a>.
                 </li>
                 <li id="acessos-cliente-projetos">
                   Cadastro do cliente › <strong>Projetos</strong>: as abas Projetos e Kanban do
@@ -1138,8 +1169,8 @@
                   <a href="contatos.html#aba-do-cliente">Contatos do cliente</a>.
                 </li>
                 <li id="acessos-cliente-autosync">
-                  Cadastro do cliente › <strong>AutoSync (na aba Git)</strong>, só no Windows: a
-                  seção AutoSync da aba Git. Afeta:
+                  Cadastro do cliente › <strong>AutoSync (na aba Diretórios)</strong>, só no
+                  Windows: a seção AutoSync da aba Diretórios. Afeta:
                   <a href="git-autosync.html#aba-git-do-cliente">AutoSync do cliente</a>.
                 </li>
               </ul>
@@ -1392,6 +1423,30 @@
               Abre as telas antigas em Flash do SankhyaOm pelo Ruffle. Fica em
               <code>ruffle.json</code>. Padrão: desligado. Afeta:
               <a href="guias-e-navegacao.html#flash-ruffle">telas Flash</a>.
+            </dd>
+
+            <dt id="outras-inspetor">☰ › Hub › <strong>Inspetor de campos do Sankhya</strong></dt>
+            <dd>
+              Acrescenta <strong>Sankhya: tabela/campo</strong> ao clique direito nas telas do
+              SankhyaOm, na hora. Fica em <code>inspetor.json</code>. Padrão: desligado. Afeta:
+              <a href="guias-e-navegacao.html#inspetor-de-campos">Inspetor de campos</a>.
+            </dd>
+
+            <dt id="outras-inspetor-raio-x">☰ › Hub › <strong>Raio-x dos campos</strong></dt>
+            <dd>
+              Só com o Inspetor ligado: etiqueta com o nome físico sobre cada campo e coluna da
+              tela, na hora. Não fica gravado: abre sempre desligado e desliga junto com o Inspetor.
+              Afeta:
+              <a href="guias-e-navegacao.html#inspetor-de-campos">Inspetor de campos</a>.
+            </dd>
+
+            <dt id="outras-inspetor-objetos">
+              ☰ › Hub › <strong>Objetos do banco no Inspetor</strong>
+            </dt>
+            <dd>
+              Só com o Inspetor ligado: triggers e objetos dependentes da tabela no painel. Não fica
+              gravado: abre sempre desligado e desliga junto com o Inspetor. Afeta:
+              <a href="guias-e-navegacao.html#inspetor-de-campos">Inspetor de campos</a>.
             </dd>
 
             <dt id="outras-botoes-da-barra">

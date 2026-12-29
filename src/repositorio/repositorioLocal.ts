@@ -1,13 +1,20 @@
-import type { BaseLocal, BancoLocal } from '../tipos.ts';
+import type { BaseLocal, BancoLocal, Sgbd } from '../tipos.ts';
 
+/** `caminhoWildfly` ou `container`: a edição de uma base em container não manda caminho. */
 export interface DadosDeBaseLocal {
   nome: string;
-  caminhoWildfly: string;
+  caminhoWildfly?: string;
+  container?: string;
   porta: number;
+  usuario?: string;
+  senha?: string;
+  volumes?: string[];
 }
 
 export interface DadosDeBancoLocal {
+  sgbd: Sgbd;
   container: string;
+  volumes?: string[];
   host: string;
   porta: number;
   nomeDoServico: string;

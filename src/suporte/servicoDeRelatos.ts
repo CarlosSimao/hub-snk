@@ -31,6 +31,13 @@ export type SituacaoDoRelato = 'enviado' | 'enfileirado';
 /** Recusa definitiva do suporte: reenviar não adianta, então o relato não vai para a fila. */
 export class RelatoRecusadoError extends Error {}
 
+/** Não há destino configurado para os relatos: nada é enviado nem guardado. */
+export class RelatoIndisponivelError extends Error {
+  constructor() {
+    super('O envio de relatos ao suporte está desativado nesta versão do HUB SNK.');
+  }
+}
+
 interface RelatoPronto {
   externalId: string;
   installId: string;
@@ -42,8 +49,8 @@ interface RelatoPronto {
 }
 
 export interface OpcoesDoServicoDeRelatos {
-  /** Endereço que recebe os relatos. */
-  endereco: string;
+  /** Endereço que recebe os relatos. `null` = relato indisponível. */
+  endereco: string | null;
   /** Pasta onde o shell grava `desktop.log` e `backend.log`. */
   pastaDeLog: string;
   /** Pasta local (não sincronizada) para o id da instalação e a fila. */
@@ -78,6 +85,11 @@ export class ServicoDeRelatos {
   constructor(opcoes: OpcoesDoServicoDeRelatos) {
     this.#opcoes = opcoes;
     this.#buscar = opcoes.buscar ?? fetch;
+  }
+
+  /** `false` quando não há destino para os relatos: a tela avisa e não deixa enviar. */
+  get disponivel(): boolean {
+    return Boolean(this.#opcoes.endereco);
   }
 
   /**
@@ -142,6 +154,7 @@ export class ServicoDeRelatos {
   }
 
   async relatar(dados: DadosDoRelato): Promise<SituacaoDoRelato> {
+    if (!this.disponivel) throw new RelatoIndisponivelError();
     const relato: RelatoPronto = {
       externalId: randomUUID(),
       installId: await this.identificadorDaInstalacao(),
@@ -162,6 +175,7 @@ export class ServicoDeRelatos {
 
   /** Tenta de novo o que ficou na fila. Devolve quantos foram entregues. */
   async reenviarPendentes(): Promise<number> {
+    if (!this.disponivel) return 0;
     const pasta = join(this.#opcoes.pastaDeEstado, PASTA_DA_FILA);
     let arquivos: string[];
     try {
@@ -194,9 +208,11 @@ export class ServicoDeRelatos {
    * depois. Recusa definitiva lança {@link RelatoRecusadoError}.
    */
   async #enviar(relato: RelatoPronto): Promise<boolean> {
+    const endereco = this.#opcoes.endereco;
+    if (!endereco) throw new RelatoIndisponivelError();
     let resposta: Response;
     try {
-      resposta = await this.#buscar(this.#opcoes.endereco, {
+      resposta = await this.#buscar(endereco, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(relato),

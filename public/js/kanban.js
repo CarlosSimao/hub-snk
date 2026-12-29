@@ -29,9 +29,9 @@ export const ROTULOS_DAS_PRIORIDADES = { alta: 'Alta', media: 'Média', baixa: '
 
 /* `classe` é a do `.selo-situacao`: a cor sempre vem acompanhada do texto. */
 export const SITUACOES = {
-  'sem-documento': { rotulo: 'Sem documento', classe: '' },
-  enviado: { rotulo: 'Documento enviado', classe: 'atencao' },
-  analisando: { rotulo: 'Analisando com a IA…', classe: 'atencao' },
+  'sem-documento': { rotulo: 'Sem documento', classe: 'neutro' },
+  enviado: { rotulo: 'Documento enviado', classe: 'info' },
+  analisando: { rotulo: 'Analisando com a IA…', classe: 'info' },
   analisado: { rotulo: 'Tarefas geradas', classe: 'ok' },
   falhou: { rotulo: 'Análise falhou', classe: 'erro' },
 };
@@ -153,6 +153,7 @@ export function iniciarKanban(dependencias) {
     clienteSelecionado,
     listarClientes,
     excluirProjetoSemKanban,
+    abrirContaDoTrello,
   } = dependencias;
 
   const api = {
@@ -173,6 +174,12 @@ export function iniciarKanban(dependencias) {
     analisar: (id) => requisitar(`/api/kanban/demandas/${id}/analisar`, { metodo: 'POST' }),
     definirMcp: (id, ligado) =>
       requisitar(`/api/kanban/demandas/${id}/mcp`, { metodo: 'PUT', corpo: { ligado } }),
+    contaDoTrello: () => requisitar('/api/trello'),
+    publicacaoNoTrello: (id) => requisitar(`/api/kanban/demandas/${id}/trello`),
+    definirTrello: (id, ligado) =>
+      requisitar(`/api/kanban/demandas/${id}/trello`, { metodo: 'PUT', corpo: { ligado } }),
+    publicarNoTrello: (id) =>
+      requisitar(`/api/kanban/demandas/${id}/trello/publicar`, { metodo: 'POST' }),
     configuracaoDoMcp: () => requisitar('/api/mcp/configuracao'),
     kanbansNoMcp: () => requisitar('/api/mcp/kanbans'),
     alterarTarefa: (id, corpo) => requisitar(`/api/kanban/tarefas/${id}`, { metodo: 'PUT', corpo }),
@@ -195,6 +202,7 @@ export function iniciarKanban(dependencias) {
     botaoNovaTarefa: el('btn-kanban-nova-tarefa'),
     botaoDocumento: el('btn-kanban-documento'),
     botaoAnalisar: el('btn-kanban-analisar'),
+    botaoTrello: el('btn-kanban-trello'),
     situacaoQuadro: el('situacao-kanban'),
     resumoQuadro: el('resumo-kanban'),
     textoResumo: el('texto-resumo-kanban'),
@@ -443,9 +451,19 @@ export function iniciarKanban(dependencias) {
 
   // --- seção do projeto e aba Kanban do cliente --------------------------------------
 
+  /** Selo ponto + texto do padrão `.selo-situacao`; `analisando` gira o ponto. */
+  function criarSelo(classe, texto, ponto = classe) {
+    const selo = criarElemento('span', `selo-situacao ${classe}`.trim());
+    const elementoDoPonto = criarElemento('span', `ponto-situacao ${ponto}`.trim());
+    elementoDoPonto.setAttribute('aria-hidden', 'true');
+    selo.append(elementoDoPonto, criarElemento('span', null, texto));
+    return selo;
+  }
+
   function criarSeloDeSituacao(demanda) {
     const situacao = SITUACOES[demanda.situacao] ?? SITUACOES['sem-documento'];
-    const selo = criarElemento('span', `selo-situacao ${situacao.classe}`.trim(), situacao.rotulo);
+    const ponto = demanda.situacao === 'analisando' ? 'verificando' : situacao.classe;
+    const selo = criarSelo(situacao.classe, situacao.rotulo, ponto);
     if (demanda.situacao === 'falhou' && demanda.erro) {
       selo.title = demanda.erro;
     }
@@ -475,13 +493,14 @@ export function iniciarKanban(dependencias) {
     const detalhes = criarElemento('div', 'detalhes-kanban');
     detalhes.append(criarSeloDeSituacao(demanda));
     if (demanda.mcp) {
-      const selo = criarElemento('span', 'selo-situacao ok', 'MCP');
+      // Disponibilidade, não estado: selo neutro, sem o verde de "ok".
+      const selo = criarSelo('neutro', 'MCP');
       selo.title = 'Disponível para agentes de IA pelo servidor MCP do HUB SNK';
       detalhes.append(selo);
     }
     if (demanda.pasta) {
       const comErro = Boolean(demanda.arquivo?.erro);
-      const selo = criarElemento('span', `selo-situacao ${comErro ? 'erro' : 'ok'}`, 'Arquivo');
+      const selo = criarSelo(comErro ? 'erro' : 'ok', comErro ? 'Arquivo com erro' : 'Arquivo');
       selo.title = descreverArquivo(demanda.arquivo) || `Pasta: ${demanda.pasta}`;
       detalhes.append(selo);
     }
@@ -1093,10 +1112,122 @@ export function iniciarKanban(dependencias) {
       );
     }
 
+    desenharTrello(unica);
+
     elementos.resumoQuadro.hidden = !unica?.resumo;
     elementos.textoResumo.textContent = unica?.resumo ?? '';
 
     desenharColunas(elementos.colunas, contextoDoModal);
+  }
+
+  // --- Trello ---------------------------------------------------------------------
+
+  /* A publicação roda no servidor um minuto depois da mudança: a janela aberta relê a situação. */
+  const INTERVALO_DA_SITUACAO_DO_TRELLO_MS = 15_000;
+  let releituraDoTrello = null;
+
+  /** Só um kanban de cliente por vez se publica: o Interno e a visão "Todos" ficam de fora. */
+  function desenharTrello(demanda) {
+    clearTimeout(releituraDoTrello);
+    elementos.botaoTrello.hidden = true;
+    if (!demanda || !demanda.clienteId) return;
+    const alvo = criarElemento('span', 'situacao-trello-kanban');
+    elementos.situacaoQuadro.append(alvo);
+    void lerSituacaoDoTrello(demanda, alvo);
+  }
+
+  async function lerSituacaoDoTrello(demanda, alvo) {
+    let situacao = null;
+    try {
+      situacao = await api.publicacaoNoTrello(demanda.id);
+    } catch {
+      // Sem a situação, o quadro mostra a última que leu e tenta de novo na próxima releitura.
+    }
+    if (!alvo.isConnected) return;
+    if (situacao) {
+      elementos.botaoTrello.hidden = situacao.ligada;
+      alvo.replaceChildren(...partesDaSituacaoDoTrello(demanda, situacao));
+    }
+    if ((situacao?.ligada ?? true) && elementos.modalQuadro.open) {
+      releituraDoTrello = setTimeout(
+        () => void lerSituacaoDoTrello(demanda, alvo),
+        INTERVALO_DA_SITUACAO_DO_TRELLO_MS,
+      );
+    }
+  }
+
+  function partesDaSituacaoDoTrello(demanda, situacao) {
+    if (!situacao.ligada) return [];
+    const partes = [criarElemento('strong', null, 'Trello')];
+    if (situacao.url) {
+      const link = criarElemento('a', null, 'Abrir board ↗');
+      link.href = situacao.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      partes.push(link);
+    }
+    if (situacao.enviando) {
+      partes.push(criarSelo('info', 'Publicando…', 'verificando'));
+    } else if (situacao.enviadoEm && !situacao.erro) {
+      partes.push(criarSelo('ok', `Publicado às ${horario(situacao.enviadoEm)}`));
+    }
+    if (situacao.erro) {
+      const selo = criarSelo('erro', situacao.pausada ? 'Publicação pausada' : 'Falha ao publicar');
+      selo.title = situacao.erro;
+      partes.push(selo, criarElemento('span', 'erro-kanban', situacao.erro));
+    }
+    partes.push(
+      criarBotao('btn tiny ghost', 'Publicar agora', (evento) =>
+        alterarTrello(evento.currentTarget, () => api.publicarNoTrello(demanda.id)),
+      ),
+      criarBotao('btn tiny ghost', 'Parar de publicar', (evento) =>
+        alterarTrello(evento.currentTarget, () => api.definirTrello(demanda.id, false)),
+      ),
+    );
+    return partes;
+  }
+
+  async function alterarTrello(botao, acao) {
+    botao.disabled = true;
+    try {
+      await acao();
+    } catch (erro) {
+      exibirAviso(`Trello: ${erro.message}`, 'erro');
+    }
+    redesenhar();
+  }
+
+  /** Sem a conta conectada, leva às Configurações em vez de ligar uma publicação que só falharia. */
+  async function ligarTrello() {
+    const demanda = demandasDoQuadro()[0];
+    if (!demanda) return;
+    elementos.botaoTrello.disabled = true;
+    try {
+      const conta = await api.contaDoTrello();
+      if (!conta.conectado) {
+        exibirAviso(
+          conta.configurado
+            ? 'Conecte a conta do Trello para publicar o kanban.'
+            : 'Esta versão do HUB SNK foi gerada sem a chave da API do Trello.',
+          'erro',
+        );
+        if (conta.configurado) await abrirContaDoTrello();
+        return;
+      }
+      const situacao = await api.definirTrello(demanda.id, true);
+      if (!situacao.erro) {
+        exibirAviso(
+          'Kanban publicado no Trello: título, descrição, critérios de aceite, checklist, ' +
+            'prioridade e tipo das tarefas. Estimativa e notas ficam só no HUB SNK. ' +
+            'Convide no Trello quem pode ver o board.',
+        );
+      }
+    } catch (erro) {
+      exibirAviso(`Trello: ${erro.message}`, 'erro');
+    } finally {
+      elementos.botaoTrello.disabled = false;
+      redesenhar();
+    }
   }
 
   // --- tarefa ---------------------------------------------------------------------
@@ -1807,6 +1938,7 @@ export function iniciarKanban(dependencias) {
     if (unica?.documento) abrirDocumento(unica);
   });
   elementos.botaoAnalisar.addEventListener('click', analisarDeNovo);
+  elementos.botaoTrello.addEventListener('click', ligarTrello);
   elementos.botaoFecharQuadro.addEventListener('click', () => elementos.modalQuadro.close());
 
   elementos.formularioNovo.addEventListener('submit', salvarNovo);

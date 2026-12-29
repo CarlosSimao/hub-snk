@@ -3,27 +3,11 @@
   <head>
     <meta charset="utf-8" />
     <title>HUB SNK</title>
+    <link rel="stylesheet" href="tema.css" />
+    <script src="tema.js"></script>
     <style>
       * {
         box-sizing: border-box;
-      }
-      /* Mesmo modelo de barra de rolagem do painel (public/css/styles.css), em cores fixas. */
-      ::-webkit-scrollbar {
-        width: 10px;
-        height: 10px;
-      }
-      ::-webkit-scrollbar-track {
-        border-radius: 999px;
-        background: #232833;
-      }
-      ::-webkit-scrollbar-thumb {
-        min-height: 32px;
-        border: 2px solid #232833;
-        border-radius: 999px;
-        background: #97a5c0;
-      }
-      ::-webkit-scrollbar-thumb:hover {
-        background: #e6e6e6;
       }
       [hidden] {
         display: none !important;
@@ -35,7 +19,7 @@
         background: transparent;
         overflow: hidden;
         font-family: system-ui, sans-serif;
-        color: #e6e6e6;
+        color: var(--texto);
         user-select: none;
       }
       #fundo {
@@ -44,12 +28,10 @@
       }
       .cartao {
         position: fixed;
-        background: #1b1f27;
-        border: 1px solid #2a2f3a;
+        background: var(--cartao);
+        border: 1px solid var(--borda-cartao);
         border-radius: 12px;
-        box-shadow:
-          0 14px 34px rgba(0, 0, 0, 0.5),
-          0 2px 6px rgba(0, 0, 0, 0.3);
+        box-shadow: var(--sombra-cartao);
         font-size: 13px;
         animation: surgir 0.12s ease-out;
       }
@@ -73,7 +55,7 @@
         align-items: center;
         justify-content: space-between;
         padding: 6px 8px 8px;
-        color: #7d8595;
+        color: var(--texto-fraco);
         font-size: 10.5px;
         font-weight: 600;
         letter-spacing: 0.07em;
@@ -82,7 +64,7 @@
       .cabecalho button {
         border: none;
         background: transparent;
-        color: #7d8595;
+        color: var(--texto-fraco);
         font: inherit;
         letter-spacing: inherit;
         text-transform: inherit;
@@ -91,8 +73,8 @@
         padding: 2px 6px;
       }
       .cabecalho button:hover {
-        background: #232833;
-        color: #e6e6e6;
+        background: var(--hover);
+        color: var(--texto);
       }
       #lista {
         overflow-y: auto;
@@ -105,7 +87,7 @@
         border-radius: 8px;
       }
       .linha:hover {
-        background: #232833;
+        background: var(--hover);
       }
       .linha .corpo {
         flex: 1;
@@ -129,11 +111,11 @@
       }
       .linha .situacao {
         margin-top: 2px;
-        color: #7d8595;
+        color: var(--texto-fraco);
         font-size: 11.5px;
       }
       .linha.falha .situacao {
-        color: #e0786b;
+        color: var(--perigo-texto);
       }
       .icone {
         flex: none;
@@ -143,22 +125,22 @@
         width: 30px;
         height: 30px;
         border-radius: 8px;
-        background: #12151b;
-        color: #7d8595;
+        background: var(--fundo);
+        color: var(--texto-fraco);
       }
       .linha.abrivel .icone {
-        color: #25d366;
+        color: var(--marca-ponto);
       }
       .barra {
         height: 3px;
         margin-top: 6px;
         border-radius: 2px;
-        background: #12151b;
+        background: var(--fundo);
         overflow: hidden;
       }
       .barra > div {
         height: 100%;
-        background: #2d6cdf;
+        background: var(--accent-ponto);
         transition: width 0.2s ease;
       }
       .barra.indeterminada > div {
@@ -180,16 +162,16 @@
         border: none;
         border-radius: 6px;
         background: transparent;
-        color: #7d8595;
+        color: var(--texto-fraco);
         cursor: pointer;
       }
       .pasta:hover {
-        background: #2a2f3a;
-        color: #e6e6e6;
+        background: var(--hover);
+        color: var(--texto);
       }
       .vazio {
         padding: 18px;
-        color: #7d8595;
+        color: var(--texto-fraco);
         text-align: center;
       }
 
@@ -201,7 +183,7 @@
         gap: 14px;
         padding: 14px 16px;
         border-radius: 14px;
-        border-color: #2d6cdf;
+        border-color: var(--destaque);
       }
       #aviso .selo {
         flex: none;
@@ -211,8 +193,8 @@
         width: 40px;
         height: 40px;
         border-radius: 12px;
-        background: #2d6cdf;
-        color: #fff;
+        background: var(--destaque);
+        color: var(--sobre-destaque);
       }
       #aviso .titulo {
         font-size: 14px;
@@ -220,9 +202,56 @@
       }
       #aviso .texto {
         margin-top: 3px;
-        color: #aab2c0;
+        color: var(--texto-suave);
         font-size: 12.5px;
         line-height: 1.35;
+        /* Nome de arquivo comprido não estoura o cartão, que tem altura fixa. */
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        overflow-wrap: anywhere;
+      }
+      #aviso .corpo {
+        flex: 1;
+        min-width: 0;
+      }
+      #aviso.perigo {
+        border-color: var(--perigo-ponto);
+      }
+      #aviso.perigo .selo {
+        background: var(--perigo-ponto);
+        color: #fff;
+      }
+      #fechar-aviso {
+        flex: none;
+        align-self: flex-start;
+        display: flex;
+        padding: 4px;
+        border: none;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--texto-fraco);
+        cursor: pointer;
+      }
+      #fechar-aviso:hover {
+        background: var(--hover);
+        color: var(--texto);
+      }
+      /* Download que falhou: o botão de tentar de novo fica na linha, como o da pasta. */
+      .tentar {
+        flex: none;
+        padding: 4px 10px;
+        border: 1px solid var(--borda-cartao);
+        border-radius: 6px;
+        background: transparent;
+        color: var(--texto);
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .tentar:hover {
+        background: var(--hover);
       }
     </style>
   </head>
@@ -251,10 +280,24 @@
           <path d="M12 8v5M12 16.5v.01" />
         </svg>
       </div>
-      <div>
+      <div class="corpo">
         <div class="titulo" id="aviso-titulo"></div>
         <div class="texto" id="aviso-texto"></div>
       </div>
+      <button type="button" id="fechar-aviso" title="Fechar" aria-label="Fechar aviso">
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 14 14"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <path d="M3.5 3.5l7 7M10.5 3.5l-7 7" />
+        </svg>
+      </button>
     </div>
     <script src="camada.js"></script>
   </body>

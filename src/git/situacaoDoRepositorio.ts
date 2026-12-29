@@ -67,7 +67,8 @@ export interface Coleta {
 
 export interface DadosDoRepositorio {
   caminhoLocal: string;
-  urlCadastrada: string;
+  /** Ausente quando o diretório foi cadastrado sem URL. */
+  urlCadastrada?: string;
   branchPrincipal?: string;
 }
 
@@ -267,19 +268,20 @@ function verificarArquivoDoMcp(coleta: Coleta): PendenciaGit[] {
   ];
 }
 
-function verificarRemoto(coleta: Coleta, urlCadastrada: string): PendenciaGit[] {
+function verificarRemoto(coleta: Coleta, urlCadastrada: string | undefined): PendenciaGit[] {
   if (!coleta.urlDoRemoto) {
     return [
       criarPendencia(
         'sem-remoto',
         'erro',
         'O repositório local não tem remoto vinculado: nada do que está aqui existe fora desta máquina.',
-        `git remote add origin ${urlCadastrada}`,
+        urlCadastrada ? `git remote add origin ${urlCadastrada}` : undefined,
       ),
     ];
   }
 
-  if (apontamParaOMesmoRepositorio(coleta.urlDoRemoto, urlCadastrada)) {
+  // Sem URL cadastrada não há com o que comparar o remoto.
+  if (!urlCadastrada || apontamParaOMesmoRepositorio(coleta.urlDoRemoto, urlCadastrada)) {
     return [];
   }
 
@@ -382,14 +384,9 @@ export function verificarBranchPrincipal(coleta: Coleta): PendenciaGit[] {
   const { branchPrincipal, consultaDoRemoto, principalExisteNoRemoto } = coleta;
   const { branch, temUpstream, commitsAFrente, commitsAtras } = coleta.arvore;
 
+  // Branch é opcional no cadastro: sem ela, não há com o que comparar.
   if (!branchPrincipal) {
-    return [
-      criarPendencia(
-        'branch-principal-nao-informada',
-        'atencao',
-        'A branch principal deste repositório não foi informada: edite o cadastro para informá-la.',
-      ),
-    ];
+    return [];
   }
 
   if (branch !== branchPrincipal) {
@@ -470,7 +467,7 @@ export function verificarBranchPrincipal(coleta: Coleta): PendenciaGit[] {
 
 /* ----------------------------- montagem final ----------------------------- */
 
-function diagnosticar(coleta: Coleta, urlCadastrada: string): PendenciaGit[] {
+function diagnosticar(coleta: Coleta, urlCadastrada: string | undefined): PendenciaGit[] {
   const pendencias = [
     ...verificarOperacaoEmAndamento(coleta),
     ...verificarConflitos(coleta),
@@ -494,7 +491,7 @@ function diagnosticar(coleta: Coleta, urlCadastrada: string): PendenciaGit[] {
 
 function montarSituacao(
   branchAtual: string | null,
-  urlDoRemoto: string | null,
+  urlDoRemoto: string | null | undefined,
   pendencias: PendenciaGit[],
 ): SituacaoGit {
   const ordenadas = [...pendencias].sort(
@@ -513,11 +510,11 @@ function montarSituacao(
 }
 
 /**
- * Diagnóstico de um repositório local.
+ * Diagnóstico de um diretório do cliente. `null` é "Sem Git": a pasta existe e não é
+ * repositório, o que é normal na aba Diretórios — sem selo, sem cor, fora dos indicadores.
  *
- * Não lança: pasta apagada, pasta que não é repositório e Git ausente são
- * respostas do diagnóstico, não falhas dele. Uma exceção aqui derrubaria a
- * leitura dos outros repositórios da lista.
+ * Não lança: pasta apagada e Git ausente são respostas do diagnóstico, não falhas
+ * dele. Uma exceção aqui derrubaria a leitura dos outros repositórios da lista.
  *
  * Só lê o disco — nenhuma chamada de rede, nenhum `fetch`. O resultado do último `fetch`
  * feito por `consultaDoRemoto.ts` é lido da memória.
@@ -526,7 +523,7 @@ export async function lerSituacaoDoRepositorio({
   caminhoLocal,
   urlCadastrada,
   branchPrincipal,
-}: DadosDoRepositorio): Promise<SituacaoGit> {
+}: DadosDoRepositorio): Promise<SituacaoGit | null> {
   try {
     /*
      * A pasta é conferida antes de chamar o Git porque `spawn` com diretório de
@@ -538,8 +535,8 @@ export async function lerSituacaoDoRepositorio({
         criarPendencia(
           'pasta-ausente',
           'erro',
-          `A pasta ${caminhoLocal} não existe: o clone foi apagado ou movido.`,
-          `git clone ${urlCadastrada} "${caminhoLocal}"`,
+          `A pasta ${caminhoLocal} não existe.`,
+          urlCadastrada ? `git clone ${urlCadastrada} "${caminhoLocal}"` : undefined,
         ),
       ]);
     }
@@ -547,12 +544,18 @@ export async function lerSituacaoDoRepositorio({
     const diretorio = await executarGit(caminhoLocal, ['rev-parse', '--absolute-git-dir']);
 
     if (!diretorio.sucesso) {
+      /*
+       * Com `.git` na pasta, a recusa é problema do Git (p. ex. "dubious ownership"),
+       * não pasta comum: esconder como "Sem Git" sumiria com o repositório da vista.
+       */
+      if (!(await existe(join(caminhoLocal, '.git')))) {
+        return null;
+      }
       return montarSituacao(null, urlCadastrada, [
         criarPendencia(
           'sem-repositorio',
           'erro',
-          `A pasta ${caminhoLocal} existe, mas não é um repositório Git.`,
-          `git clone ${urlCadastrada} "${caminhoLocal}"`,
+          `A pasta ${caminhoLocal} tem .git, mas o Git não a reconhece: ${diretorio.saida}`,
         ),
       ]);
     }

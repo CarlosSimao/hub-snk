@@ -13,7 +13,7 @@ import type {
 } from '../tipos.ts';
 import type { DadosDeNotificacao } from './centralDeNotificacoes.ts';
 import type { EstadoDoAlertaDaAgenda } from './estadoDoAlertaDaAgenda.ts';
-import { diasEntre, diaUtilAnterior, proximoDiaUtil } from './relogio.ts';
+import { diasEntre, diaUtilAnterior, ehFeriado, proximoDiaUtil } from './relogio.ts';
 import { diasMonitorados, VerificadorDaAgendaDoDia } from './verificadorDaAgendaDoDia.ts';
 
 const CODUSU = 4817;
@@ -187,6 +187,26 @@ describe('diaUtilAnterior e diasEntre', () => {
   });
 });
 
+describe('ehFeriado', () => {
+  it('os nacionais de data fixa, Consciência Negra incluída', () => {
+    assert.ok(ehFeriado('2026-01-01'));
+    assert.ok(ehFeriado('2026-11-20'));
+    assert.ok(ehFeriado('2027-12-25'));
+  });
+
+  it('a Sexta-feira Santa, que muda com a Páscoa', () => {
+    assert.ok(ehFeriado('2026-04-03'));
+    assert.ok(ehFeriado('2027-03-26'));
+    assert.ok(ehFeriado('2025-04-18'));
+    assert.ok(!ehFeriado('2026-04-05'));
+  });
+
+  it('Carnaval e Corpus Christi não: são ponto facultativo', () => {
+    assert.ok(!ehFeriado('2026-02-17'));
+    assert.ok(!ehFeriado('2026-06-04'));
+  });
+});
+
 describe('diasMonitorados', () => {
   it('por padrão, só o dia atual', () => {
     assert.deepEqual(diasMonitorados(SEXTA, alerta), [SEXTA]);
@@ -285,14 +305,14 @@ describe('VerificadorDaAgendaDoDia', () => {
 
     assert.deepEqual(periodosAtualizados, [`${DIA}..${SEGUNDA_SEGUINTE}`]);
     assert.equal(emitidas.length, 1);
-    assert.equal(emitidas[0]?.titulo, 'Tarefa não lançada na Experience');
+    assert.equal(emitidas[0]?.titulo, 'Tarefa não lançada no Experience');
     assert.match(
       emitidas[0]?.mensagem ?? '',
       /28\/09\/2026, 08:00–12:00\): nenhuma tarefa nem OS no dia, há 7 dias\./,
     );
     assert.equal(
       emitidas[0]?.email?.assunto,
-      '[HUB SNK] Atenção - Tarefa não lançada na Experience (há 7 dias)',
+      '[HUB SNK] Atenção - Tarefa não lançada no Experience (há 7 dias)',
     );
   });
 
@@ -320,7 +340,7 @@ describe('VerificadorDaAgendaDoDia', () => {
     assert.equal(emitidas.length, 0);
   });
 
-  it('não cobra o evento marcado, nem consulta a Experience por ele', async () => {
+  it('não cobra o evento marcado, nem consulta o Experience por ele', async () => {
     decisoes = new Map([['1', { modo: 'nao-cobrar', gestorConfirmadoId: null }]]);
 
     await criarVerificador().verificar();
@@ -387,8 +407,8 @@ describe('VerificadorDaAgendaDoDia', () => {
     assert.equal(emitidas.length, 0);
   });
 
-  it('avisa uma vez por dia quando a sessão da Experience caiu', async () => {
-    situacoes.set(72965, new SessaoExpiradaError('Sessão da Experience expirada.'));
+  it('avisa uma vez por dia quando a sessão do Experience caiu', async () => {
+    situacoes.set(72965, new SessaoExpiradaError('Sessão do Experience expirada.'));
     const verificador = criarVerificador();
 
     await verificador.verificar();
@@ -432,12 +452,12 @@ describe('VerificadorDaAgendaDoDia', () => {
 
     it('DS que não pôde ser consultada não segura o e-mail e fica anotada', async () => {
       alerta = { ...alerta, contatoIdsEmCopia: ['gp'] };
-      solicitantes.set(3536, new Error('Sessão da Experience expirada.'));
+      solicitantes.set(3536, new Error('Sessão do Experience expirada.'));
 
       await criarVerificador().verificar();
 
       assert.deepEqual(emitidas[0]?.email?.copia, ['gp@empresa.com']);
-      assert.match(emitidas[0]?.avisoDaCopia ?? '', /DS 3536.*Sessão da Experience expirada/);
+      assert.match(emitidas[0]?.avisoDaCopia ?? '', /DS 3536.*Sessão do Experience expirada/);
     });
 
     it('sai no layout da cobrança, com quem cobra e a resposta para ele', async () => {
@@ -591,10 +611,41 @@ describe('VerificadorDaAgendaDoDia', () => {
 
     beforeEach(() => {
       alerta = { ...alerta, intervaloHoras: 4 };
+      agora = new Date(2026, 8, 28, 9, 0);
       mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
     });
 
     afterEach(() => mock.timers.reset());
+
+    function semVerificacao(): void {
+      assert.equal(consultasDeSituacao, 0);
+      assert.equal(emitidas.length, 0);
+      assert.equal(estadoGravado.ultimaVerificacaoEm, '');
+    }
+
+    it('antes das 08:00 não verifica nem conta como a última verificação', async () => {
+      agora = new Date(2026, 8, 28, 7, 59);
+      (await abrirEEsperarAPrimeiraVerificacao()).parar();
+      semVerificacao();
+    });
+
+    it('das 18:00 em diante não verifica', async () => {
+      agora = new Date(2026, 8, 28, 18, 0);
+      (await abrirEEsperarAPrimeiraVerificacao()).parar();
+      semVerificacao();
+    });
+
+    it('no fim de semana não verifica', async () => {
+      agora = new Date(2026, 9, 3, 10, 0);
+      (await abrirEEsperarAPrimeiraVerificacao()).parar();
+      semVerificacao();
+    });
+
+    it('no feriado nacional não verifica', async () => {
+      agora = new Date(2026, 10, 20, 10, 0);
+      (await abrirEEsperarAPrimeiraVerificacao()).parar();
+      semVerificacao();
+    });
 
     it('não verifica antes do intervalo contado da última verificação gravada', async () => {
       estadoGravado.ultimaVerificacaoEm = new Date(agora.getTime() - HORA_MS).toISOString();

@@ -193,10 +193,10 @@ describe('GET /api/configuracao/perfis', () => {
     assert.equal(resposta.statusCode, 200);
     assert.deepEqual(resposta.json(), {
       desenvolvedor: [],
-      consultor: ['cliente.repositorios', 'autosync', 'cliente.autosync', 'agenda.solicitacoes'],
-      analista: ['cliente.repositorios', 'autosync', 'cliente.autosync', 'agenda.solicitacoes'],
+      consultor: ['cliente.git', 'autosync', 'cliente.autosync', 'agenda.solicitacoes'],
+      analista: ['cliente.git', 'autosync', 'cliente.autosync', 'agenda.solicitacoes'],
       'gerente-de-projeto': [
-        'cliente.repositorios',
+        'cliente.git',
         'local',
         'autosync',
         'cliente.autosync',

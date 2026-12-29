@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
+  RelatoIndisponivelError,
   RelatoRecusadoError,
   TIPOS_DE_RELATO,
   type ServicoDeRelatos,
@@ -46,9 +47,15 @@ export function registrarRotasDeSuporte(
   servidor: FastifyInstance,
   relatos: ServicoDeRelatos,
 ): void {
+  servidor.get('/api/suporte/situacao', async () => ({ disponivel: relatos.disponivel }));
+
   servidor.get('/api/suporte/previa', async () => relatos.previa());
 
   servidor.post('/api/suporte/relatos', async (requisicao, resposta) => {
+    if (!relatos.disponivel) {
+      return resposta.status(503).send({ mensagem: new RelatoIndisponivelError().message });
+    }
+
     const dados = esquemaDeRelato.safeParse(requisicao.body);
     if (!dados.success) {
       const primeiraMensagem = dados.error.issues[0]?.message ?? 'Dados inválidos.';

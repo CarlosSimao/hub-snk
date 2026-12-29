@@ -5,21 +5,46 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { BrowserWindow, Notification, WebContentsView, app, session, shell } from 'electron';
+import {
+  BrowserWindow,
+  Notification,
+  WebContentsView,
+  app,
+  dialog,
+  session,
+  shell,
+} from 'electron';
 import {
   DOMINIOS_POPUP_PERMITIDOS,
   HUB_URL,
   ICONE,
   PARTICAO_AVULSA,
+  PARTICAO_GOOGLE,
+  PERMISSOES_COMUNICACAO,
   URL_INICIAL_AVULSA,
 } from '../config';
 import { urlDoTextoDigitado } from './enderecoDigitado';
+import {
+  chaveDoAcesso,
+  idDaGuiaDoAcesso,
+  separarMarcadorDaBase,
+  temMaisDeUmUsuario,
+  type DonoDaSessao,
+} from './guiaDoAcesso';
+import { guiaVizinha } from './guiaVizinha';
 import { logEvento, origemSemQuery } from '../log';
-import { aguardarCampoDeSenha, tentarAutofill } from '../sankhya/autofill';
+import { pararAutofill, tentarAutofill } from '../sankhya/autofill';
 import { autoLoginSankhya, podeTentar } from '../sankhya/autoLoginSankhya';
 import * as cofre from '../sankhya/cofreCredenciais';
 import { prepararParticaoParaRuffle } from './ruffle';
+import { prepararParticaoParaInspetor } from './inspetor';
+import { filtrarPedidosDePermissao, negarPermissoesPorPadrao } from './permissoesDasGuias';
 import { garantirToken } from '../backend/tokenStore';
+import { estadoDoLogin } from '../sankhya/loginOcultoSankhya';
+import type { SistemaDoLogin } from '../sankhya/estadoDoLogin';
+import { URL_DE_NOVA_TENTATIVA, acompanharCarga, type EstadoDaCarga } from './cargaDaPagina';
+import { urlDaPaginaDeFalha } from './paginaDeFalha';
+import { definirTemaDasTelas, temaDasTelas } from './temaDasTelas';
 
 export type TabId = 'hub' | 'erp' | 'experience';
 
@@ -32,6 +57,23 @@ export interface InfoBaseCliente {
   ambiente: string;
   usuario: string;
   temSenha: boolean;
+  /** Base local (aba Local do painel): a senha vem de outra rota do backend. */
+  baseLocal?: boolean;
+}
+
+/** O pedaço de `GET /api/local/bases` que o shell usa. */
+interface BaseLocalDoCadastro {
+  id: string;
+  nome: string;
+  porta: number;
+  usuario?: string;
+  senha?: string;
+}
+
+/** Porta da URL, com a padrão do protocolo quando ela não vem escrita. */
+function portaDe(origin: string): number {
+  const url = new URL(origin);
+  return Number(url.port || (url.protocol === 'https:' ? 443 : 80));
 }
 
 interface LinkDoCadastro {
@@ -46,7 +88,7 @@ interface ClienteDoCadastro {
   bases?: Array<{ id: string; url: string; tipo: string; usuario: string; senha?: string }>;
   links?: LinkDoCadastro[];
   projetos?: Array<{ nome: string; links?: LinkDoCadastro[] }>;
-  repositorios?: Array<{ url: string }>;
+  repositorios?: Array<{ url?: string }>;
 }
 
 type DestinoDeLink = 'hub' | 'navegador-padrao';
@@ -106,6 +148,36 @@ async function lerAcessoDeTerceiro(): Promise<boolean | null> {
 /** Guias que só funcionam com as credenciais do Sankhya: somem no acesso de terceiro. */
 const GUIAS_DO_SANKHYA: ReadonlySet<string> = new Set<TabId>(['erp', 'experience']);
 
+/** Sistema do login de cada guia do Sankhya: é por ele que a guia sabe que pede login. */
+const SISTEMA_DA_GUIA: Readonly<Partial<Record<string, SistemaDoLogin>>> = {
+  erp: 'sankhya-erp',
+  experience: 'sankhya-experience',
+};
+
+/** A URL denuncia a tela de login nos dois sistemas — ver `#tentarAutoLoginSankhya`. */
+const URL_DE_LOGIN = /login|signin/i;
+
+/** Estado que a barra mostra ao lado do nome da guia. */
+export type EstadoDaGuia = 'carregando' | 'erro' | 'pede-login';
+
+/**
+ * "Reiniciar o HUB" da página de HUB parado. A página é `data:`, sem ponte com o shell: o
+ * botão navega para este endereço, e o `will-navigate` do Painel o troca pelo reinício.
+ */
+const URL_DE_REINICIO_DO_HUB = `${new URL(HUB_URL).origin}/__hub-snk/reiniciar`;
+
+/** Lê o tema do Painel; sem `data-theme`, é o escuro, o padrão dele. */
+const SCRIPT_DO_TEMA_DO_PAINEL = `document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'`;
+
+/** Termina na próxima troca de tema do Painel, com o tema novo. */
+const SCRIPT_DA_PROXIMA_TROCA_DE_TEMA = `new Promise((resolver) => {
+  const observador = new MutationObserver(() => {
+    observador.disconnect();
+    resolver(${SCRIPT_DO_TEMA_DO_PAINEL});
+  });
+  observador.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+})`;
+
 /** A mesma URL escrita de jeitos diferentes (barra final, maiúsculas no host) casa. */
 function urlNormalizada(url: string): string {
   try {
@@ -132,6 +204,8 @@ function separarMarcadorDoMonitor(alvo: string): { alvo: string; ehMonitor: bool
 }
 
 export interface AbaClienteInfo {
+  /** A origem da base ou, em outro acesso da mesma origem, ela mais um número. */
+  id: string;
   origin: string;
   titulo: string;
   visivel: boolean;
@@ -150,6 +224,9 @@ export interface AbaAvulsaInfo {
 /** Id das guias avulsas: nunca colide com `hub`/`erp`/`experience` nem com um origin. */
 const PREFIXO_AVULSA = 'avulsa:';
 
+/** O site da wiki fica fora do HUB: o botão Wiki da barra a abre numa guia avulsa. */
+const URL_DA_WIKI = 'https://carlossimao.github.io/hub-snk/wiki/';
+
 /** Título da guia avulsa até a página informar o dela. */
 const TITULO_AVULSA_PADRAO = 'Nova guia';
 
@@ -158,6 +235,8 @@ export interface GuiaInfo {
   rotulo: string;
   visivel: boolean;
 }
+
+const DOMINIO_GOOGLE = 'google.com';
 
 function origemPermitida(url: string, lista: string[]): boolean {
   try {
@@ -172,6 +251,15 @@ function origemPermitida(url: string, lista: string[]): boolean {
 function origemDe(url: string): string {
   try {
     return new URL(url).origin;
+  } catch {
+    return '';
+  }
+}
+
+/** Host do endereço (`portal.example`); vazio para URL inválida. */
+function hostDe(url: string): string {
+  try {
+    return new URL(url).host;
   } catch {
     return '';
   }
@@ -197,11 +285,15 @@ function origemLocal(origin: string): boolean {
 }
 
 /** Quem guarda o arquivo e mostra a lista de baixados — ver `camadaDoHub.ts`. */
-let acompanharDownload: ((item: Electron.DownloadItem) => void) | null = null;
+type AcompanharDownload = (
+  item: Electron.DownloadItem,
+  sessao: Electron.Session,
+  veioDeEnvio: boolean,
+) => void;
 
-export function definirAcompanhamentoDeDownload(
-  acompanhar: (item: Electron.DownloadItem) => void,
-): void {
+let acompanharDownload: AcompanharDownload | null = null;
+
+export function definirAcompanhamentoDeDownload(acompanhar: AcompanharDownload): void {
   acompanharDownload = acompanhar;
 }
 
@@ -226,9 +318,41 @@ function avisarDownloadConcluido(caminho: string): void {
   notificacao.show();
 }
 
-function registrarDownload(sessaoRotulo: string, janelasFilhas: Set<BrowserWindow>) {
-  return (_evt: unknown, item: Electron.DownloadItem, webContentsOrigem: Electron.WebContents) => {
-    acompanharDownload?.(item);
+/** Quantos endereços de envio (POST e afins) cada sessão lembra, para reconhecer o download. */
+const LIMITE_DE_ENVIOS_LEMBRADOS = 50;
+
+/**
+ * Endereços pedidos com outro método que não GET, por sessão. O `DownloadItem` não diz o
+ * método: é por aqui que o download que veio de um formulário fica sem o "Tentar de novo",
+ * que o reenviaria. É o único `onResponseStarted` das sessões das guias.
+ */
+function lembrarEnvios(sessao: Electron.Session): Set<string> {
+  const envios = new Set<string>();
+  sessao.webRequest.onResponseStarted({ urls: ['http://*/*', 'https://*/*'] }, (detalhes) => {
+    if (detalhes.method === 'GET' || detalhes.method === 'HEAD') return;
+    envios.add(detalhes.url);
+    if (envios.size > LIMITE_DE_ENVIOS_LEMBRADOS) envios.delete(envios.values().next().value!);
+  });
+  return envios;
+}
+
+/**
+ * O `webContents` de origem vem nulo quando o download não nasceu de uma página (o "Tentar
+ * de novo", que baixa pela sessão): aí não há janela para fechar depois.
+ */
+function registrarDownload(
+  sessaoRotulo: string,
+  sessao: Electron.Session,
+  janelasFilhas: Set<BrowserWindow>,
+) {
+  const envios = lembrarEnvios(sessao);
+  return (
+    _evt: unknown,
+    item: Electron.DownloadItem,
+    webContentsOrigem: Electron.WebContents | null,
+  ) => {
+    const veioDeEnvio = item.getURLChain().some((url) => envios.has(url));
+    acompanharDownload?.(item, sessao, veioDeEnvio);
     logEvento('download-iniciado', {
       sessao: sessaoRotulo,
       nome: item.getFilename(),
@@ -240,11 +364,12 @@ function registrarDownload(sessaoRotulo: string, janelasFilhas: Set<BrowserWindo
      * Janela que já mostra uma página (o log ao vivo de uma base local, com o botão
      * Baixar) não foi aberta só para o download: fica aberta depois dele.
      */
-    const paginaDaOrigem = webContentsOrigem.getURL();
+    const paginaDaOrigem = webContentsOrigem?.getURL() ?? '';
     const abertaSoParaODownload =
-      !paginaDaOrigem ||
-      paginaDaOrigem === 'about:blank' ||
-      item.getURLChain().includes(paginaDaOrigem);
+      Boolean(webContentsOrigem) &&
+      (!paginaDaOrigem ||
+        paginaDaOrigem === 'about:blank' ||
+        item.getURLChain().includes(paginaDaOrigem));
     item.once('done', (_e2, estado) => {
       logEvento('download-concluido', { sessao: sessaoRotulo, nome: item.getFilename(), estado });
       if (estado === 'completed') avisarDownloadConcluido(item.getSavePath());
@@ -287,12 +412,26 @@ function manterHttpsDaBase(particao: string, origin: string): void {
     });
 }
 
-function tituloBase(info: InfoBaseCliente): string {
+function infoDaBaseLocal(base: BaseLocalDoCadastro): InfoBaseCliente {
+  return {
+    clienteId: '',
+    baseId: base.id,
+    clienteNome: base.nome,
+    ambiente: 'outro',
+    usuario: base.usuario ?? '',
+    temSenha: Boolean(base.senha),
+    baseLocal: true,
+  };
+}
+
+/** Com mais de um usuário na mesma base, só o usuário distingue uma guia da outra. */
+function tituloBase(info: InfoBaseCliente, comUsuario: boolean): string {
+  const usuario = comUsuario && info.usuario ? ` · ${info.usuario}` : '';
   if (info.ambiente && info.ambiente !== 'producao' && info.ambiente !== 'outro') {
     const rotulo = info.ambiente === 'homologacao' ? 'homologação' : info.ambiente;
-    return `${info.clienteNome} · ${rotulo}`;
+    return `${info.clienteNome} · ${rotulo}${usuario}`;
   }
-  return info.clienteNome;
+  return `${info.clienteNome}${usuario}`;
 }
 
 /** O que a barra escreve em cada guia de cima — igual ao HTML de `index.html`. */
@@ -350,6 +489,12 @@ export class TabManager {
    * mesmo cliente podem compartilhar host e diferir só na porta (caso real: prod/teste
    * do mesmo cliente em portas distintas), com usuário/senha diferentes. */
   #basesPorOrigin = new Map<string, InfoBaseCliente>();
+  /** origin -> todas as bases dela. */
+  #acessosPorOrigin = new Map<string, InfoBaseCliente[]>();
+  /** id da guia -> de quem é a sessão dela, mesmo fechada — ver `idDaGuiaDoAcesso`. */
+  readonly #donosDasSessoes = new Map<string, DonoDaSessao>();
+  /** origin -> guia dela vista por último: é onde um link da mesma origem abre. */
+  readonly #ultimaGuiaDaOrigem = new Map<string, string>();
   /** URL normalizada -> link geral ou de projeto cadastrado. */
   #linksPorUrl = new Map<string, LinkCadastrado>();
   #abaAtiva = 'hub';
@@ -372,12 +517,27 @@ export class TabManager {
   #aoMudarGuias: (() => void) | null = null;
   #aoTrocarGuiaAtiva: (() => void) | null = null;
   #painelDeComunicacao: PainelDeComunicacao | null = null;
+  /** Guias com sessão só delas: o que limpar e recarregar em cada uma. */
+  readonly #limpezasDeSessao = new Map<string, () => Promise<void>>();
+  /** Quem lê o estado da carga de cada guia aberta. */
+  readonly #cargas = new Map<string, () => EstadoDaCarga>();
+  /** Endereço do Painel (com o `?desktop=1`), para voltar a ele depois de reiniciar o HUB. */
+  #urlDoPainel = HUB_URL;
+  /** O backend saiu sem ninguém pedir: a guia Painel mostra a página de HUB parado. */
+  #hubParado = false;
+  #aoPedirReinicioDoHub: (() => void) | null = null;
+  /** Cada carga do Painel começa uma leitura nova do tema; a anterior para. */
+  #leituraDoTema = 0;
 
   constructor(janela: BrowserWindow) {
     this.#janela = janela;
+    estadoDoLogin.aoMudarPedidos(() => this.#emitirCarga());
     // Sessão padrão: onde as abas de cliente (partição própria por origin) e a
     // navegação de pop-up defensivamente caem — ver comentário em criarAbaPrincipal.
-    session.defaultSession.on('will-download', registrarDownload('default', this.#janelasFilhas));
+    session.defaultSession.on(
+      'will-download',
+      registrarDownload('default', session.defaultSession, this.#janelasFilhas),
+    );
   }
 
   /**
@@ -387,9 +547,25 @@ export class TabManager {
   #registrarDownloadsDaParticao(particao: string): void {
     if (this.#particoesComDownload.has(particao)) return;
     this.#particoesComDownload.add(particao);
-    session
-      .fromPartition(particao)
-      .on('will-download', registrarDownload(particao, this.#janelasFilhas));
+    const sessao = session.fromPartition(particao);
+    sessao.on('will-download', registrarDownload(particao, sessao, this.#janelasFilhas));
+  }
+
+  /** A partição do Google é a dos painéis de comunicação: a guia segue a regra deles. */
+  #restringirPermissoes(particao: string): void {
+    const sessao = session.fromPartition(particao);
+    const aoNegar = (permissao: string, url: string, protocolo?: string) =>
+      logEvento('guia-permissao-negada', {
+        particao,
+        permissao,
+        protocolo,
+        origem: origemSemQuery(url),
+      });
+    if (particao === PARTICAO_GOOGLE) {
+      filtrarPedidosDePermissao(sessao, PERMISSOES_COMUNICACAO, aoNegar);
+    } else {
+      negarPermissoesPorPadrao(sessao, aoNegar);
+    }
   }
 
   aba(id: TabId): WebContentsView | undefined {
@@ -404,8 +580,8 @@ export class TabManager {
   /**
    * Guia erp/experience caiu sozinha numa tela de login (sessão expirada, cookie
    * limpo, primeiro boot) e há credencial salva: tenta logar sem pedir nada ao
-   * usuário. A URL só denuncia o login da Experience; o SankhyaOm pede a senha na
-   * própria `/mge/`, então sem "login" na URL a prova é um campo de senha na tela.
+   * usuário. A URL denuncia o login nos dois: o SankhyaOm passa pelo Sankhya Pass
+   * (`loginSankhyaPass.jsp`), e o Experience, pelo `login.sankhya.com.br`.
    */
   async #tentarAutoLoginSankhya(id: TabId, view: WebContentsView): Promise<void> {
     if (id !== 'erp' && id !== 'experience') return;
@@ -414,30 +590,26 @@ export class TabManager {
     if (!cofre.status(sistema).definido) return;
     if (!podeTentar(sistema)) return;
 
-    const telaDeLogin =
-      /login|signin/i.test(view.webContents.getURL()) ||
-      (await aguardarCampoDeSenha(view.webContents));
-    // Reconfere: outro `did-finish-load` pode ter disparado o login durante a espera.
-    if (!telaDeLogin || !podeTentar(sistema)) return;
+    if (!/login|signin/i.test(view.webContents.getURL())) return;
     void autoLoginSankhya(this, sistema);
   }
 
   /**
-   * A aba de uma base de cliente, pelo origin.
+   * A aba de uma base de cliente, pelo id da guia.
    *
-   * Só devolve se o origin for de uma aba de cliente ABERTA — nunca uma guia principal
-   * nem um origin qualquer. É o que impede o backend de pedir uma execução de script em
+   * Só devolve se o id for de uma aba de cliente ABERTA — nunca uma guia principal
+   * nem um id qualquer. É o que impede o backend de pedir uma execução de script em
    * um destino que não seja uma base cadastrada e já logada pelo usuário.
    */
-  abaCliente(origin: string): WebContentsView | undefined {
-    if (!this.#abasClientes.has(origin)) return undefined;
-    return this.#abas.get(origin);
+  abaCliente(id: string): WebContentsView | undefined {
+    if (!this.#abasClientes.has(id)) return undefined;
+    return this.#abas.get(id);
   }
 
   abasClientesAbertas(): AbaClienteInfo[] {
     return [...this.#abasClientes.values()].map((aba) => ({
       ...aba,
-      visivel: !this.#escondidas.has(aba.origin),
+      visivel: !this.#escondidas.has(aba.id),
     }));
   }
 
@@ -450,7 +622,7 @@ export class TabManager {
         nodeIntegration: false,
         webSecurity: true,
         // O som das notificações toca sem clique nenhum antes; sem isto, o Chromium cala o
-        // áudio até o primeiro gesto do usuário na guia. Só no Painel: o ERP e a Experience
+        // áudio até o primeiro gesto do usuário na guia. Só no Painel: o ERP e o Experience
         // seguem com a política padrão.
         autoplayPolicy: id === 'hub' ? 'no-user-gesture-required' : undefined,
         // Leitor de PDF embutido do Chromium, para a prévia dos anexos da DS na agenda.
@@ -462,7 +634,9 @@ export class TabManager {
       },
     });
     this.#registrarDownloadsDaParticao(particao);
+    this.#restringirPermissoes(particao);
     prepararParticaoParaRuffle(particao);
+    prepararParticaoParaInspetor(particao);
     // Diagnóstico das abas remotas: sem isto, um erro de JS dentro da página do Sankhya
     // só aparece como caixa de alerta na tela do usuário, sem rastro nenhum de onde veio.
     // Só `error` (level 3) — `warning` do Sankhya é ruidoso demais para valer log.
@@ -474,10 +648,17 @@ export class TabManager {
     view.webContents.on('did-fail-load', (_e, code, desc, url2) => {
       logEvento('aba-falha-carregar', { id, code, desc, url: url2 });
     });
+    this.#acompanharCarga(id, view, {
+      urlInicial: url,
+      paginaDeFalha: () => (id === 'hub' && this.#hubParado ? this.#paginaDoHubParado() : null),
+    });
     view.webContents.on('did-finish-load', () => {
       logEvento('aba-carregada', { id, url: origemSemQuery(view.webContents.getURL()) });
       // O painel recarrega ao salvar os acessos: é quando o Terceiro pode ter mudado.
-      if (id === 'hub') void this.atualizarAcessoDeTerceiro();
+      if (id === 'hub') {
+        void this.atualizarAcessoDeTerceiro();
+        void this.#acompanharTemaDoPainel(view.webContents);
+      }
       void this.#tentarAutoLoginSankhya(id, view);
     });
     view.webContents.setWindowOpenHandler(({ url: alvo }) => {
@@ -491,21 +672,10 @@ export class TabManager {
       // WildFly na 9990) vira aba do app, isolada como uma base de cliente. Antes caía
       // na lista de pop-ups, que não tem `localhost`, e o clique morria em silêncio. O
       // próprio hub fica de fora: abrir o painel dentro dele mesmo não faz sentido.
-      if (id === 'hub' && origin && origemLocal(origin) && origin !== new URL(HUB_URL).origin) {
-        logEvento('link-local-solicitado', { alvo: origemSemQuery(alvo) });
-        this.abrirAbaCliente(
-          origin,
-          alvo,
-          {
-            clienteId: '',
-            baseId: '',
-            clienteNome: `Local · ${new URL(origin).host}`,
-            ambiente: 'outro',
-            usuario: '',
-            temSenha: false,
-          },
-          { autofill: false },
-        );
+      // Com o marcador, é uma base de cliente: só o cadastro diz de qual usuário.
+      const baseMarcada = separarMarcadorDaBase(alvo).baseId;
+      if (id === 'hub' && !baseMarcada && this.#origemDeGuiaLocal(alvo)) {
+        void this.#abrirEnderecoLocalDoPainel(alvo);
         return { action: 'deny' };
       }
       if (id === 'hub' && origin === new URL(HUB_URL).origin) {
@@ -539,9 +709,17 @@ export class TabManager {
       return this.#permitirJanelaFilha(id, alvo, particao);
     });
     if (id === 'hub') {
+      this.#urlDoPainel = url;
       // Link sem `target` navegaria a própria guia do painel para fora dele, sem caminho
       // de volta: o destino abre no navegador do sistema e o painel fica onde está.
       view.webContents.on('will-navigate', (evento, destino) => {
+        if (destino === URL_DE_REINICIO_DO_HUB) {
+          evento.preventDefault();
+          this.#aoPedirReinicioDoHub?.();
+          return;
+        }
+        // O "Tentar de novo" da página de falha: quem trata é o `acompanharCarga`.
+        if (destino === URL_DE_NOVA_TENTATIVA) return;
         const origemDoDestino = origemDe(destino);
         if (origemDoDestino === new URL(HUB_URL).origin) return;
         evento.preventDefault();
@@ -625,15 +803,26 @@ export class TabManager {
    *  - link geral, de projeto ou de repositório, pela URL exata: guia do HUB SNK ou
    *    navegador padrão. A URL exata vale mais que a origem de uma base, para um link
    *    que aponta para uma tela da base seguir a mesma escolha;
-   *  - base, pela origem: guia com o login preenchido ou navegador padrão;
+   *  - base, pela origem: guia com o login preenchido ou navegador padrão. Com mais de um
+   *    usuário na mesma origem, o marcador do Painel diz qual acesso foi clicado, e ele vale
+   *    mais que o link de mesma URL;
    *  - qualquer outro endereço: navegador padrão.
    */
-  async #abrirLinkDoPainel(alvo: string): Promise<void> {
+  async #abrirLinkDoPainel(alvoDoPainel: string): Promise<void> {
+    const { alvo, baseId } = separarMarcadorDaBase(alvoDoPainel);
     if (this.#desviarReuniao(alvo)) return;
     const [destinoDosLinks] = await Promise.all([lerDestinoDosLinks(), this.carregarCadastro()]);
     const origin = origemDe(alvo);
 
-    const link = this.#linksPorUrl.get(urlNormalizada(alvo));
+    const acesso = this.#temMaisDeUmUsuario(origin)
+      ? this.#acessosPorOrigin.get(origin)?.find((base) => base.baseId === baseId && base.usuario)
+      : undefined;
+    if (baseId && !acesso && this.#origemDeGuiaLocal(alvo)) {
+      await this.#abrirEnderecoLocalDoPainel(alvo);
+      return;
+    }
+
+    const link = acesso ? undefined : this.#linksPorUrl.get(urlNormalizada(alvo));
     if (link) {
       logEvento('link-cadastrado-solicitado', {
         tipo: link.tipo,
@@ -648,7 +837,7 @@ export class TabManager {
       return;
     }
 
-    const infoBase = this.#basesPorOrigin.get(origin);
+    const infoBase = acesso ?? this.#basesPorOrigin.get(origin);
     if (infoBase) {
       const monitor = separarMarcadorDoMonitor(alvo);
       logEvento('link-cliente-solicitado', {
@@ -677,9 +866,13 @@ export class TabManager {
    * Link geral ou de projeto numa guia do HUB SNK, isolada por origem e sem autofill.
    * Mesma origem de uma guia já aberta (a da base, por exemplo) navega aquela guia
    * até o endereço do link, em vez de só trazê-la para a frente.
+   *
+   * Link do Google usa a partição persistente do Gmail do painel: a guia efêmera pedia o
+   * login a cada reinício, e assim quem já entrou no Gmail abre o documento logado.
    */
   #abrirLinkNoHub(origin: string, alvo: string, titulo: string): void {
     if (!origin) return;
+    const particao = origemPermitida(alvo, [DOMINIO_GOOGLE]) ? PARTICAO_GOOGLE : undefined;
     this.abrirAbaCliente(
       origin,
       alvo,
@@ -691,7 +884,7 @@ export class TabManager {
         usuario: '',
         temSenha: false,
       },
-      { autofill: false, forcarUrl: true },
+      { autofill: false, forcarUrl: true, particao },
     );
   }
 
@@ -708,6 +901,77 @@ export class TabManager {
     await shell.openExternal(alvo);
   }
 
+  /**
+   * Guia de um endereço desta máquina (o Sankhya local, o console do WildFly, uma ferramenta
+   * como a Esteira de Deploy), isolada como uma base de cliente e sem login preenchido.
+   * Reabrir a mesma origem foca a guia que já está aberta. O próprio hub fica de fora:
+   * abrir o painel dentro dele mesmo não faz sentido. `false` quando o endereço não serve.
+   * `titulo` nomeia a guia (o do atalho que abriu o programa); sem ele, `Local · <host>`.
+   */
+  abrirGuiaLocal(alvo: string, titulo?: string): boolean {
+    const origin = this.#origemDeGuiaLocal(alvo);
+    if (!origin) return false;
+    logEvento('link-local-solicitado', { alvo: origemSemQuery(alvo) });
+    this.abrirAbaCliente(
+      origin,
+      alvo,
+      {
+        clienteId: '',
+        baseId: '',
+        clienteNome: titulo?.trim() || `Local · ${new URL(origin).host}`,
+        ambiente: 'outro',
+        usuario: '',
+        temSenha: false,
+      },
+      { autofill: false },
+    );
+    return true;
+  }
+
+  /** Origem do endereço desta máquina que vira guia; `null` para o resto e para o próprio hub. */
+  #origemDeGuiaLocal(alvo: string): string | null {
+    let origin = '';
+    try {
+      origin = new URL(alvo).origin;
+    } catch {
+      return null;
+    }
+    if (!origemLocal(origin) || origin === new URL(HUB_URL).origin) return null;
+    return origin;
+  }
+
+  /**
+   * Endereço local aberto pelo painel. Se a porta é a de uma base da aba Local, a guia
+   * leva o nome dela e o login cadastrado é preenchido, como numa base de cliente; senão,
+   * é a guia local comum. O cadastro é lido a cada clique: o login pode ter acabado de
+   * ser gravado.
+   */
+  async #abrirEnderecoLocalDoPainel(alvo: string): Promise<void> {
+    const origin = new URL(alvo).origin;
+    const base = await this.#baseLocalNaPorta(portaDe(origin));
+    if (!base) {
+      this.abrirGuiaLocal(alvo);
+      return;
+    }
+    logEvento('base-local-solicitada', { baseId: base.id, temLogin: Boolean(base.usuario) });
+    this.abrirAbaCliente(origin, alvo, infoDaBaseLocal(base));
+  }
+
+  async #baseLocalNaPorta(porta: number): Promise<BaseLocalDoCadastro | null> {
+    try {
+      const resposta = await fetch(`${HUB_URL}/api/local/bases`, {
+        headers: { 'x-hub-token': garantirToken() },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
+      const bases = (await resposta.json()) as BaseLocalDoCadastro[];
+      return bases.find((base) => base.porta === porta) ?? null;
+    } catch (erro) {
+      logEvento('bases-locais-falhou-ler', { erro: String(erro) });
+      return null;
+    }
+  }
+
   mostrar(id: string): boolean {
     if (!this.#abas.has(id) || this.guiaBloqueada(id)) return false;
     // Abrir de novo uma guia escondida (por atalho ou pelo cartao do cliente) tambem a
@@ -716,6 +980,8 @@ export class TabManager {
       this.#gravarGuiasEscondidas();
       this.#emitirGuias();
     }
+    const daBase = this.#abasClientes.get(id);
+    if (daBase) this.#ultimaGuiaDaOrigem.set(daBase.origin, id);
     const trocou = this.#abaAtiva !== id;
     this.#abaAtiva = id;
     for (const [outroId, view] of this.#abas.entries()) {
@@ -725,6 +991,24 @@ export class TabManager {
     if (trocou) this.#aoTrocarGuiaAtiva?.();
     logEvento('aba-ativada', { id });
     return true;
+  }
+
+  /** Ctrl+Tab: só entre as guias da barra, na ordem dela. O foco vai junto para a página. */
+  alternarGuia(passo: 1 | -1): void {
+    const visiveis = this.guiasAbertas().filter((guia) => guia.visivel);
+    const destino = guiaVizinha(
+      visiveis.map((guia) => guia.id),
+      this.#abaAtiva,
+      passo,
+    );
+    if (destino && this.mostrar(destino)) this.viewAtiva()?.webContents.focus();
+  }
+
+  /** Ctrl+W: o mesmo fechar do ×. Guia fixa não é avulsa nem de cliente, e fica. */
+  fecharGuiaAtiva(): void {
+    const id = this.#abaAtiva;
+    if (this.fecharAbaAvulsa(id) || this.fecharAbaCliente(id))
+      this.viewAtiva()?.webContents.focus();
   }
 
   /** As guias de cima, com o rotulo que a barra mostra e se estao visiveis. */
@@ -737,9 +1021,9 @@ export class TabManager {
         visivel: !this.#escondidas.has(id) && !this.guiaBloqueada(id),
       }));
     const clientes = [...this.#abasClientes.values()].map((aba) => ({
-      id: aba.origin,
+      id: aba.id,
       rotulo: aba.titulo,
-      visivel: !this.#escondidas.has(aba.origin),
+      visivel: !this.#escondidas.has(aba.id),
     }));
     const avulsas = [...this.#abasAvulsas.entries()].map(([id, titulo]) => ({
       id,
@@ -860,7 +1144,20 @@ export class TabManager {
   recarregar(id: string = this.#abaAtiva): boolean {
     const view = this.#abas.get(id);
     if (!view) return false;
-    view.webContents.reload();
+    if (!this.#voltarAoEnderecoQueFalhou(id, view)) view.webContents.reload();
+    return true;
+  }
+
+  /**
+   * Na página de falha, recarregar recarregaria a própria página do shell: volta ao endereço
+   * que não carregou. `false` quando a guia não está na página de falha.
+   */
+  #voltarAoEnderecoQueFalhou(id: string, view: WebContentsView): boolean {
+    const carga = this.#cargas.get(id)?.();
+    if (!carga?.falhou || !ehEnderecoWeb(carga.enderecoQueFalhou)) return false;
+    view.webContents.loadURL(carga.enderecoQueFalhou).catch((erro: unknown) => {
+      logEvento('aba-nova-tentativa-falhou', { id, erro: String(erro) });
+    });
     return true;
   }
 
@@ -872,12 +1169,55 @@ export class TabManager {
   recarregarSemCache(id: string = this.#abaAtiva): boolean {
     const view = this.#abas.get(id);
     if (!view) return false;
+    if (this.#voltarAoEnderecoQueFalhou(id, view)) return true;
     view.webContents.reloadIgnoringCache();
     logEvento('aba-recarregada-sem-cache', { id });
     return true;
   }
 
-  /** Só guia avulsa: no SankhyaOm e na Experience, voltar derrubaria a tela aberta. */
+  /** Só guia com sessão própria: as fixas, as avulsas e as do Google dividem a delas. */
+  podeLimparSessao(id: string): boolean {
+    return this.#limpezasDeSessao.has(id);
+  }
+
+  async limparSessaoERecarregar(id: string): Promise<void> {
+    try {
+      await this.#limpezasDeSessao.get(id)?.();
+    } catch (erro) {
+      logEvento('sessao-nao-limpa', { id, erro: String(erro) });
+      await dialog.showMessageBox(this.#janela, {
+        type: 'error',
+        title: 'Limpar sessão e recarregar',
+        message: `Não foi possível limpar a sessão de ${this.#rotuloDaGuia(id)}.`,
+        detail: (erro as Error).message,
+      });
+    }
+  }
+
+  /**
+   * Volta ao endereço inicial, e não ao atual: a guia pode estar no monitor de log, que tem um
+   * campo de senha que não é o do login. A senha já recusada continua sem ser enviada.
+   */
+  async #limparSessaoDaBase(
+    view: WebContentsView,
+    particao: string,
+    url: string,
+    preencherLogin: () => Promise<void>,
+  ): Promise<void> {
+    pararAutofill(view.webContents);
+    const sessao = session.fromPartition(particao);
+    await sessao.clearStorageData();
+    await sessao.clearCache();
+    logEvento('sessao-limpa', { url: origemSemQuery(url) });
+    if (view.webContents.isDestroyed()) return;
+    // A falha de carga já mostra a página própria na guia: não é falha da limpeza.
+    await view.webContents.loadURL(url).catch((erro: unknown) => {
+      logEvento('sessao-limpa-nao-recarregou', { erro: String(erro) });
+    });
+    await preencherLogin();
+  }
+
+  /** Só guia avulsa: no SankhyaOm e no Experience, voltar derrubaria a tela aberta. */
   voltar(id: string = this.#abaAtiva): boolean {
     const historico = this.#viewAvulsa(id)?.webContents.navigationHistory;
     if (!historico?.canGoBack()) return false;
@@ -946,11 +1286,13 @@ export class TabManager {
     return [...this.#abasAvulsas.entries()].flatMap(([id, titulo]) => {
       const conteudo = this.#abas.get(id)?.webContents;
       if (!conteudo) return [];
+      const carga = this.#cargas.get(id)?.();
       return [
         {
           id,
           titulo,
-          url: conteudo.getURL(),
+          // Na página de falha, a barra de endereço mostra o endereço que não carregou.
+          url: carga?.falhou ? carga.enderecoQueFalhou : conteudo.getURL(),
           podeVoltar: conteudo.navigationHistory.canGoBack(),
           podeAvancar: conteudo.navigationHistory.canGoForward(),
           visivel: !this.#escondidas.has(id),
@@ -977,6 +1319,10 @@ export class TabManager {
       },
     });
     this.#registrarDownloadsDaParticao(PARTICAO_AVULSA);
+    this.#restringirPermissoes(PARTICAO_AVULSA);
+    // A carga antes: no `did-navigate` ela limpa a falha, e a lista que a guia manda em
+    // seguida já sai com o endereço novo.
+    this.#acompanharCarga(id, view);
     this.#acompanharAbaAvulsa(id, view);
     this.#carregarNaAvulsa(id, view, url);
     this.#janela.contentView.addChildView(view);
@@ -987,6 +1333,26 @@ export class TabManager {
     this.mostrar(id);
     logEvento('aba-avulsa-aberta', { id });
     return id;
+  }
+
+  /** Botão Wiki da barra: foca a guia avulsa que já está na wiki ou abre uma. */
+  abrirWiki(): boolean {
+    const aberta = this.abasAvulsasAbertas().find((aba) => aba.url.startsWith(URL_DA_WIKI));
+    if (aberta) return this.mostrar(aberta.id);
+    return Boolean(this.abrirAbaAvulsa(URL_DA_WIKI));
+  }
+
+  /**
+   * Botão Ajuda da barra: leva ao painel e abre o "Reportar problema ou sugerir" pelo
+   * próprio botão de Configurações › Sobre, que já prepara o diálogo.
+   */
+  async abrirRelatoDeProblema(): Promise<boolean> {
+    const painel = this.#abas.get('hub')?.webContents;
+    if (!painel || !this.mostrar('hub')) return false;
+    return (await painel.executeJavaScript(
+      `(() => { const b = document.getElementById('btn-reportar-problema'); b?.click(); return Boolean(b); })()`,
+      true,
+    )) as boolean;
   }
 
   /** `false` quando o texto não vira endereço que se possa abrir (`file:`, vazio). */
@@ -1068,6 +1434,75 @@ export class TabManager {
     view.webContents.close();
     this.#abas.delete(id);
     this.#escondidas.delete(id);
+    this.#cargas.delete(id);
+    this.#limpezasDeSessao.delete(id);
+    this.#emitirCarga();
+  }
+
+  /**
+   * Link, monitor de log e endereço local não são um acesso: vão para a guia da mesma
+   * origem vista por último, na sessão dela, mesmo que já fechada. Base vai para a guia do
+   * próprio acesso.
+   */
+  #idDaGuiaDeCliente(origin: string, info: InfoBaseCliente, seguirGuiaAberta: boolean): string {
+    if (seguirGuiaAberta || !info.baseId) {
+      const ultima = this.#ultimaGuiaDaOrigem.get(origin) ?? origin;
+      if (this.#abas.has(ultima)) return ultima;
+      const aberta = [...this.#abasClientes.values()].find((aba) => aba.origin === origin);
+      if (aberta) return aberta.id;
+      if (!info.baseId) return ultima;
+    }
+    return idDaGuiaDoAcesso(
+      origin,
+      chaveDoAcesso(info),
+      this.#donosDasSessoes,
+      this.#temMaisDeUmUsuario(origin),
+    );
+  }
+
+  #temMaisDeUmUsuario(origin: string): boolean {
+    return temMaisDeUmUsuario(this.#acessosPorOrigin.get(origin) ?? []);
+  }
+
+  /** Outra guia da mesma origem aberta (a do usuário antigo, por exemplo) também pede o usuário. */
+  #tituloDaGuiaDaBase(id: string, origin: string, info: InfoBaseCliente): string {
+    const temOutraGuia = [...this.#abasClientes.values()].some(
+      (aba) => aba.origin === origin && aba.id !== id,
+    );
+    return tituloBase(info, temOutraGuia || this.#temMaisDeUmUsuario(origin));
+  }
+
+  /**
+   * O acesso como está no cadastro agora. `undefined` quando ele não pôde ser lido, a base
+   * saiu ou mudou de endereço: a credencial de hoje não é do servidor desta guia.
+   */
+  async #relerAcesso(origin: string, info: InfoBaseCliente): Promise<InfoBaseCliente | undefined> {
+    if (info.baseLocal) {
+      const base = await this.#baseLocalNaPorta(portaDe(origin));
+      return base?.id === info.baseId ? infoDaBaseLocal(base) : undefined;
+    }
+    if (!(await this.carregarCadastro())) return undefined;
+    return this.#acessosPorOrigin.get(origin)?.find((base) => base.baseId === info.baseId);
+  }
+
+  /** A sessão acabou de ser limpa: a guia passa a ser do usuário que está no cadastro. */
+  async #preencherLoginDaSessaoLimpa(
+    id: string,
+    view: WebContentsView,
+    origin: string,
+    info: InfoBaseCliente,
+  ): Promise<void> {
+    const atual = await this.#relerAcesso(origin, info);
+    if (view.webContents.isDestroyed()) return;
+    if (!atual) {
+      logEvento('sessao-limpa-sem-acesso', { baseId: info.baseId });
+      return;
+    }
+    this.#donosDasSessoes.set(id, { origin, acesso: chaveDoAcesso(atual) });
+    const aba = this.#abasClientes.get(id);
+    if (aba) aba.titulo = this.#tituloDaGuiaDaBase(id, origin, atual);
+    this.#emitirGuias();
+    await tentarAutofill(view, atual, origin, true);
   }
 
   /**
@@ -1081,18 +1516,24 @@ export class TabManager {
     origin: string,
     url: string,
     info: InfoBaseCliente,
-    opcoes: { autofill?: boolean; forcarUrl?: boolean } = {},
+    opcoes: { autofill?: boolean; forcarUrl?: boolean; particao?: string } = {},
   ): void {
-    const existente = this.#abas.get(origin);
+    const id = this.#idDaGuiaDeCliente(origin, info, opcoes.forcarUrl ?? false);
+    const existente = this.#abas.get(id);
+    // O monitor de log numa guia já aberta não diz de quem é a sessão dela.
+    const soNavegaAGuia = existente && opcoes.forcarUrl;
+    if (!soNavegaAGuia && !this.#donosDasSessoes.get(id)?.acesso) {
+      this.#donosDasSessoes.set(id, { origin, acesso: chaveDoAcesso(info) });
+    }
     if (existente) {
       // O monitor de log compartilha o origin da base, então cai na mesma aba. Quando é
       // ele que está sendo aberto (`forcarUrl`), navega a aba para o JSP em vez de só
       // focá-la — senão o clique não sairia da tela do Sankhya que já estava aberta.
       if (opcoes.forcarUrl) void existente.webContents.loadURL(url);
-      this.mostrar(origin);
+      this.mostrar(id);
       return;
     }
-    const particao = `link:${origin}`;
+    const particao = opcoes.particao ?? `link:${id}`;
     const view = new WebContentsView({
       webPreferences: {
         partition: particao,
@@ -1108,8 +1549,22 @@ export class TabManager {
     // listener de `will-download` só existia na sessão padrão e nas partições das abas
     // principais, então baixar de dentro de uma aba de cliente falhava em silêncio.
     this.#registrarDownloadsDaParticao(particao);
-    prepararParticaoParaRuffle(particao);
-    manterHttpsDaBase(particao, origin);
+    this.#restringirPermissoes(particao);
+    // Partição emprestada (a do Google) é a mesma do Gmail do painel: o preload do Ruffle
+    // entraria lá também, e o `onBeforeRequest` é um só por sessão — a guia seguinte de
+    // outro host do Google trocaria o da anterior. O Google já força HTTPS por HSTS.
+    if (!opcoes.particao) {
+      prepararParticaoParaRuffle(particao);
+      prepararParticaoParaInspetor(particao);
+      manterHttpsDaBase(particao, origin);
+      this.#limpezasDeSessao.set(id, () =>
+        this.#limparSessaoDaBase(view, particao, url, async () => {
+          if (opcoes.autofill === false) return;
+          await this.#preencherLoginDaSessaoLimpa(id, view, origin, info);
+        }),
+      );
+    }
+    this.#acompanharCarga(id, view, { urlInicial: url });
     view.webContents.on('did-finish-load', () => {
       logEvento('aba-cliente-carregada', {
         clienteId: info.clienteId,
@@ -1121,12 +1576,13 @@ export class TabManager {
     );
     view.webContents.loadURL(url);
     this.#janela.contentView.addChildView(view);
-    this.#abas.set(origin, view);
-    this.#abasClientes.set(origin, { origin, titulo: tituloBase(info), visivel: true });
-    this.#escondidas.delete(origin);
+    this.#abas.set(id, view);
+    const titulo = this.#tituloDaGuiaDaBase(id, origin, info);
+    this.#abasClientes.set(id, { id, origin, titulo, visivel: true });
+    this.#escondidas.delete(id);
     this.reposicionar();
     this.#emitirGuias();
-    this.mostrar(origin);
+    this.mostrar(id);
     // Um único observador para a vida da aba, não um por navegação: o login é em duas
     // etapas (usuário -> "Prosseguir" -> senha) sem recarregar a página entre elas, e
     // `did-finish-load` só dispararia de novo se houvesse navegação de verdade.
@@ -1202,21 +1658,151 @@ export class TabManager {
     };
   }
 
-  fecharAbaCliente(origin: string): boolean {
-    if (!this.abaCliente(origin)) return false;
-    this.#descartarView(origin);
-    this.#abasClientes.delete(origin);
+  fecharAbaCliente(id: string): boolean {
+    if (!this.abaCliente(id)) return false;
+    this.#descartarView(id);
+    this.#abasClientes.delete(id);
     this.#emitirGuias();
-    if (this.#abaAtiva === origin) this.mostrar('hub');
+    if (this.#abaAtiva === id) this.mostrar('hub');
     return true;
+  }
+
+  /**
+   * Carga da guia (carregando, falhou) para a barra, e a página de falha no lugar da página
+   * crua do Chromium. `paginaDeFalha` troca a página padrão (a do HUB parado, no Painel).
+   */
+  #acompanharCarga(
+    id: string,
+    view: WebContentsView,
+    opcoes: { urlInicial?: string; paginaDeFalha?: () => string | null } = {},
+  ): void {
+    const lerCarga = acompanharCarga(view.webContents, {
+      nome: (endereco) => (this.#abasAvulsas.has(id) && hostDe(endereco)) || this.#rotuloDaGuia(id),
+      aoMudar: () => this.#emitirCarga(),
+      ...opcoes,
+    });
+    this.#cargas.set(id, lerCarga);
+  }
+
+  #rotuloDaGuia(id: string): string {
+    if (id === 'hub' || id === 'erp' || id === 'experience') return ROTULO_GUIA[id];
+    return this.#abasClientes.get(id)?.titulo ?? this.#abasAvulsas.get(id) ?? 'a página';
+  }
+
+  /**
+   * Guia do SankhyaOm ou do Experience parada na tela de login com um pedido ao usuário em
+   * aberto (sessão caída que só volta com o código): só lê o estado que o shell já tem, sem
+   * nenhuma chamada ao servidor de login.
+   */
+  #pedeLogin(id: string): boolean {
+    const sistema = SISTEMA_DA_GUIA[id];
+    if (!sistema || this.#terceiro || !estadoDoLogin.pedido(sistema)) return false;
+    return URL_DE_LOGIN.test(this.#abas.get(id)?.webContents.getURL() ?? '');
+  }
+
+  estadoDaGuia(id: string): EstadoDaGuia | undefined {
+    const carga = this.#cargas.get(id)?.();
+    if (!carga) return undefined;
+    if (carga.carregando) return 'carregando';
+    if (carga.falhou || (id === 'hub' && this.#hubParado)) return 'erro';
+    return this.#pedeLogin(id) ? 'pede-login' : undefined;
+  }
+
+  /** Só as guias com algo a mostrar: guia quieta não entra. */
+  estadosDasGuias(): Record<string, EstadoDaGuia> {
+    const estados: Record<string, EstadoDaGuia> = {};
+    for (const id of this.#cargas.keys()) {
+      const estado = this.estadoDaGuia(id);
+      if (estado) estados[id] = estado;
+    }
+    return estados;
+  }
+
+  /** Canal próprio, e não o `guias:estado`: este muda a cada carga, e aquele refaz o menu. */
+  #emitirCarga(): void {
+    if (this.#janela.isDestroyed()) return;
+    this.#janela.webContents.send('guias:carga', this.estadosDasGuias());
+  }
+
+  /**
+   * Tema do Painel para as telas do shell. O Painel não tem ponte com o shell: a leitura
+   * espera a próxima troca de `data-theme` dentro da página e começa de novo, até a guia
+   * recarregar (aí a leitura nova desta carga toma o lugar).
+   */
+  async #acompanharTemaDoPainel(conteudo: Electron.WebContents): Promise<void> {
+    const ehOPainel = () => origemDe(conteudo.getURL()) === new URL(HUB_URL).origin;
+    if (!ehOPainel()) return;
+    const leitura = ++this.#leituraDoTema;
+    try {
+      let tema: unknown = await conteudo.executeJavaScript(SCRIPT_DO_TEMA_DO_PAINEL, true);
+      while (leitura === this.#leituraDoTema) {
+        if (tema !== 'light' && tema !== 'dark') return;
+        definirTemaDasTelas(tema);
+        tema = await conteudo.executeJavaScript(SCRIPT_DA_PROXIMA_TROCA_DE_TEMA, true);
+      }
+    } catch (erro) {
+      // A página que recarregou (ou foi para a página do HUB parado) derruba a espera: não é
+      // falha.
+      if (leitura === this.#leituraDoTema && ehOPainel()) {
+        logEvento('tema-do-painel-falhou', { erro: String(erro) });
+      }
+    }
+  }
+
+  /** O "Reiniciar o HUB" da página de HUB parado. */
+  aoPedirReinicioDoHub(callback: () => void): void {
+    this.#aoPedirReinicioDoHub = callback;
+  }
+
+  #paginaDoHubParado(detalhe = ''): string {
+    return urlDaPaginaDeFalha({
+      titulo: 'O HUB SNK parou de responder',
+      motivo:
+        detalhe ||
+        'O serviço do HUB SNK fechou sozinho. O que já estava gravado continua salvo: reinicie para voltar a usar o Painel.',
+      tema: temaDasTelas(),
+      acao: { rotulo: 'Reiniciar o HUB', url: URL_DE_REINICIO_DO_HUB },
+    });
+  }
+
+  #carregarNoPainel(url: string): void {
+    this.#abas
+      .get('hub')
+      ?.webContents.loadURL(url)
+      .catch((erro: unknown) => {
+        logEvento('painel-falhou-carregar', { erro: String(erro) });
+      });
+  }
+
+  /** O backend saiu sem ninguém pedir: a guia Painel explica e oferece o reinício. */
+  mostrarHubParado(detalhe?: string): void {
+    this.#hubParado = true;
+    this.#carregarNoPainel(this.#paginaDoHubParado(detalhe));
+  }
+
+  mostrarHubReiniciando(): void {
+    this.#carregarNoPainel(
+      urlDaPaginaDeFalha({
+        titulo: 'Reiniciando o HUB SNK…',
+        motivo: 'Isso leva alguns segundos. O Painel volta sozinho.',
+        tema: temaDasTelas(),
+        emAndamento: true,
+      }),
+    );
+  }
+
+  /** O backend voltou: o Painel carrega de novo. */
+  retomarHub(): void {
+    this.#hubParado = false;
+    this.#carregarNoPainel(this.#urlDoPainel);
   }
 
   /**
    * Bases, links gerais e links de projeto vindos do cadastro real (`GET /api/clientes`)
    * — nenhum inventado. Monta mapas novos a cada leitura, para o que foi removido do
-   * cadastro deixar de valer.
+   * cadastro deixar de valer. `false` quando não deu para ler: vale a leitura anterior.
    */
-  async carregarCadastro(): Promise<void> {
+  async carregarCadastro(): Promise<boolean> {
     try {
       const resposta = await fetch(`${HUB_URL}/api/clientes`, {
         headers: { 'x-hub-token': garantirToken() },
@@ -1226,6 +1812,7 @@ export class TabManager {
       const clientes = (await resposta.json()) as ClienteDoCadastro[];
 
       const basesPorOrigin = new Map<string, InfoBaseCliente>();
+      const acessosPorOrigin = new Map<string, InfoBaseCliente[]>();
       const linksPorUrl = new Map<string, LinkCadastrado>();
       for (const cliente of clientes) {
         for (const base of cliente.bases ?? []) {
@@ -1239,6 +1826,7 @@ export class TabManager {
             usuario: base.usuario,
             temSenha: Boolean(base.senha),
           };
+          acessosPorOrigin.set(origin, [...(acessosPorOrigin.get(origin) ?? []), info]);
           const existente = basesPorOrigin.get(origin);
           // Cadastros duplicados acontecem na prática (ex.: import de favoritos criando
           // uma segunda entrada pro mesmo cliente) — quando duas bases caem no mesmo
@@ -1270,7 +1858,7 @@ export class TabManager {
           }
         }
         for (const repositorio of cliente.repositorios ?? []) {
-          const url = urlNormalizada(repositorio.url);
+          const url = urlNormalizada(repositorio.url ?? '');
           if (url) {
             linksPorUrl.set(url, { tipo: 'repositorio', titulo: `${cliente.nome} · repositório` });
           }
@@ -1279,9 +1867,12 @@ export class TabManager {
 
       this.#linksPorUrl = linksPorUrl;
       this.#basesPorOrigin = basesPorOrigin;
+      this.#acessosPorOrigin = acessosPorOrigin;
       logEvento('cadastro-carregado', { bases: basesPorOrigin.size, links: linksPorUrl.size });
+      return true;
     } catch (err) {
       logEvento('cadastro-falhou-carregar', { erro: String(err) });
+      return false;
     }
   }
 }

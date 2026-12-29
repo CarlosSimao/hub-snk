@@ -18,6 +18,8 @@ directories:
 # código do app, e precisa ficar fora do `app.asar` para ser executado como processo.
 files:
   - dist/**/*
+  # Os testes do shell (`*.teste.ts`) compilam junto, mas não vão no pacote.
+  - '!dist/**/*.teste.js'
   - assets/**/*
   - telas/**/*
   - package.json

@@ -31,6 +31,7 @@ import {
 import { janelaEmUso } from './janelaEmUso';
 import { logEvento, origemSemQuery } from '../log';
 import { escolherFonteDeTela } from './seletorDeTela';
+import { acompanharCarga } from './cargaDaPagina';
 import { ehEnderecoWeb } from './tabs';
 
 export interface EstadoServicoComunicacao {
@@ -454,7 +455,7 @@ const ESPERA_PARA_CARREGAR_AO_ABRIR_MS = 5_000;
 const ENTRADAS_DO_USUARIO = new Set(['mouseDown', 'rawKeyDown', 'keyDown']);
 
 /**
- * Guia que navegou há menos que isso e levou o foco foi ela mesma (a Experience caindo no
+ * Guia que navegou há menos que isso e levou o foco foi ela mesma (o Experience caindo no
  * login), não um clique fora do painel.
  */
 const JANELA_DE_FOCO_POR_NAVEGACAO_MS = 3_000;
@@ -579,6 +580,11 @@ export class GerenciadorComunicacao {
     if (!salaDoMeet(url)) return false;
     this.#abrirReuniao(url);
     return true;
+  }
+
+  /** Há painel aberto por cima das guias. */
+  get aberto(): boolean {
+    return this.#ativo !== null;
   }
 
   /** `origem` só entra no log: mostra o que escondeu o painel quando ninguém clicou nele. */
@@ -827,6 +833,7 @@ export class GerenciadorComunicacao {
       }
       return { action: 'deny' };
     });
+    acompanharCarga(nova.webContents, { nome: () => rotulo });
     nova.on('closed', () => this.#reunioes.delete(nova));
     void nova.loadURL(endereco);
     // `/new` vira outra sala quando o Meet redireciona: não serve para reconhecer duplicata.
@@ -908,6 +915,8 @@ export class GerenciadorComunicacao {
         url: origemSemQuery(alvo),
       });
     });
+    // Sem rede ou com o serviço fora do ar, a página do shell explica e tenta de novo.
+    acompanharCarga(painel.webContents, { nome: () => SERVICOS_COMUNICACAO[servico].rotulo });
     painel.webContents.loadURL(endereco);
     this.#paineis.set(servico, painel);
     logEvento('comunicacao-painel-criado', { servico });
@@ -1160,7 +1169,7 @@ export class GerenciadorComunicacao {
     setImmediate(() => {
       if (!this.#ativo || this.#paineis.get(this.#ativo) !== painel) return;
       if (!this.#focoEstaNumaGuia(painel)) return;
-      // Guia que navega sozinha (a Experience caindo no login) também leva o foco. O clique
+      // Guia que navega sozinha (o Experience caindo no login) também leva o foco. O clique
       // dentro do ERP nem sempre chega como `input-event` (telas ficam em iframes), então
       // vale como clique fora a guia que recebeu a última entrada ou que não navegou agora.
       const focado = webContents.getFocusedWebContents();

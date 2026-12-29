@@ -3,6 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <title>Buscar na página</title>
+    <link rel="stylesheet" href="tema.css" />
+    <script src="tema.js"></script>
     <style>
       * {
         box-sizing: border-box;
@@ -15,7 +17,7 @@
         background: transparent;
         overflow: hidden;
         font-family: system-ui, sans-serif;
-        color: #e6e6e6;
+        color: var(--texto);
       }
 
       #barra {
@@ -27,8 +29,8 @@
         align-items: center;
         gap: 4px;
         padding: 6px 6px 6px 12px;
-        background: #1b1f27;
-        border: 1px solid #2a2f3a;
+        background: var(--cartao);
+        border: 1px solid var(--borda-cartao);
         border-top: none;
         border-radius: 0 0 10px 10px;
         box-shadow:
@@ -48,25 +50,25 @@
         outline: none;
       }
       #campo::placeholder {
-        color: #7d8595;
+        color: var(--texto-fraco);
       }
 
       #contador {
         flex: none;
         padding: 0 8px;
-        color: #7d8595;
+        color: var(--texto-fraco);
         font-size: 12px;
         font-variant-numeric: tabular-nums;
       }
       #contador.sem-resultado {
-        color: #f28b82;
+        color: var(--perigo-texto);
       }
 
       .separador {
         flex: none;
         width: 1px;
         height: 20px;
-        background: #2a2f3a;
+        background: var(--borda-cartao);
       }
 
       button {
@@ -86,8 +88,7 @@
       }
       button:hover,
       button:focus-visible {
-        background: #232833;
-        outline: none;
+        background: var(--hover);
       }
       button svg {
         width: 14px;

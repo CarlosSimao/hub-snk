@@ -69,7 +69,7 @@ async function alternarPrevia() {
     const log = campoIncluirLog.checked
       ? previa.log || '(não há log para anexar)'
       : '(o log não será enviado: a opção está desmarcada)';
-    // O log pode ter 1 MB; a prévia mostra o final, que é o que mais interessa.
+    // O log pode ter dezenas de MB; a prévia mostra o final, que é o que mais interessa.
     const logVisivel =
       log.length > TAMANHO_MAXIMO_DA_PREVIA
         ? `[… início omitido na prévia; o envio leva o texto inteiro …]\n${log.slice(-TAMANHO_MAXIMO_DA_PREVIA)}`
@@ -141,11 +141,29 @@ async function enviar(evento) {
   }
 }
 
+/**
+ * Sem destino configurado para os relatos, o diálogo abre só para avisar: o botão Enviar
+ * some. Se a situação não puder ser lida, deixa enviar e a rota decide.
+ */
+async function avisarSeIndisponivel() {
+  try {
+    const { disponivel } = await chamar('/api/suporte/situacao');
+    if (disponivel) return;
+  } catch {
+    return;
+  }
+  aviso.textContent = 'O envio de relatos ao suporte está desativado nesta versão do HUB SNK.';
+  aviso.hidden = false;
+  botaoEnviar.hidden = true;
+  botaoCancelar.textContent = 'Fechar';
+}
+
 if (modal && botaoAbrir) {
   botaoAbrir.addEventListener('click', () => {
     reiniciar();
     modal.showModal();
     campoMensagem.focus();
+    void avisarSeIndisponivel();
   });
   botaoCancelar.addEventListener('click', () => modal.close());
   botaoPrevia.addEventListener('click', alternarPrevia);

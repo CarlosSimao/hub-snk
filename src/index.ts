@@ -42,6 +42,7 @@ import { CentralDeNotificacoes } from './notificacoes/centralDeNotificacoes.ts';
 import { EnviadorDeEmail } from './notificacoes/enviadorDeEmail.ts';
 import { ArquivoDeEstadoDoAlertaDaAgenda } from './notificacoes/estadoDoAlertaDaAgenda.ts';
 import { VerificadorDaAgendaDoDia } from './notificacoes/verificadorDaAgendaDoDia.ts';
+import { AvisoDeVencimentoDaSessao } from './notificacoes/avisoDeVencimentoDaSessao.ts';
 import {
   cadastrarSolicitanteComGestores,
   gestorDoSolicitante,
@@ -50,6 +51,7 @@ import { SolicitacoesDeServico, type SolicitanteDaDs } from './sankhya/solicitac
 import { registrarAutenticacaoDoPainel } from './rotas/seguranca/autenticacaoDoPainel.ts';
 import { registrarProtecaoDeOrigem } from './rotas/seguranca/protecaoDeOrigem.ts';
 import { registrarRotasDeAtalhos } from './rotas/rotasAtalhos.ts';
+import { registrarRotasDeGuias } from './rotas/rotasGuias.ts';
 import { registrarRotasDeBackup } from './rotas/rotasBackup.ts';
 import { registrarRotasDaContaDoGoogle } from './rotas/rotasDrive.ts';
 import { registrarRotasDeSuporte } from './rotas/rotasSuporte.ts';
@@ -62,6 +64,7 @@ import { registrarRotasDeEmail } from './rotas/rotasEmail.ts';
 import { registrarRotasDeGit } from './rotas/rotasGit.ts';
 import { registrarRotasDeKanban } from './rotas/rotasKanban.ts';
 import { registrarRotasDeMcp } from './rotas/rotasMcp.ts';
+import { registrarRotasDoTrello } from './rotas/rotasTrello.ts';
 import { registrarRotasDeAgenda } from './rotas/rotasAgenda.ts';
 import { registrarRotasDeLembretes } from './rotas/rotasLembretes.ts';
 import { registrarRotasDeLocal } from './rotas/rotasLocal.ts';
@@ -69,16 +72,21 @@ import { registrarRotasDeNotificacoes } from './rotas/rotasNotificacoes.ts';
 import { registrarRotasDeOs } from './rotas/rotasOs.ts';
 import { registrarRotasDeSankhya } from './rotas/rotasSankhya.ts';
 import { registrarRotasDeSistema } from './rotas/rotasSistema.ts';
+import { registrarRotasDoVault } from './rotas/rotasVault.ts';
 import { registrarRotasDeWebConnection } from './rotas/rotasWebConnection.ts';
 import { analisarEscopo } from './kanban/ia/analiseDeEscopo.ts';
 import { ArquivoDeTarefas } from './kanban/arquivoDeTarefas.ts';
 import { KanbanDosProjetos } from './kanban/kanbanDosProjetos.ts';
+import { ContaDoTrello, CofreDoTrelloNaPonte } from './kanban/trello/contaDoTrello.ts';
+import { PublicacaoNoTrello } from './kanban/trello/publicacaoNoTrello.ts';
 import { AgendaRecursos } from './sankhya/agenda.ts';
 import { importarAgendaDoPeriodo, situacaoDoDiaDoParceiro } from './sankhya/consultasDaAgenda.ts';
 import { Credenciais } from './sankhya/credenciais.ts';
+import { registrarAcaoDoUsuario } from './sankhya/acaoDoUsuario.ts';
 import { Experience } from './sankhya/experience.ts';
 import { PonteDoDesktop } from './sankhya/ponteDoDesktop.ts';
 import { SessaoDoDesktop } from './sankhya/sessaoDoDesktop.ts';
+import { Vault } from './sankhya/vault.ts';
 import { abrirNoNavegadorPadrao } from './sistema/processos/abrirNoNavegador.ts';
 import { abrirShellNaPasta } from './sistema/processos/abrirShell.ts';
 import { selecionarArquivoNoSistema, TIPO_BACKUP } from './sistema/processos/selecionarArquivo.ts';
@@ -106,6 +114,7 @@ async function iniciarServidor(): Promise<void> {
 
   /* Antes de qualquer rota: vale também para os arquivos estáticos. */
   registrarProtecaoDeOrigem(servidor);
+  registrarAcaoDoUsuario(servidor);
   registrarAutenticacaoDoPainel(servidor, {
     arquivoTokenDoDesktop: configuracao.ponteDoDesktopTokenFile,
     desligada: configuracao.autenticacaoDoPainelDesligada,
@@ -136,6 +145,11 @@ async function iniciarServidor(): Promise<void> {
   );
   const sessaoDoDesktop = new SessaoDoDesktop();
   const credenciaisSankhya = new Credenciais(ponteDoDesktop, sessaoDoDesktop);
+  // O alerta da agenda roda sozinho: com a sessão caída, ele falha em vez de abrir a janela
+  // de login do shell, que é só para quando o usuário pede algo.
+  const credenciaisEmSegundoPlano = new Credenciais(ponteDoDesktop, sessaoDoDesktop, {
+    segundoPlano: true,
+  });
   const agendaDeRecursos = new AgendaRecursos(configuracao.diretorioDeDados);
   const kanbanDosProjetos = new KanbanDosProjetos(configuracao.diretorioDeDados);
   const arquivoDeTarefas = new ArquivoDeTarefas(kanbanDosProjetos, async (clienteId, projetoId) => {
@@ -199,12 +213,15 @@ async function iniciarServidor(): Promise<void> {
       organogramaDoGoogle,
       registradorDasNotificacoes,
     );
-  const solicitacoesDoAlerta = new SolicitacoesDeServico(credenciaisSankhya);
-  const consultarGestorDoSolicitante = async (codigoDaDs: number) => {
-    const { solicitante } = await solicitacoesDoAlerta.consultar(codigoDaDs);
-    const { contatoId } = await cadastrarSolicitante(solicitante);
-    return gestorDoSolicitante(codigoDaDs, contatoId, await repositorioDeContatos.listar());
-  };
+  const solicitacoesDoUsuario = new SolicitacoesDeServico(credenciaisSankhya);
+  const solicitacoesDoAlerta = new SolicitacoesDeServico(credenciaisEmSegundoPlano);
+  const experienceDoAlerta = new Experience(credenciaisEmSegundoPlano);
+  const consultarGestorNasSolicitacoes =
+    (solicitacoes: SolicitacoesDeServico) => async (codigoDaDs: number) => {
+      const { solicitante } = await solicitacoes.consultar(codigoDaDs);
+      const { contatoId } = await cadastrarSolicitante(solicitante);
+      return gestorDoSolicitante(codigoDaDs, contatoId, await repositorioDeContatos.listar());
+    };
   const verificadorDaAgenda = new VerificadorDaAgendaDoDia({
     configuracao: repositorioDeConfiguracao,
     emitir: (dados) => centralDeNotificacoes.emitir(dados),
@@ -212,18 +229,18 @@ async function iniciarServidor(): Promise<void> {
     atualizarAgendaDoPeriodo: async (de, ate, codusuAlvo) => {
       await importarAgendaDoPeriodo({
         agenda: agendaDeRecursos,
-        credenciais: credenciaisSankhya,
+        credenciais: credenciaisEmSegundoPlano,
         periodo: { de, ate },
         codusuAlvo,
       });
     },
     eventosDoDia: (dia) => agendaDeRecursos.eventos(`${dia} 00:00:00`, `${dia} 23:59:59`),
     decisoesDeCobranca: () => repositorioDeEventosSemCobranca.listar(),
-    gestorDoSolicitante: consultarGestorDoSolicitante,
+    gestorDoSolicitante: consultarGestorNasSolicitacoes(solicitacoesDoAlerta),
     situacaoDoDia: async (codparc, dia) => {
       const { situacao } = await situacaoDoDiaDoParceiro({
-        credenciais: credenciaisSankhya,
-        experience,
+        credenciais: credenciaisEmSegundoPlano,
+        experience: experienceDoAlerta,
         codparc,
         dia,
       });
@@ -240,6 +257,19 @@ async function iniciarServidor(): Promise<void> {
     estado: new ArquivoDeEstadoDoAlertaDaAgenda(
       join(configuracao.pastaDeLog, '..', 'alerta-da-agenda'),
     ),
+  });
+  const avisoDeVencimentoDaSessao = new AvisoDeVencimentoDaSessao({
+    vencimentos: async () => [
+      { sistema: 'sankhya-erp', venceEm: await credenciaisSankhya.vencimentoDoSankhyaOm() },
+      {
+        sistema: 'sankhya-experience',
+        venceEm: (await credenciaisSankhya.status('sankhya-experience')).sessaoExpiraEm,
+      },
+    ],
+    terceiro: async () => (await repositorioDeConfiguracao.ler()).terceiro,
+    emitir: (dados) => centralDeNotificacoes.emitir(dados),
+    agora: () => new Date(),
+    registrador: registradorDasNotificacoes,
   });
 
   const contaDoGoogle = new ContaDoGoogle({
@@ -302,6 +332,23 @@ async function iniciarServidor(): Promise<void> {
     registrador: servidor.log,
     arquivoDeTarefas,
   });
+  const contaDoTrello = new ContaDoTrello(
+    configuracao.chaveDaApiDoTrello,
+    new CofreDoTrelloNaPonte(ponteDoDesktop),
+  );
+  const publicacaoNoTrello = new PublicacaoNoTrello({
+    diretorioDeDados: configuracao.diretorioDeDados,
+    kanban: kanbanDosProjetos,
+    conta: contaDoTrello,
+    nomeDoCliente: async (clienteId) =>
+      (await repositorioDeClientes.buscarPorId(clienteId))?.nome ?? null,
+    registrador: registradorDasNotificacoes,
+  });
+  registrarRotasDoTrello(servidor, {
+    conta: contaDoTrello,
+    publicacao: publicacaoNoTrello,
+    abrirNoNavegador: abrirNoNavegadorPadrao,
+  });
   registrarRotasDeMcp(servidor, {
     kanban: kanbanDosProjetos,
     clientes: repositorioDeClientes,
@@ -312,8 +359,15 @@ async function iniciarServidor(): Promise<void> {
   });
   registrarRotasDeConfiguracao(servidor, repositorioDeConfiguracao);
   registrarRotasDeGit(servidor, repositorioDeClientes, repositorioDeConfiguracao);
-  registrarRotasDeLocal(servidor, repositorioLocal, repositorioDeConfiguracao);
+  registrarRotasDeLocal(
+    servidor,
+    repositorioLocal,
+    repositorioDeConfiguracao,
+    (dados) => centralDeNotificacoes.emitir(dados),
+    configuracao.ponteDoDesktopTokenFile,
+  );
   registrarRotasDeAtalhos(servidor, repositorioDeConfiguracao);
+  registrarRotasDeGuias(servidor, ponteDoDesktop);
   registrarRotasDeWebConnection(servidor, repositorioDeConfiguracao);
 
   /*
@@ -360,6 +414,7 @@ async function iniciarServidor(): Promise<void> {
     avisoDeDashboards.parar();
     verificadorDeSincroniaGit.parar();
     verificadorDaAgenda.parar();
+    avisoDeVencimentoDaSessao.parar();
     servicoDeBackup.parar();
     contaDoGoogle.encerrar();
     contaDoOrganograma.encerrar();
@@ -367,6 +422,7 @@ async function iniciarServidor(): Promise<void> {
     await servidor.close();
     agendaDeRecursos.close();
     arquivoDeTarefas.fechar();
+    publicacaoNoTrello.parar();
     kanbanDosProjetos.close();
   });
   process.once('SIGINT', encerrarOHub);
@@ -386,6 +442,7 @@ async function iniciarServidor(): Promise<void> {
     experience,
     repositorioDeConfiguracao,
   );
+  registrarRotasDoVault(servidor, new Vault(ponteDoDesktop));
   registrarRotasDeAgenda(
     servidor,
     agendaDeRecursos,
@@ -396,7 +453,7 @@ async function iniciarServidor(): Promise<void> {
     cadastrarSolicitante,
     {
       decisoes: repositorioDeEventosSemCobranca,
-      gestorDoSolicitante: consultarGestorDoSolicitante,
+      gestorDoSolicitante: consultarGestorNasSolicitacoes(solicitacoesDoUsuario),
     },
   );
   registrarRotasDeOs(servidor, experience, repositorioDeClientes, repositorioDeConfiguracao);
@@ -438,6 +495,7 @@ async function iniciarServidor(): Promise<void> {
   avisoDeDashboards.iniciar();
   verificadorDeSincroniaGit.iniciar();
   verificadorDaAgenda.iniciar();
+  avisoDeVencimentoDaSessao.iniciar();
   servicoDeBackup.iniciar();
   if (restauracao) {
     servidor.log.info(
@@ -463,6 +521,8 @@ async function iniciarServidor(): Promise<void> {
   void servicoDeRelatos.reenviarPendentes();
   // Importa o que os agentes mudaram nos arquivos de tarefas enquanto o HUB SNK estava fechado.
   void arquivoDeTarefas.iniciar();
+  // Leva ao Trello o que mudou com o HUB SNK fechado, inclusive pelos agentes.
+  publicacaoNoTrello.iniciar();
 
   /*
    * A pasta precisa existir para ser vigiada, e numa instalação nova ela só

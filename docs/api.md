@@ -102,6 +102,7 @@ Invoke-RestMethod http://127.0.0.1:4100/api/clientes -Headers @{ 'x-hub-token' =
 | `POST`   | `/api/configuracao/mcp/importar`                                 | `200` — `{ caminhoDoSchemaMcp, configuracao }` do `.env` escolhido; `204` quando cancelado                                                            |
 | `POST`   | `/api/atalhos/selecionar-executavel`                             | `200` — caminho escolhido; `204` quando cancelado                                                                                                     |
 | `POST`   | `/api/atalhos/:id/abrir`                                         | `204` — programa iniciado; `503` se ele não subir                                                                                                     |
+| `POST`   | `/api/guias/abrir`                                               | `204` — `{ url, titulo? }` local (`localhost`, `127.x`) aberta numa guia, como link local do painel; `400` endereço de fora; `503` sem o shell        |
 | `GET`    | `/api/sistema/versao`                                            | `200` — `{ "versao": "1.0.0" }`, a mesma exibida no rodapé                                                                                            |
 | `GET`    | `/api/sistema/atualizacao`                                       | `200` — comparação com a última release publicada no GitHub                                                                                           |
 | `POST`   | `/api/sistema/atualizar`                                         | `200` — `{ situacao }`: `reiniciando` (versão já baixada), `baixando` (reinicia ao terminar) ou `indisponivel` (Mac, navegador)                       |
@@ -174,31 +175,37 @@ organograma respondem como as do Drive.
 
 ## Ambiente local
 
-Bases locais são instalações do WildFly na máquina; bancos locais são containers
-Docker. Nenhuma destas rotas passa pelo shell desktop.
+Bases locais são o WildFly instalado na máquina (`caminhoWildfly`) ou num container
+Docker (`container`); bancos locais são containers Docker, Oracle ou SQL Server. Base em
+container é ligada, parada e lida pelo Docker, e não tem `.sankhya-mcp.env` (as rotas
+`/mcp` respondem `400`). Nenhuma destas rotas passa pelo shell desktop.
 
-| Método   | Rota                                     | Resposta                                                                     |
-| -------- | ---------------------------------------- | ---------------------------------------------------------------------------- |
-| `GET`    | `/api/local/bases`                       | `200` — bases locais, com a situação do `.sankhya-mcp.env` de cada uma       |
-| `POST`   | `/api/local/bases`                       | `201` — base local criada                                                    |
-| `PUT`    | `/api/local/bases/:id`                   | `200` — base local atualizada                                                |
-| `DELETE` | `/api/local/bases/:id`                   | `204` — sem conteúdo                                                         |
-| `POST`   | `/api/local/bases/:id/iniciar`           | `204` — WildFly iniciado; `503` quando o comando falha                       |
-| `POST`   | `/api/local/bases/:id/reiniciar`         | `204` — WildFly reiniciado; `503` quando o comando falha                     |
-| `POST`   | `/api/local/bases/:id/parar`             | `204` — WildFly parado; `503` quando o comando falha                         |
-| `GET`    | `/api/local/bases/:id/situacao`          | `200` — `{ servicoRodando, paginaInicialOk, versaoDaPlataforma, historico }` |
-| `GET`    | `/api/local/bases/:id/log/stream?desde=` | SSE — acompanha o `server.log` da base                                       |
-| `GET`    | `/api/local/bases/:id/log/download`      | `200` — `server.log` inteiro como anexo; `404` quando o arquivo não existe   |
-| `GET`    | `/api/local/bases/:id/mcp`               | `200` — conteúdo do `.sankhya-mcp.env` da pasta do WildFly                   |
-| `PUT`    | `/api/local/bases/:id/mcp`               | `204` — arquivo criado ou sobrescrito                                        |
-| `GET`    | `/api/local/bancos`                      | `200` — bancos locais                                                        |
-| `POST`   | `/api/local/bancos`                      | `201` — banco local criado                                                   |
-| `PUT`    | `/api/local/bancos/:id`                  | `200` — banco local atualizado                                               |
-| `DELETE` | `/api/local/bancos/:id`                  | `204` — sem conteúdo                                                         |
-| `POST`   | `/api/local/bancos/:id/iniciar`          | `204` — container iniciado; `503` sem Docker ou com o comando falhando       |
-| `POST`   | `/api/local/bancos/:id/reiniciar`        | `204` — container reiniciado; `503` sem Docker ou com o comando falhando     |
-| `POST`   | `/api/local/bancos/:id/parar`            | `204` — container parado; `503` sem Docker ou com o comando falhando         |
-| `GET`    | `/api/local/bancos/:id/situacao`         | `200` — `{ containerRodando, bancoAcessivel, historico }`                    |
+| Método   | Rota                                      | Resposta                                                                     |
+| -------- | ----------------------------------------- | ---------------------------------------------------------------------------- |
+| `GET`    | `/api/local/bases`                        | `200` — bases locais, com a situação do `.sankhya-mcp.env` de cada uma       |
+| `POST`   | `/api/local/bases`                        | `201` — base local criada                                                    |
+| `PUT`    | `/api/local/bases/:id`                    | `200` — base local atualizada                                                |
+| `DELETE` | `/api/local/bases/:id?removerContainer=`  | `204` — sem conteúdo; com `true`, apaga também o container e os volumes      |
+| `POST`   | `/api/local/bases/:id/senha`              | `200` — `{ usuario, senha }` do login da base; só com o token do shell       |
+| `POST`   | `/api/local/bases/:id/iniciar`            | `204` — WildFly iniciado; `503` quando o comando falha                       |
+| `POST`   | `/api/local/bases/:id/reiniciar`          | `204` — WildFly reiniciado; `503` quando o comando falha                     |
+| `POST`   | `/api/local/bases/:id/parar`              | `204` — WildFly parado; `503` quando o comando falha                         |
+| `GET`    | `/api/local/bases/:id/situacao`           | `200` — `{ servicoRodando, paginaInicialOk, versaoDaPlataforma, historico }` |
+| `GET`    | `/api/local/bases/:id/log/stream?desde=`  | SSE — acompanha o `server.log` da base                                       |
+| `GET`    | `/api/local/bases/:id/log/download`       | `200` — `server.log` inteiro como anexo; `404` quando o arquivo não existe   |
+| `GET`    | `/api/local/bases/:id/mcp`                | `200` — conteúdo do `.sankhya-mcp.env` da pasta do WildFly                   |
+| `PUT`    | `/api/local/bases/:id/mcp`                | `204` — arquivo criado ou sobrescrito                                        |
+| `GET`    | `/api/local/bancos`                       | `200` — bancos locais                                                        |
+| `POST`   | `/api/local/bancos`                       | `201` — banco local criado                                                   |
+| `PUT`    | `/api/local/bancos/:id`                   | `200` — banco local atualizado                                               |
+| `DELETE` | `/api/local/bancos/:id?removerContainer=` | `204` — sem conteúdo; com `true`, apaga também o container e os volumes      |
+| `POST`   | `/api/local/bancos/:id/iniciar`           | `204` — container iniciado; `503` sem Docker ou com o comando falhando       |
+| `POST`   | `/api/local/bancos/:id/reiniciar`         | `204` — container reiniciado; `503` sem Docker ou com o comando falhando     |
+| `POST`   | `/api/local/bancos/:id/parar`             | `204` — container parado; `503` sem Docker ou com o comando falhando         |
+| `GET`    | `/api/local/bancos/:id/situacao`          | `200` — `{ containerRodando, bancoAcessivel, historico }`                    |
+| `POST`   | `/api/local/containers`                   | `202` — `{ id }` da criação em container; `409` nome ou porta em uso         |
+| `GET`    | `/api/local/containers/em-andamento`      | `200` — `{ id }` da criação ainda rodando, ou `null`                         |
+| `GET`    | `/api/local/containers/:id/stream`        | SSE — saída da criação até o fim                                             |
 
 A situação da base local tem dois níveis: o serviço do WildFly responde e, só
 então, a página inicial na `porta` da base abre. A do banco também: o container
@@ -223,8 +230,19 @@ sem acento nem espaço.
 Base local:
 
 ```json
-{ "nome": "Local 4.30", "caminhoWildfly": "C:\\sankhya\\wildfly", "porta": 8080 }
+{
+  "nome": "Local 4.30",
+  "caminhoWildfly": "C:\\sankhya\\wildfly",
+  "porta": 8080,
+  "usuario": "SUP",
+  "senha": "..."
+}
 ```
+
+`usuario` e `senha` são opcionais: o login do SankhyaOm que o shell preenche quando a
+guia de `localhost:<porta>` abre. A senha chega ao shell por
+`POST /api/local/bases/:id/senha`, que só aceita o token do shell, como a das bases de
+cliente.
 
 Banco local:
 
@@ -240,7 +258,34 @@ Banco local:
 ```
 
 Todos os campos são obrigatórios nos dois cadastros, e `porta` segue a regra do
-banco de dados das bases de cliente.
+banco de dados das bases de cliente. `sgbd` (`oracle` ou `sqlserver`) é opcional e vale
+`oracle`; no SQL Server, `nomeDoServico` é o database. O login da situação roda dentro do
+container (`sqlplus` ou `sqlcmd`), na porta interna que publica a `porta` cadastrada.
+
+### Criar em container
+
+```json
+{ "nome": "dev436", "banco": { "sgbd": "oracle" }, "wildfly": { "porta": 8081 } }
+```
+
+`nome` (minúsculas, números, `.`, `-`, `_`) vira o prefixo de containers, volumes e rede:
+`dev436-oracle`, `dev436-oracle-dados`, `dev436-rede`. Informe `banco`, `wildfly` ou os dois;
+sem `porta`, o servidor escolhe a primeira livre a partir de 1521, 1433 ou 8080, pulando as
+dos cadastros e as das criações em andamento. Só com `wildfly`, `bancoLocalId` diz qual banco
+cadastrado entra nos dados do WPM. As imagens têm tag fixa (`frshaka/skdev-oracle:1.1.4`,
+`sankhyaimages/skdev-mssql:1.1.0`, `frshaka/skdev-wildfly:23.0.1`), as portas só abrem em
+`127.0.0.1` e os containers não têm `--restart`. Sem o Docker instalado, a resposta é `503`
+com `dockerAusente` (o endereço do download); no Mac, `400`.
+
+A criação roda em segundo plano: cada container entra no cadastro assim que o `docker run`
+volta, e o fim vira notificação do sistema. O stream emite:
+
+- **`saida`** — texto do Docker (`pull`, `run`, `logs`), na ordem em que saiu. Quem assina
+  depois recebe o que já saiu.
+- **`concluida`** — `{ banco, base, senhaDoSys, conexaoParaOWpm }` e fecha o stream.
+  `conexaoParaOWpm` é como o WildFly do container enxerga o banco (apelido na rede própria,
+  ou `host.docker.internal` para um banco da máquina).
+- **`falhou`** — a mensagem do erro e fecha o stream.
 
 ## Git AutoSync
 
@@ -380,32 +425,41 @@ importadoEm, mudancasImportadas, gitignore, erro }`.
 
 Estas rotas dependem do shell desktop (Electron): quem tem a sessão do Sankhya e o
 cofre das credenciais é ele, e o backend fala com ele pela ponte local
-`127.0.0.1:4103` (`src/sankhya/ponteDoDesktop.ts`). Com o backend rodando sozinho
+`127.0.0.1:4103` (`src/sankhya/ponteDoDesktop.ts`; o login passa por `POST /browser/entrar/<sistema>`, e o vencimento
+da sessão do SankhyaOm por `GET /browser/vencimento/sankhya-erp`, que responde `{ venceEm }`). Com o backend rodando sozinho
 (`npm run dev`, sem o aplicativo aberto), elas respondem
-`503 { "mensagem": "...", "shellIndisponivel": true }`.
+`503 { "mensagem": "...", "shellIndisponivel": true }`. Com o aplicativo aberto mas sem
+resposta dentro do prazo da rota, a resposta é `504 { "mensagem": "..." }`, sem
+`shellIndisponivel`: o aplicativo está no ar, só não terminou a tempo.
 
-| Método   | Rota                                        | Resposta                                                                                                                                   |
-| -------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET`    | `/api/sankhya/shell`                        | `200` — `{ "disponivel": true }` quando o aplicativo desktop responde                                                                      |
-| `GET`    | `/api/sankhya/credenciais`                  | `200` — estado das credenciais do ERP e da Experience, sem senha                                                                           |
-| `GET`    | `/api/sankhya/credenciais/:sistema/senha`   | `200` — `{ senha }` em claro, para a janela de credenciais mostrar                                                                         |
-| `POST`   | `/api/sankhya/credenciais/:sistema`         | `200` — credencial gravada no cofre do aplicativo (`{ usuario, senha }`)                                                                   |
-| `DELETE` | `/api/sankhya/credenciais/:sistema`         | `200` — credencial removida                                                                                                                |
-| `POST`   | `/api/sankhya/navegador/abrir/:sistema`     | `200` — a guia do sistema passa a ser a guia ativa do aplicativo                                                                           |
-| `POST`   | `/api/sankhya/navegador/capturar/:sistema`  | `200` — sessão da guia guardada no cofre; `409` quando a guia não está logada                                                              |
-| `POST`   | `/api/sankhya/navegador/autologin/:sistema` | `200` — loga na guia com a credencial do cofre e captura a sessão; `409` quando não consegue                                               |
-| `GET`    | `/api/agenda/estado`                        | `200` — quantos recursos e eventos há no snapshot e quando foi importado                                                                   |
-| `GET`    | `/api/agenda/eventos?de=&ate=`              | `200` — `{ eventos }` do snapshot no período, de todos os parceiros                                                                        |
-| `GET`    | `/api/clientes/:id/agenda-eventos?de=&ate=` | `200` — `{ eventos }` do snapshot no período, só dos parceiros do cliente                                                                  |
-| `POST`   | `/api/agenda/consultar`                     | `200` — consulta a Agenda de Recursos do usuário (`{ de, ate }`), mês a mês, e importa; `400` sem CODUSU configurado                       |
-| `GET`    | `/api/agenda/situacao-do-dia?codparc=&dia=` | `200` — sem tarefa, tarefa aberta ou OS lançada na Experience naquele dia                                                                  |
-| `GET`    | `/api/agenda/cobranca`                      | `200` — `{ decisoes }`, a decisão de cobrança de cada evento, por identificação                                                            |
-| `PUT`    | `/api/agenda/cobranca`                      | `204` — grava a decisão (`{ identificacao, modo, gestorConfirmadoId? }`); `cobrar` a apaga; `400` em `com-gestor` sem `gestorConfirmadoId` |
-| `GET`    | `/api/agenda/solicitacoes/:codigo/gestor`   | `200` — `{ codigoDaDs, solicitante, gestor, motivo }`, para confirmar a cópia ao gestor; `404` DS inexistente                              |
-| `POST`   | `/api/os/consultar`                         | `200` — `{ itens, buscadoEm }`, as OS do usuário no período (`{ de, ate }`), em todos os projetos                                          |
-| `POST`   | `/api/clientes/:id/os-consultar`            | `200` — as mesmas OS, só as das empresas do cliente                                                                                        |
+| Método   | Rota                                        | Resposta                                                                                                                                                                                                           |
+| -------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET`    | `/api/sankhya/shell`                        | `200` — `{ "disponivel": true }` quando o aplicativo desktop responde                                                                                                                                              |
+| `GET`    | `/api/sankhya/credenciais`                  | `200` — estado das credenciais do ERP e do Experience, sem senha                                                                                                                                                   |
+| `GET`    | `/api/sankhya/id/senha`                     | `200` — `{ senha }` do Experience em claro, para a aba Sankhya mostrar                                                                                                                                             |
+| `POST`   | `/api/sankhya/id`                           | `200` — Sankhya ID gravado no cofre do aplicativo (`{ usuario, senha }`; só o e-mail é obrigatório)                                                                                                                |
+| `DELETE` | `/api/sankhya/id`                           | `200` — Sankhya ID e sessões removidos, depois do logoff do SankhyaOm e do Experience                                                                                                                              |
+| `POST`   | `/api/sankhya/navegador/entrar/:sistema`    | `200` — abre a janela "Entrar — SankhyaOm" ou "Entrar — Experience" e espera o usuário terminar o login (código do app autenticador ou código por e-mail, até 5 minutos); `409` quando não termina                 |
+| `POST`   | `/api/vault/pastas`                         | `200` — `{ pastas, sugerida }`, as pastas de cliente do Vault (`{ mount, pasta }`) e a mais parecida com `{ cliente }`; sem sessão do Vault, abre o login no aplicativo e espera; `409` quando o login não termina |
+| `POST`   | `/api/vault/banco`                          | `200` — o banco lido do Vault (`{ mount, pasta, ambiente: prd \| tst }`), sem gravar; `404` segredo inexistente; `409` sessão do Vault expirada; `422` segredo sem algum campo                                     |
+| `GET`    | `/api/agenda/estado`                        | `200` — quantos recursos e eventos há no snapshot e quando foi importado                                                                                                                                           |
+| `GET`    | `/api/agenda/eventos?de=&ate=`              | `200` — `{ eventos }` do snapshot no período, de todos os parceiros                                                                                                                                                |
+| `GET`    | `/api/clientes/:id/agenda-eventos?de=&ate=` | `200` — `{ eventos }` do snapshot no período, só dos parceiros do cliente                                                                                                                                          |
+| `POST`   | `/api/agenda/consultar`                     | `200` — consulta a Agenda de Recursos do usuário (`{ de, ate }`), mês a mês, e importa; `400` sem CODUSU configurado                                                                                               |
+| `GET`    | `/api/agenda/situacao-do-dia?codparc=&dia=` | `200` — sem tarefa, tarefa aberta ou OS lançada no Experience naquele dia                                                                                                                                          |
+| `GET`    | `/api/agenda/cobranca`                      | `200` — `{ decisoes }`, a decisão de cobrança de cada evento, por identificação                                                                                                                                    |
+| `PUT`    | `/api/agenda/cobranca`                      | `204` — grava a decisão (`{ identificacao, modo, gestorConfirmadoId? }`); `cobrar` a apaga; `400` em `com-gestor` sem `gestorConfirmadoId`                                                                         |
+| `GET`    | `/api/agenda/solicitacoes/:codigo/gestor`   | `200` — `{ codigoDaDs, solicitante, gestor, motivo }`, para confirmar a cópia ao gestor; `404` DS inexistente                                                                                                      |
+| `POST`   | `/api/os/consultar`                         | `200` — `{ itens, buscadoEm }`, as OS do usuário no período (`{ de, ate }`), em todos os projetos                                                                                                                  |
+| `POST`   | `/api/clientes/:id/os-consultar`            | `200` — as mesmas OS, só as das empresas do cliente                                                                                                                                                                |
 
 `:sistema` é `sankhya-erp` ou `sankhya-experience`; outro valor responde `404`.
+A janela de `navegador/entrar` abre sozinha só quando uma ação do usuário esbarra na sessão
+caída. Ação do usuário é a requisição que o painel marca com o cabeçalho
+`x-hub-acao-do-usuario: 1` (ou `?acaoDoUsuario=1`, no anexo da DS); sem a marca, o backend
+trata a chamada como segundo plano, avisa o shell com `x-hub-segundo-plano: 1`, e nenhuma
+janela abre. Sem o Sankhya ID salvo, o shell não abre janela e pede, uma vez, que ele seja
+configurado (`POST /api/sistema/sankhya-id-ausente`, só o shell, `{ sistema }`, 204).
 Datas vão sempre no formato `YYYY-MM-DD`, e fora dele a resposta é `400`.
 
 As rotas de eventos leem só o snapshot gravado pelo `consultar` e respondem mesmo
@@ -415,9 +469,9 @@ vínculo por CODPARC. Nas OS, com `nomesCompletos` preenchido vale só a lista. 
 agenda, sem nenhum parceiro casado, a resposta é
 `{ "eventos": [], "semParceiroCasado": true }`.
 
-As OS são consultadas ao vivo na Experience, sem nada gravado, com o
+As OS são consultadas ao vivo no Experience, sem nada gravado, com o
 `experiencePersonId` descoberto na captura da sessão. Sem ele, a resposta é
-`400` com `codigoDeUsuarioAusente: true`. Sessão da Experience vencida, aqui e
+`400` com `codigoDeUsuarioAusente: true`. Sessão do Experience vencida, aqui e
 nas rotas da agenda, responde `409` com `sessaoExpirada: true`. O `consultar` da
 agenda também responde `502` quando o Sankhya devolve algo fora do formato
 esperado.
@@ -428,13 +482,14 @@ Estas exigem o token no cabeçalho `x-hub-token` — o cookie do painel não bas
 A tela não tem acesso ao valor, então nem o próprio painel consegue chamá-las.
 Sem o arquivo, a resposta é `503`; com o token errado, `401`.
 
-| Método   | Rota                                             | Resposta                                                                           |
-| -------- | ------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| `GET`    | `/api/healthz`                                   | `200` — `{ "ok": true }`. Não exige token: é a sonda de vida do shell              |
-| `POST`   | `/api/sistema/encerrar`                          | `202` — fecha as conexões e o SQLite e encerra o processo                          |
-| `POST`   | `/api/sankhya/desktop/sessao/sankhya-experience` | `200` — guarda em memória o JWT da guia Experience (`{ usuario, token, expira? }`) |
-| `DELETE` | `/api/sankhya/desktop/sessao/sankhya-experience` | `200` — esquece a sessão (logout na guia)                                          |
-| `POST`   | `/api/clientes/:id/bases/:idBase/senha`          | `200` — `{ "senha": "..." }`, para o login automático da guia daquela base         |
+| Método   | Rota                                             | Resposta                                                                                                                                                                               |
+| -------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/api/healthz`                                   | `200` — `{ "ok": true }`. Não exige token: é a sonda de vida do shell                                                                                                                  |
+| `POST`   | `/api/sistema/encerrar`                          | `202` — fecha as conexões e o SQLite e encerra o processo                                                                                                                              |
+| `POST`   | `/api/sankhya/desktop/sessao/sankhya-experience` | `200` — guarda em memória o JWT da guia Experience (`{ usuario, token, expira? }`)                                                                                                     |
+| `DELETE` | `/api/sankhya/desktop/sessao/sankhya-experience` | `200` — esquece a sessão (logout na guia)                                                                                                                                              |
+| `POST`   | `/api/sistema/sankhya-precisa-do-usuario`        | `204` — o login parou no usuário (`{ sistema, motivo: codigo \| google \| vencida, desde }`) e vira uma notificação com o botão Entrar, uma por sistema e pedido; `400` corpo inválido |
+| `POST`   | `/api/clientes/:id/bases/:idBase/senha`          | `200` — `{ "usuario": "...", "senha": "..." }`, para o login automático da guia daquela base                                                                                           |
 
 ## Aviso de versão nova
 

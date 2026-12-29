@@ -1,7 +1,7 @@
 /**
  * Prints da página Agenda de Recursos da wiki (`site/wiki/agenda-de-recursos.html`).
  *
- * Na captura não há login no SankhyaOm nem na Experience: a agenda, a situação no
+ * Na captura não há login no SankhyaOm nem no Experience: a agenda, a situação no
  * Experience e o lançamento de ocorrência vêm de rotas simuladas, com eventos fictícios do
  * mês corrente. Nada é gravado no ERP. A ordem importa: cada passo parte do estado que o
  * anterior deixou na tela.
@@ -30,10 +30,10 @@ const PARCEIROS = {
 const doisDigitos = (numero) => String(numero).padStart(2, '0');
 const agora = new Date();
 const MES_ATUAL = `${agora.getFullYear()}-${doisDigitos(agora.getMonth() + 1)}`;
-const DIA_DE_HOJE = agora.getDate();
-const dia = (numero) => `${MES_ATUAL}-${doisDigitos(numero)}`;
+export const DIA_DE_HOJE = agora.getDate();
+export const dia = (numero) => `${MES_ATUAL}-${doisDigitos(numero)}`;
 /** Dia fixo do mês que não cai hoje (os dias fixos vão até 27, então o seguinte existe). */
-const outroDiaQueNaoHoje = (numero) => (numero === DIA_DE_HOJE ? numero + 1 : numero);
+export const outroDiaQueNaoHoje = (numero) => (numero === DIA_DE_HOJE ? numero + 1 : numero);
 
 const DIA_SEM_VINCULO = outroDiaQueNaoHoje(16);
 
@@ -288,8 +288,11 @@ const caminhoE = (caminho) => (url) => url.pathname === caminho;
 /** Mesma função sempre: o `unroute` só tira a rota registrada com a mesma referência. */
 const ROTA_DA_CONSULTA = caminhoE('/api/agenda/consultar');
 
-/** Rotas da agenda que respondem com os dados fictícios. `consultar` fica à parte: o fim do roteiro a tira. */
-async function simularAgenda(painel, estado) {
+/**
+ * Rotas da agenda que respondem com os dados fictícios. `consultar` fica à parte: o fim do
+ * roteiro a tira. Também usadas pelo vídeo da aba Agenda e OS (`ferramentas/captura-videos`).
+ */
+export async function simularAgenda(painel, estado) {
   await painel.route(caminhoE('/api/agenda/estado'), (rota) =>
     rota.fulfill({
       json: { recursos: 1, eventos: EVENTOS.length, importadoEm: estado.importadoEm },
@@ -338,14 +341,14 @@ async function simularAgenda(painel, estado) {
   await painel.route(/\/api\/agenda\/solicitacoes\/\d+\/contato-do-solicitante$/, (rota) =>
     rota.fulfill({ json: { situacao: 'criado', nome: 'Marcos Lima' } }),
   );
-  // Nem à Experience.
+  // Nem ao Experience.
   await painel.route(caminhoE('/api/agenda/lancar-os'), (rota) => {
     osDoAlfaLancada = true;
     rota.fulfill({ json: { numeroOs: '58240', avisoDoAceite: '' } });
   });
 }
 
-async function simularConsulta(painel, estado, esperaMs = 0) {
+export async function simularConsulta(painel, estado, esperaMs = 0) {
   await painel.route(ROTA_DA_CONSULTA, async (rota) => {
     if (esperaMs) await new Promise((resolver) => setTimeout(resolver, esperaMs));
     estado.importadoEm = Date.now();
@@ -371,8 +374,9 @@ export async function roteiro({ painel, print }) {
   const esperarSituacoes = async () => {
     await painel.waitForFunction(
       () =>
-        ![...document.querySelectorAll('.selo-situacao')].some((selo) =>
-          selo.textContent.startsWith('Verificando'),
+        // Só os visíveis: o selo do Trello, nas Configurações, nasce "Verificando…" escondido.
+        ![...document.querySelectorAll('.selo-situacao')].some(
+          (selo) => selo.checkVisibility() && selo.textContent.startsWith('Verificando'),
         ),
     );
     await painel.mouse.move(0, 0);
@@ -474,7 +478,7 @@ export async function roteiro({ painel, print }) {
   await print('ocorrencia-04-lancada', { destacando: ['.aviso'] });
   await fecharAvisos();
 
-  // Lançar OS (a gravação é simulada: nada chega à Experience)
+  // Lançar OS (a gravação é simulada: nada chega ao Experience)
   await mostrarDetalhe();
   const botaoLancarOs = agenda('button').filter({ hasText: 'Lançar OS' }).first();
   await print('lancar-os-01-botao', { destacando: [botaoLancarOs] });

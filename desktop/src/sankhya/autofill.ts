@@ -15,18 +15,31 @@
  * pelo preload, pelo renderer da UI local, nem é logada — `logEvento` abaixo só recebe
  * booleanos/IDs.
  */
-import type { WebContents, WebContentsView } from 'electron';
-import { HUB_URL } from '../config';
-import { logEvento } from '../log';
+import { Notification, type WebContents, type WebContentsView } from 'electron';
+import { HUB_URL, ICONE } from '../config';
+import { logEvento, origemSemQuery } from '../log';
 import type { InfoBaseCliente } from '../interface/tabs';
 import { garantirToken } from '../backend/tokenStore';
+import {
+  esquecerSenha,
+  registrarSenha,
+  scriptLerLogin,
+  situacaoDaSenha,
+  veredito,
+  type LeituraDoLogin,
+} from './senhaRecusada';
+import { trechoTelaMostra } from './telaDeCodigo';
 
 /**
  * A senha vem de uma rota própria, protegida pelo token do shell, e só na hora de
  * preencher: o `TabManager` guarda apenas se a base tem senha, nunca o valor.
+ *
+ * O usuário vem junto: se o cadastro mudou desde que `info` foi lido, a senha é de outro.
  */
-async function revelarSenhaBase(clienteId: string, baseId: string): Promise<string | null> {
-  const caminho = `/api/clientes/${encodeURIComponent(clienteId)}/bases/${encodeURIComponent(baseId)}/senha`;
+async function revelarSenhaBase(info: InfoBaseCliente): Promise<string | null> {
+  const caminho = info.baseLocal
+    ? `/api/local/bases/${encodeURIComponent(info.baseId)}/senha`
+    : `/api/clientes/${encodeURIComponent(info.clienteId)}/bases/${encodeURIComponent(info.baseId)}/senha`;
   try {
     const resposta = await fetch(`${HUB_URL}${caminho}`, {
       method: 'POST',
@@ -34,7 +47,11 @@ async function revelarSenhaBase(clienteId: string, baseId: string): Promise<stri
       signal: AbortSignal.timeout(10_000),
     });
     if (!resposta.ok) return null;
-    const corpo = (await resposta.json()) as { senha?: string };
+    const corpo = (await resposta.json()) as { usuario?: string; senha?: string };
+    if (corpo.usuario !== info.usuario) {
+      logEvento('autofill-usuario-mudou', { clienteId: info.clienteId, baseId: info.baseId });
+      return null;
+    }
     return corpo.senha ?? null;
   } catch {
     return null;
@@ -113,11 +130,6 @@ export function scriptAutofillTick(
         return { ok: true, etapa: 'senha' };
       }
 
-      // Etapa 1 (só usuário) só é tentada UMA vez por aba: depois de preenchida, a
-      // mesma checagem numa tela qualquer do sistema já autenticado (um campo de busca
-      // sozinho, por exemplo) não deve ser confundida com um novo formulário de login.
-      if (${jaPreencheuUsuario ? 'true' : 'false'}) return { ok: false, motivo: 'usuario-ja-tentado' };
-
       // Guarda extra: uma tela de login de verdade tem poucos campos de texto. Uma
       // tela do sistema já logado (grid, toolbar, filtros) tem muitos — mesmo que só um
       // esteja vazio no momento, o total alto descarta a hipótese de ser login. Conta só
@@ -125,6 +137,18 @@ export function scriptAutofillTick(
       // anti-bot etc. são normais até numa tela de login real e não devem contar).
       const camposDeTexto = textos();
       if (camposDeTexto.length > 3) return { ok: false, motivo: 'muitos-campos-de-texto-nao-e-login' };
+
+      // A tela do código tem um campo de texto vazio, como a etapa do usuário: sem esta
+      // guarda, o e-mail iria parar no campo do código e seria enviado. Vem depois dos
+      // testes baratos: ler o texto da página inteira a cada segundo pesaria numa base
+      // aberta e já logada.
+      ${trechoTelaMostra('ehTelaDeCodigo')}
+      if (ehTelaDeCodigo()) return { ok: false, motivo: 'tela-de-codigo' };
+
+      // Etapa 1 (só usuário) só é tentada UMA vez por aba: depois de preenchida, a
+      // mesma checagem numa tela qualquer do sistema já autenticado (um campo de busca
+      // sozinho, por exemplo) não deve ser confundida com um novo formulário de login.
+      if (${jaPreencheuUsuario ? 'true' : 'false'}) return { ok: false, motivo: 'usuario-ja-tentado' };
 
       const vazios = camposDeTexto.filter((el) => !el.value);
       if (vazios.length === 1) {
@@ -176,35 +200,6 @@ export function scriptSubmeterLogin(): string {
   })()`;
 }
 
-/** A tela de login do Sankhya é montada por JS depois do `did-finish-load`. */
-const ESPERA_CAMPO_DE_SENHA_MS = 15_000;
-
-const SCRIPT_TEM_CAMPO_DE_SENHA = `(() => {
-  const visivel = (el) => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
-  const visitar = (raiz) => {
-    for (const el of raiz.querySelectorAll('input[type="password"]')) if (visivel(el)) return true;
-    for (const el of raiz.querySelectorAll('*')) if (el.shadowRoot && visitar(el.shadowRoot)) return true;
-    return false;
-  };
-  return visitar(document);
-})()`;
-
-/**
- * A página mostra um campo de senha visível dentro do prazo? É o sinal de tela de login
- * quando a URL não denuncia — o SankhyaOm pede a senha na própria `/mge/`.
- */
-export async function aguardarCampoDeSenha(wc: WebContents): Promise<boolean> {
-  const inicio = Date.now();
-  while (!wc.isDestroyed() && Date.now() - inicio < ESPERA_CAMPO_DE_SENHA_MS) {
-    const achou = (await wc
-      .executeJavaScript(SCRIPT_TEM_CAMPO_DE_SENHA, true)
-      .catch(() => false)) as boolean;
-    if (achou) return true;
-    await new Promise((resolve) => setTimeout(resolve, INTERVALO_MS));
-  }
-  return false;
-}
-
 /**
  * Observa por até esse tanto de tempo. O clique em "Prosseguir" é automático, mas a
  * página pode demorar a carregar ou, num layout sem botão reconhecível, esperar o
@@ -214,23 +209,114 @@ export async function aguardarCampoDeSenha(wc: WebContents): Promise<boolean> {
 const JANELA_OBSERVACAO_MS = 90_000;
 const INTERVALO_MS = 1_000;
 
+/** Tempo, depois do envio, em que a tela ainda pode dizer se a senha entrou ou foi recusada. */
+const JANELA_DO_VEREDITO_MS = 60_000;
+/** Curto, para pegar também a mensagem que some sozinha. */
+const INTERVALO_DO_VEREDITO_MS = 500;
+
+/** Referência forte: sem ela o coletor de lixo pode levar a notificação antes da hora. */
+const avisosDeRecusa = new Set<Notification>();
+
+/** Aviso do Windows, sem travar a guia: o login à mão continua possível nela. */
+function avisarSenhaRecusada(info: InfoBaseCliente): void {
+  if (!Notification.isSupported()) return;
+  const aviso = new Notification({
+    title: `Senha recusada — ${info.clienteNome}`,
+    body:
+      `O Sankhya recusou a senha de ${info.usuario}, e o HUB SNK não vai enviá-la de novo. ` +
+      'Atualize a senha no cadastro da base ou entre à mão na guia.',
+    icon: ICONE,
+  });
+  avisosDeRecusa.add(aviso);
+  aviso.on('close', () => avisosDeRecusa.delete(aviso));
+  aviso.show();
+}
+
+/** Preenchimento em curso em cada guia: o novo, ou a limpeza da sessão, encerra o anterior. */
+const preenchimentos = new WeakMap<WebContents, AbortController>();
+
+export function pararAutofill(wc: WebContents): void {
+  preenchimentos.get(wc)?.abort();
+}
+
+/** `null` com a página no meio de uma navegação: a próxima leitura resolve. */
+async function lerLogin(wc: WebContents): Promise<LeituraDoLogin | null> {
+  return (await wc
+    .executeJavaScript(scriptLerLogin(), true)
+    .catch(() => null)) as LeituraDoLogin | null;
+}
+
+/**
+ * Acompanha a tela depois do envio. Só a mensagem de recusa suspende o preenchimento: sem
+ * ela (rede, servidor fora, tela desconhecida), a senha fica sem confirmação.
+ */
+async function acompanharVeredito(
+  wc: WebContents,
+  info: InfoBaseCliente,
+  senha: string,
+  enderecoDoLogin: string,
+  hostDaBase: string,
+  parada: AbortSignal,
+): Promise<void> {
+  let saiuDoLogin = false;
+  const fim = Date.now() + JANELA_DO_VEREDITO_MS;
+  while (Date.now() < fim) {
+    await new Promise((resolver) => setTimeout(resolver, INTERVALO_DO_VEREDITO_MS));
+    if (wc.isDestroyed() || parada.aborted) return;
+    if (!paginaNoHost(wc, (host) => host === hostDaBase)) continue;
+    const leitura = await lerLogin(wc);
+    if (!leitura || wc.isDestroyed() || parada.aborted) continue;
+    const resultado = veredito(leitura, origemSemQuery(wc.getURL()) === enderecoDoLogin);
+    // Duas leituras seguidas: entre uma página e outra, o login pode ainda não ter montado.
+    const confirmado = resultado !== 'aceita' || saiuDoLogin;
+    saiuDoLogin = resultado === 'aceita';
+    if (!resultado || !confirmado) continue;
+    if (resultado === 'aceita') {
+      esquecerSenha(info.baseId);
+    } else {
+      registrarSenha(info.baseId, info.usuario, senha, 'recusada');
+      avisarSenhaRecusada(info);
+    }
+    logEvento('autofill-veredito', { baseId: info.baseId, resultado });
+    return;
+  }
+  logEvento('autofill-veredito', { baseId: info.baseId, resultado: 'sem-confirmacao' });
+}
+
 /**
  * `origin` é o da aba da base. A comparação é pelo host, não pelo origin inteiro: base
  * cadastrada em `http` que o servidor promove para `https` continua sendo a mesma base.
+ *
+ * `aposLimparSessao`: a senha só volta a ser enviada se a última entrou. A que ficou sem
+ * confirmação pode ter sido recusada com uma mensagem que o HUB não conhece, e a limpeza
+ * repetida viraria um jeito de insistir nela.
  */
 export async function tentarAutofill(
   view: WebContentsView,
   info: InfoBaseCliente,
   origin: string,
+  aposLimparSessao = false,
 ): Promise<void> {
+  pararAutofill(view.webContents);
+  const controle = new AbortController();
+  preenchimentos.set(view.webContents, controle);
+  const parada = controle.signal;
+
   if (!info.usuario || !info.temSenha) {
     logEvento('autofill-sem-cadastro', { clienteId: info.clienteId, baseId: info.baseId });
     return;
   }
 
-  const senha = await revelarSenhaBase(info.clienteId, info.baseId);
+  const senha = await revelarSenhaBase(info);
   if (!senha) {
     logEvento('autofill-sem-senha', { clienteId: info.clienteId, baseId: info.baseId });
+    return;
+  }
+
+  const situacao = situacaoDaSenha(info.baseId, info.usuario, senha);
+  if (situacao === 'recusada' || (situacao && aposLimparSessao)) {
+    logEvento('autofill-suspenso', { clienteId: info.clienteId, baseId: info.baseId, situacao });
+    if (situacao === 'recusada') avisarSenhaRecusada(info);
     return;
   }
 
@@ -241,7 +327,7 @@ export async function tentarAutofill(
 
   const intervalo = setInterval(() => {
     void (async () => {
-      if (view.webContents.isDestroyed()) {
+      if (view.webContents.isDestroyed() || parada.aborted) {
         clearInterval(intervalo);
         return;
       }
@@ -267,10 +353,15 @@ export async function tentarAutofill(
           motivo?: string;
           clicouProsseguir?: boolean;
         };
+        if (parada.aborted) return;
         if (resultado.ok && resultado.etapa === 'senha') {
           clearInterval(intervalo);
           // Senha cadastrada = login completo sem clique. Só uma submissão por aba: com
           // a senha errada, a tela mostra o erro do Sankhya em vez de repetir a tentativa.
+          const antes = await lerLogin(view.webContents);
+          if (parada.aborted) return;
+          const enderecoDoLogin = origemSemQuery(view.webContents.getURL());
+          registrarSenha(info.baseId, info.usuario, senha, 'sem-confirmacao');
           const submeteu = (await view.webContents.executeJavaScript(
             scriptSubmeterLogin(),
             true,
@@ -280,6 +371,17 @@ export async function tentarAutofill(
             baseId: info.baseId,
             submeteu,
           });
+          // Recusa que já estava na tela é de uma tentativa à mão: não diz nada desta senha.
+          if (submeteu && !antes?.recusa) {
+            void acompanharVeredito(
+              view.webContents,
+              info,
+              senha,
+              enderecoDoLogin,
+              hostDaBase,
+              parada,
+            );
+          }
         } else if (resultado.ok && resultado.etapa === 'usuario' && !preencheuUsuario) {
           preencheuUsuario = true;
           logEvento('autofill-preencheu-usuario', {

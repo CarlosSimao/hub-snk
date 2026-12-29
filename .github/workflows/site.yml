@@ -13,10 +13,13 @@ name: Site
 #
 # Os prints e o ícone da página inicial também não são copiados para `site/`: vêm de
 # `docs/img` e `desktop/assets`, para existir um arquivo só de cada.
+#
+# No pull request para a `main` roda tudo menos o `implantar`: roteiro quebrado ou link
+# quebrado aparece no PR, antes do merge, sem precisar da captura inteira na máquina.
 on:
   push:
-    branches: [main, 'teste/wiki-ci']
-    paths:
+    branches: [main]
+    paths: &caminhos
       - 'site/**'
       - 'public/**'
       - 'desktop/**'
@@ -24,27 +27,54 @@ on:
       - 'docs/img/resumo.png'
       - 'docs/img/cliente.png'
       - '.github/workflows/site.yml'
+      # O que não muda tela nenhuma: testes, scripts de empacotamento e o instalador.
+      - '!**/*.test.*'
+      - '!**/*.teste.*'
+      - '!desktop/scripts/**'
+      - '!desktop/instalador/**'
+      - '!desktop/electron-builder.yml'
+  pull_request:
+    branches: [main]
+    paths: *caminhos
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# Duas publicações seguidas não se atropelam: a mais nova espera a anterior.
-concurrency:
-  group: pages-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   # Windows porque é o sistema do usuário: a fonte (Segoe UI) e o desenho das janelas
   # saem iguais aos do aplicativo instalado.
+  #
+  # Os roteiros são divididos em partes paralelas, cada uma num runner, alternando na ordem
+  # alfabética (o 1º na parte 0, o 2º na 1...): roteiro novo entra sozinho numa parte, sem
+  # lista para manter.
   capturar:
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [0, 1, 2, 3]
+    # Push novo na mesma branch ou no mesmo PR cancela a captura que ficou velha.
+    concurrency:
+      group: site-capturar-${{ github.ref }}-${{ matrix.parte }}
+      cancel-in-progress: true
+
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+            ferramentas/captura-wiki/package-lock.json
+
+      - uses: actions/cache@v5
+        with:
+          path: ~\AppData\Local\electron\Cache
+          key: electron-${{ runner.os }}-${{ hashFiles('desktop/package-lock.json') }}
 
       - name: Instalar o backend, o desktop e o capturador
         shell: bash
@@ -57,36 +87,43 @@ jobs:
           npm --prefix desktop run build
           npm --prefix ferramentas/captura-wiki ci
 
-      - name: Gerar os prints da wiki
+      - name: Gerar os prints da wiki (parte ${{ matrix.parte }})
         shell: bash
-        run: node ferramentas/captura-wiki/capturar.mjs
+        env:
+          PARTE: ${{ matrix.parte }}
+          PARTES: ${{ strategy.job-total }}
+        run: |
+          mapfile -t roteiros < <(
+            ls ferramentas/captura-wiki/roteiros/*.mjs | xargs -n 1 basename -s .mjs |
+              awk -v parte="$PARTE" -v partes="$PARTES" '(NR - 1) % partes == parte'
+          )
+          echo "Roteiros da parte $PARTE: ${roteiros[*]}"
+          node ferramentas/captura-wiki/capturar.mjs "${roteiros[@]}"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: prints-da-wiki
+          name: prints-da-wiki-${{ matrix.parte }}
           path: site/wiki/img
           if-no-files-found: error
 
-  publicar:
+  # Separado do `implantar` para o "Re-run failed jobs" de um deploy que falhou refazer só o
+  # deploy, sem subir um segundo artefato `github-pages` na mesma execução.
+  montar:
     needs: capturar
-    # A branch de teste só gera os prints, para conferir no artefato: quem publica é a main.
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.publicacao.outputs.page_url }}
 
     steps:
       - uses: actions/checkout@v7
 
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
       - uses: actions/download-artifact@v8
         with:
-          name: prints-da-wiki
+          pattern: prints-da-wiki-*
           path: site/wiki/img
+          merge-multiple: true
 
       - name: Juntar os prints de terceiros da branch wiki-img
         run: |
@@ -101,11 +138,32 @@ jobs:
           mkdir -p site/img
           cp desktop/assets/hub-snk.png site/img/icone.png
 
-      - uses: actions/configure-pages@v6
+      # Link, âncora ou print quebrado barra a publicação.
+      - name: Conferir os links da wiki
+        run: node ferramentas/captura-wiki/verificar-links.mjs
 
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
+
+  implantar:
+    needs: montar
+    # Só a `main` publica; o pull request para no `montar`.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    # Duas publicações seguidas não se atropelam: a mais nova espera a anterior.
+    concurrency:
+      group: site-implantar
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publicacao.outputs.page_url }}
+
+    steps:
+      - uses: actions/configure-pages@v6
 
       - id: publicacao
         uses: actions/deploy-pages@v5

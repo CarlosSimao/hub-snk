@@ -22,7 +22,7 @@
         <nav>
           <a href="../#funcionalidades">Funcionalidades</a>
           <a href="./">Wiki</a>
-          <a href="../#instalacao">Baixar</a>
+          <a href="../#baixar">Baixar</a>
           <a href="https://github.com/CarlosSimao/hub-snk">GitHub</a>
         </nav>
       </div>
@@ -34,7 +34,7 @@
       <main>
         <h1>Guias e navegação</h1>
         <p class="introducao">
-          O aplicativo desktop do HUB SNK é também um navegador: o Painel, o SankhyaOm, a
+          O aplicativo desktop do HUB SNK é também um navegador: o Painel, o SankhyaOm, o
           Experience, as bases dos clientes e qualquer outro site abrem em guias na mesma janela.
           Esta página cobre a barra de guias, o menu ☰ e o que acontece com pop-ups e downloads.
           Tudo aqui é só do aplicativo, no Windows e no Ubuntu.
@@ -47,11 +47,14 @@
             <li><a href="#onde-os-links-abrem">Guia do HUB ou navegador padrão</a></li>
             <li><a href="#nova-guia">Nova guia, endereço e voltar</a></li>
             <li><a href="#fechar-e-recarregar">Fechar e recarregar guias</a></li>
+            <li><a href="#guia-que-nao-carrega">Guia que não carrega</a></li>
+            <li><a href="#hub-parou">Quando o HUB SNK para de responder</a></li>
             <li><a href="#mostrar-e-esconder-guias">Mostrar e esconder guias</a></li>
             <li><a href="#menu-do-aplicativo">Menu ☰</a></li>
             <li><a href="#pop-ups-e-sso">Pop-ups e login com Microsoft/Google</a></li>
             <li><a href="#downloads">Downloads</a></li>
             <li><a href="#flash-ruffle">Telas Flash (Ruffle)</a></li>
+            <li><a href="#inspetor-de-campos">Inspetor de campos do Sankhya</a></li>
             <li><a href="#web-connection">Sankhya Web Connection</a></li>
           </ol>
         </nav>
@@ -65,6 +68,15 @@
             <strong>Experience</strong> abre a Sankhya Experience, as duas já logadas com o seu
             Sankhya ID.
           </p>
+          <p>
+            Ao lado do nome, a guia mostra o que está acontecendo nela: um anel girando enquanto
+            carrega, um <strong>!</strong> vermelho quando a página não carregou (<a
+              href="#guia-que-nao-carrega"
+              >Guia que não carrega</a
+            >) e, no SankhyaOm ou no Experience, um ponto âmbar quando o Sankhya pede o login de
+            novo (<a href="sankhya-id.html#quando-o-login-pede-voce">Quando o login pede você</a>).
+            A barra segue o tema claro ou escuro escolhido no Painel.
+          </p>
 
           <h3>Passo a passo</h3>
           <ol class="passos">
@@ -72,7 +84,7 @@
               Clique no nome da guia, na barra do alto da janela. Pelo menu
               <strong>☰</strong>, em <strong>Guias</strong>, há também
               <strong>Ir para o Painel</strong>, <strong>Ir para o SankhyaOm</strong> e
-              <strong>Ir para a Experience</strong>.
+              <strong>Ir para o Experience</strong>.
               <figure>
                 <img
                   src="img/guias-e-navegacao/guias-fixas-01-barra.webp"
@@ -84,7 +96,21 @@
               </figure>
             </li>
             <li>
-              Na guia SankhyaOm ou Experience, o login é feito sozinho e a tela inicial abre.
+              Pelo teclado, <kbd>Tab</kbd> chega à guia que está na tela, as setas <kbd>←</kbd> e
+              <kbd>→</kbd> (e <kbd>Home</kbd>/<kbd>End</kbd>) andam entre as guias e
+              <kbd>Enter</kbd> abre a guia escolhida. Numa guia de base, de link ou nova,
+              <kbd>Delete</kbd> a fecha.
+            </li>
+            <li>
+              De dentro de qualquer página, <kbd>Ctrl</kbd>+<kbd>Tab</kbd> vai para a próxima guia e
+              <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd>, para a anterior; da última, volta à
+              primeira.
+            </li>
+            <li>
+              Na guia SankhyaOm ou Experience, com a sessão válida, a tela inicial abre sozinha; sem
+              ela, o sino pede o código (<a href="sankhya-id.html#quando-o-login-pede-voce"
+                >Quando o login pede você</a
+              >).
               <!-- print-pendente: terceiros: SankhyaOm na guia SankhyaOm -->
               <!-- print-pendente: terceiros: Experience na guia Experience -->
             </li>
@@ -93,8 +119,8 @@
           <h3>Configurações que dependem ou alteram</h3>
           <ul>
             <li>
-              <a href="configuracoes.html#sankhya-id-usuario-e-senha"
-                >Configurações › Sankhya › Usuário e Senha</a
+              <a href="configuracoes.html#sankhya-id-email-e-senha"
+                >Configurações › Sankhya › E-mail e senha</a
               >: o login automático das duas guias.
             </li>
             <li>
@@ -226,7 +252,7 @@
             <li>
               Use as setas ao lado do endereço para voltar e avançar, ou
               <kbd>Alt</kbd>+<kbd>←</kbd> e <kbd>Alt</kbd>+<kbd>→</kbd>. Elas só existem na guia
-              nova: no SankhyaOm e na Experience, voltar derrubaria a tela aberta.
+              nova: no SankhyaOm e no Experience, voltar derrubaria a tela aberta.
               <figure>
                 <img
                   src="img/guias-e-navegacao/nova-guia-03-voltar.webp"
@@ -267,10 +293,14 @@
           <h3>Passo a passo</h3>
           <ol class="passos">
             <li>
-              Para fechar, clique no <strong>×</strong> da guia. Para recarregar a guia na tela,
-              clique nas setas circulares no canto direito da barra, ou tecle
-              <kbd>Ctrl</kbd>+<kbd>R</kbd>. Sem cache: <kbd>Shift</kbd>+clique nas setas,
-              <kbd>Ctrl</kbd>+<kbd>F5</kbd> ou <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>.
+              Para fechar, clique no <strong>×</strong> da guia ou tecle <kbd>Ctrl</kbd>+<kbd
+                >W</kbd
+              >
+              com ela na tela. Para recarregar a guia na tela, clique nas setas circulares no canto
+              direito da barra, ou tecle <kbd>Ctrl</kbd>+<kbd>R</kbd>. Sem cache:
+              <kbd>Shift</kbd>+clique nas setas, <kbd>Ctrl</kbd>+<kbd>F5</kbd> ou
+              <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>. As setas giram enquanto a guia na tela
+              carrega e param quando ela termina.
               <figure>
                 <img
                   src="img/guias-e-navegacao/fechar-e-recarregar-01-botoes.webp"
@@ -296,8 +326,25 @@
             </li>
           </ol>
           <p class="nota">
+            Na guia de uma base ou de um link, o mesmo menu tem
+            <strong>Limpar sessão e recarregar</strong>: apaga os cookies, o armazenamento e o cache
+            só daquela guia e volta ao endereço dela. Uma senha que o Sankhya recusou não é enviada
+            de novo por isso.
+          </p>
+          <p class="nota">
+            Os sites abertos nas guias não usam câmera, microfone, localização nem notificação, e o
+            pedido é negado sem perguntar. Web Connection, copiar e colar e tela cheia funcionam.
+            Link que abre outro programa só funciona quando é de e-mail ou de telefone. Guia de link
+            do Google é a exceção: segue as permissões da barra de comunicação.
+          </p>
+          <p class="nota">
             Pelo menu <strong>☰</strong>, em <strong>Hub</strong>, também há
             <strong>Recarregar a guia atual</strong> e <strong>Recarregar sem cache</strong>.
+          </p>
+          <p class="nota">
+            Ao lado das setas ficam dois atalhos: o <strong>livro</strong> abre esta wiki numa guia
+            (ou volta à que já está aberta), e o <strong>?</strong> abre o
+            <strong>Reportar problema ou sugerir</strong> no Painel.
           </p>
 
           <h3>Configurações que dependem ou alteram</h3>
@@ -306,6 +353,81 @@
           <h3>Depende de</h3>
           <ul>
             <li><a href="#menu-do-aplicativo">Menu ☰</a></li>
+          </ul>
+        </section>
+
+        <section class="funcionalidade" id="guia-que-nao-carrega">
+          <h2>Guia que não carrega</h2>
+          <p>
+            Quando o endereço não responde (VPN desconectada, servidor da base fora do ar, sem
+            internet) ou a página trava, a guia mostra a página do HUB SNK com o motivo em
+            português, no lugar da tela de erro do navegador ou de uma tela branca. Vale para as
+            guias fixas, as de base e de link, as guias novas e os serviços da barra de comunicação.
+          </p>
+
+          <h3>Passo a passo</h3>
+          <ol class="passos">
+            <li>
+              A guia ganha o <strong>!</strong> vermelho ao lado do nome. Leia o motivo, resolva o
+              que ele aponta (conectar a VPN, por exemplo) e clique em
+              <strong>Tentar de novo</strong>, que volta ao endereço que falhou. O botão Recarregar
+              da barra faz o mesmo.
+              <figure>
+                <img
+                  src="img/guias-e-navegacao/guia-que-nao-carrega-01-pagina.webp"
+                  alt="Guia com o ponto de erro e a página Não foi possível carregar, com o botão Tentar de novo destacado"
+                  width="1264"
+                  height="821"
+                  loading="lazy"
+                />
+              </figure>
+            </li>
+          </ol>
+
+          <h3>Configurações que dependem ou alteram</h3>
+          <p>Nenhuma.</p>
+
+          <h3>Depende de</h3>
+          <ul>
+            <li><a href="#fechar-e-recarregar">Recarregar</a></li>
+          </ul>
+        </section>
+
+        <section class="funcionalidade" id="hub-parou">
+          <h2>Quando o HUB SNK para de responder</h2>
+          <p>
+            Se o serviço do HUB SNK que guarda o cadastro fechar sozinho, a guia Painel avisa
+            <strong>O HUB SNK parou de responder</strong>, um aviso do Windows sai uma vez e o ícone
+            da bandeja passa a dizer o mesmo ao parar o mouse em cima. O que já estava gravado
+            continua salvo. Fechar o HUB SNK pelo <strong>Sair</strong> não mostra nada disso.
+          </p>
+
+          <h3>Passo a passo</h3>
+          <ol class="passos">
+            <li>
+              Na guia Painel, clique em <strong>Reiniciar o HUB</strong> (ou no aviso do Windows,
+              que leva até ela). A página mostra <strong>Reiniciando o HUB SNK…</strong> e o Painel
+              volta sozinho em alguns segundos. Se ele não voltar, a página diz o motivo e oferece
+              reiniciar de novo.
+              <figure>
+                <img
+                  src="img/guias-e-navegacao/hub-parado-01-pagina.webp"
+                  alt="Guia Painel com o ponto de erro e a página O HUB SNK parou de responder, com o botão Reiniciar o HUB destacado"
+                  width="1264"
+                  height="821"
+                  loading="lazy"
+                />
+              </figure>
+              <!-- print-pendente: sistema: aviso do Windows "O HUB SNK parou de responder" -->
+            </li>
+          </ol>
+
+          <h3>Configurações que dependem ou alteram</h3>
+          <p>Nenhuma.</p>
+
+          <h3>Depende de</h3>
+          <ul>
+            <li><a href="bandeja.html#segundo-plano">O que continua rodando</a></li>
           </ul>
         </section>
 
@@ -370,7 +492,7 @@
           <p>
             O menu do aplicativo fica no botão <strong>☰</strong>, à esquerda da guia Painel. Tem
             quatro seções: <strong>Hub</strong> (recarregar, busca rápida, buscar na página, Flash e
-            <strong>Sair</strong>), <strong>Guias</strong> (ir para as fixas, nova guia, voltar,
+            Inspetor de campos), <strong>Guias</strong> (ir para as fixas, nova guia, voltar,
             avançar e mostrar na barra), <strong>Janela</strong> (<strong>Minimizar</strong>,
             <strong>Tela cheia</strong> e as ferramentas de desenvolvedor) e
             <strong>Ajuda</strong> (lista de atalhos, atualização e versão). Cada item mostra a
@@ -393,7 +515,9 @@
             </li>
             <li>
               Clique no item. Caixas de marcar deixam o menu aberto; os outros itens o fecham.
-              <kbd>Esc</kbd> ou um clique fora fecha sem escolher.
+              <kbd>Esc</kbd> ou um clique fora fecha sem escolher. Pelo teclado, <kbd>Enter</kbd> no
+              <strong>☰</strong> abre o menu já no primeiro item; as setas andam e
+              <kbd>Enter</kbd> escolhe.
               <figure>
                 <img
                   src="img/guias-e-navegacao/menu-do-aplicativo-02-menu.webp"
@@ -434,7 +558,8 @@
               <a href="buscas-e-atalhos.html#buscar-na-pagina">Buscar na página</a>,
               <a href="buscas-e-atalhos.html#teclas-de-atalho">lista de atalhos</a>,
               <a href="primeiros-passos.html#atualizacao-automatica">atualização</a> e
-              <a href="bandeja.html#sair">Sair</a>.
+              <a href="#inspetor-de-campos">Inspetor de campos</a>. Para encerrar, use o
+              <a href="bandeja.html#sair">Sair</a> da bandeja.
             </li>
           </ul>
         </section>
@@ -482,7 +607,8 @@
             <strong>Downloads</strong> na barra, que se mexe enquanto baixa. Ao terminar, o aviso
             <strong>Download concluído</strong> do sistema mostra o nome do arquivo; clicar nele
             abre a pasta. É o sinal de que o anexo do SankhyaOm baixou, já que a janela que ele abre
-            fecha na hora.
+            fecha na hora. Um download que falha também aparece com a lista fechada: o botão ganha
+            um ponto vermelho e um aviso no canto diz qual arquivo falhou.
           </p>
 
           <h3>Passo a passo</h3>
@@ -515,6 +641,33 @@
                 />
               </figure>
               <!-- print-pendente: sistema: Explorador de arquivos com o arquivo baixado selecionado -->
+            </li>
+            <li>
+              Se um download falhar, o aviso <strong>O download falhou</strong> aparece no canto com
+              o nome do arquivo, e o botão <strong>Downloads</strong> fica com o ponto vermelho até
+              você abrir a lista.
+              <figure>
+                <img
+                  src="img/guias-e-navegacao/downloads-03-falhou.webp"
+                  alt="Botão Downloads com o ponto vermelho e o aviso O download falhou destacados"
+                  width="1264"
+                  height="821"
+                  loading="lazy"
+                />
+              </figure>
+            </li>
+            <li>
+              Na lista, a linha do arquivo diz até onde ele chegou. Clique em
+              <strong>Tentar de novo</strong> para baixar outra vez.
+              <figure>
+                <img
+                  src="img/guias-e-navegacao/downloads-04-tentar-de-novo.webp"
+                  alt="Lista de downloads com o arquivo que falhou e o botão Tentar de novo destacados"
+                  width="1264"
+                  height="821"
+                  loading="lazy"
+                />
+              </figure>
             </li>
           </ol>
 
@@ -576,6 +729,97 @@
           </ul>
         </section>
 
+        <section class="funcionalidade" id="inspetor-de-campos">
+          <h2>Inspetor de campos do Sankhya</h2>
+          <p>
+            Mostra de qual tabela e coluna vem cada campo das telas do SankhyaOm e das telas de
+            addon: descrição, tipo, referência de chave estrangeira, campo de ligação, instância,
+            resourceID e a lista de opções do campo. Vale nas guias SankhyaOm e de base e nas
+            janelas abertas por elas. Só lê, com a sessão e as permissões de quem está logado. Vem
+            desligado.
+          </p>
+
+          <h3>Passo a passo</h3>
+          <ol class="passos">
+            <li>
+              Clique no menu <strong>☰</strong> e, em <strong>Hub</strong>, marque
+              <strong>Inspetor de campos do Sankhya</strong>.
+              <figure>
+                <img
+                  src="img/guias-e-navegacao/inspetor-de-campos-01-caixa.webp"
+                  alt="Caixa Inspetor de campos do Sankhya destacada no menu"
+                  width="1264"
+                  height="821"
+                  loading="lazy"
+                />
+              </figure>
+            </li>
+            <li>
+              Abra a tela. Ligar vale na hora, também para as telas já abertas. Ao desligar, o item
+              do clique direito some na hora, e o Inspetor sai das telas abertas quando a guia é
+              recarregada.
+            </li>
+            <li>
+              Clique com o botão direito num campo do formulário, numa coluna da grade ou em
+              qualquer ponto da tela e escolha <strong>Sankhya: tabela/campo</strong>. Os botões do
+              painel copiam <code>TABELA.CAMPO</code>, a tabela, o campo, a instância, a lista de
+              opções e um <code>CASE</code> pronto para o SQL. <kbd>Esc</kbd> fecha o painel.
+              <!-- print-pendente: terceiros: painel do Inspetor sobre a tela de Parceiros -->
+            </li>
+            <li>
+              Para ver o nome físico de todos os campos de uma vez, marque também
+              <strong>Raio-x dos campos</strong> no mesmo menu. Verde é campo da tabela, azul é
+              campo de ligação e cinza é campo calculado; clicar na etiqueta copia
+              <code>TABELA.COLUNA</code>. Muda na hora, sem recarregar.
+              <!-- print-pendente: terceiros: Raio-x sobre a grade de Parceiros -->
+            </li>
+            <li>
+              Para ver as triggers da tabela e os objetos que dependem dela (views, procedures,
+              functions, packages e triggers de outras tabelas), marque
+              <strong>Objetos do banco no Inspetor</strong>. Funciona no Oracle e no SQL Server.
+            </li>
+          </ol>
+          <p>
+            O que a tela não traz (a tabela pela instância, a descrição do campo, a lista de opções
+            completa e os objetos do banco) é consultado no dicionário de dados, só com
+            <code>SELECT</code>, e exige acesso à tela DbExplorer. Sem ele, o painel avisa e mostra
+            só o que a própria tela carregou.
+          </p>
+          <p>
+            Nas telas Flex (abertas pelo Ruffle) não dá para saber o campo clicado: a tela é
+            desenhada numa área só. O clique direito abre a lista dos campos que a tela pediu ao
+            Sankhya, agrupados por entidade, com tabela, tipo, referência e opções. Digite na busca
+            o nome que aparece na tela e clique no campo para copiar <code>TABELA.CAMPO</code>. A
+            lista só fica pronta depois que a tela termina de abrir; tela aberta antes de ligar o
+            Inspetor precisa ser fechada e aberta de novo. Com o Inspetor ligado, o menu do Ruffle
+            no clique direito dá lugar ao do HUB.
+          </p>
+
+          <h3>Configurações que dependem ou alteram</h3>
+          <ul>
+            <li>
+              <a href="configuracoes.html#outras-inspetor"
+                >☰ › Hub › Inspetor de campos do Sankhya</a
+              >: desligado por padrão.
+            </li>
+            <li>
+              <a href="configuracoes.html#outras-inspetor-raio-x">☰ › Hub › Raio-x dos campos</a> e
+              <a href="configuracoes.html#outras-inspetor-objetos"
+                >☰ › Hub › Objetos do banco no Inspetor</a
+              >: aparecem com o Inspetor ligado e abrem sempre desmarcadas.
+            </li>
+          </ul>
+
+          <h3>Depende de</h3>
+          <ul>
+            <li>
+              <a href="#guias-fixas">Guia SankhyaOm</a> ou a guia da
+              <a href="bases.html#abrir-base">base</a>
+            </li>
+            <li><a href="#fechar-e-recarregar">Recarregar a guia</a></li>
+          </ul>
+        </section>
+
         <section class="funcionalidade" id="web-connection">
           <h2>Sankhya Web Connection</h2>
           <p>
@@ -602,14 +846,19 @@
               </figure>
             </li>
             <li>
-              Desligado, clique no <strong>W</strong>. Ele fica amarelo e pisca enquanto o programa
-              sobe, o que leva alguns segundos, e fica verde quando ele responde. Se não responder
-              em 1 minuto, um aviso diz isso.
+              Parado, clique no <strong>W</strong>. Ele fica amarelo e pisca enquanto o programa
+              sobe (com as animações do Windows desligadas, fica sublinhado em vez de piscar), o que
+              leva alguns segundos, e fica verde quando ele responde. Se não responder em 1 minuto,
+              um aviso diz isso.
             </li>
             <li>
               Na primeira vez, se o Web Connection não estiver na pasta em que o instalador dele o
               coloca no Windows (<code>Sankhya web\Sankhya_web_connectionx64</code>, na sua pasta de
-              usuário), o HUB SNK pede o executável que o inicia. A escolha fica guardada.
+              usuário), o HUB SNK pede o executável que o inicia. A escolha fica guardada. Se você
+              ainda não o instalou, cancele a escolha e clique em
+              <strong>Baixar na Central de Downloads da Sankhya</strong>, no aviso: o site abre no
+              navegador padrão, e o instalador fica em <strong>Navegadores</strong> ›
+              <strong>Web Connection</strong> (o site pede o seu login).
               <!-- print-pendente: sistema: seletor de arquivo pedindo o executável do Web Connection -->
             </li>
           </ol>

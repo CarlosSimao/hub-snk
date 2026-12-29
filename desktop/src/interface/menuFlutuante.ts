@@ -20,6 +20,8 @@ interface ItemDoMenu {
   rotulo: string;
   marcado: boolean;
   atalho: string;
+  /** Opção que só vale com a de cima marcada: aparece recuada debaixo dela. */
+  recuado: boolean;
 }
 
 type ObterMenu = () => Menu | null;
@@ -32,6 +34,9 @@ const FUNDO_TRANSPARENTE = '#00000000';
  * com foco, e com o menu aberto o foco é dele.
  */
 export const ID_DO_MENU_EDITAR = 'editar';
+
+/** Id de item do menu nativo que o menu flutuante desenha recuado, como dependente do anterior. */
+export const PREFIXO_DE_ITEM_RECUADO = 'recuado:';
 
 const TECLA_DE_COMANDO = process.platform === 'darwin' ? 'Cmd+' : 'Ctrl+';
 
@@ -57,6 +62,7 @@ function itensDoMenu(menu: Menu, prefixo = ''): ItemDoMenu[] {
         rotulo: item.label,
         marcado: false,
         atalho: '',
+        recuado: false,
       };
       return [titulo, ...itensDoMenu(item.submenu, id)];
     }
@@ -67,6 +73,7 @@ function itensDoMenu(menu: Menu, prefixo = ''): ItemDoMenu[] {
         rotulo: item.label,
         marcado: item.checked,
         atalho: atalhoLegivel(item.accelerator),
+        recuado: item.id?.startsWith(PREFIXO_DE_ITEM_RECUADO) ?? false,
       },
     ];
   });
@@ -88,6 +95,8 @@ export class MenuFlutuante {
   #camada: WebContentsView | null = null;
   #obterMenu: ObterMenu | null = null;
   #posicao = { x: 0, y: 0 };
+  /** Aberto pelo teclado: o foco vai para o primeiro item, e as setas andam dali. */
+  #focarPrimeiro = false;
 
   constructor(janela: BrowserWindow) {
     this.#janela = janela;
@@ -102,9 +111,10 @@ export class MenuFlutuante {
    * `obterMenu` é chamado de novo a cada caixa marcada: o menu do aplicativo é
    * reconstruído quando uma guia muda, então o objeto de antes já não vale.
    */
-  abrir(obterMenu: ObterMenu, x: number, y: number): void {
+  abrir(obterMenu: ObterMenu, x: number, y: number, porTeclado = false): void {
     this.#obterMenu = obterMenu;
     this.#posicao = { x: Math.round(x), y: Math.round(y) };
+    this.#focarPrimeiro = porTeclado;
     const camada = this.#camada ?? this.#criarCamada();
     const [largura, altura] = this.#janela.getContentSize();
     // Readicionar leva a camada para o topo, acima de guia ou painel abertos depois dela.
@@ -121,6 +131,8 @@ export class MenuFlutuante {
     if (!this.#camada?.getVisible()) return;
     this.#camada.setVisible(false);
     this.#obterMenu = null;
+    // O foco volta para a barra, no botão que abriu o menu: quem usa o teclado não se perde.
+    this.#janela.webContents.focus();
   }
 
   /** Caixa de marcar mantém o menu aberto; o resto fecha antes de executar. */
@@ -164,6 +176,7 @@ export class MenuFlutuante {
     if (!menu || !camada) return;
     camada.webContents.send('menuFlutuante:mostrar', {
       itens: itensDoMenu(menu),
+      focarPrimeiro: this.#focarPrimeiro,
       ...this.#posicao,
     });
   }

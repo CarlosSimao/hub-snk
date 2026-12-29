@@ -18,16 +18,24 @@ export const EXPERIENCE_URL =
   process.env['SANKHYA_EXPERIENCE_URL'] ?? 'https://experience.sankhya.com.br/';
 
 /**
- * Workspace do SankhyaOm: é para onde o login aceito leva. A senha é pedida na própria
- * `/mge/`, então sair da tela de login não aparece na URL de outro jeito.
+ * Workspace do SankhyaOm: é para onde o login aceito leva. Chegar nele é a prova de que o
+ * login pelo Sankhya Pass terminou.
  */
 export const URL_WORKSPACE_ERP = new URL('system.jsp', ERP_URL).href;
+
+/**
+ * O SankhyaOm entra pelo Sankhya Pass (Keycloak): ele pede o e-mail e passa a conta ao
+ * Google. O HUB SNK digita só o e-mail; a tela do Google é sempre do usuário.
+ */
+export const HOST_SANKHYA_PASS = 'pass.snk.services';
+export const URL_REALM_SANKHYA_PASS = `https://${HOST_SANKHYA_PASS}/realms/sankhya-pass/`;
+export const HOST_LOGIN_GOOGLE = 'accounts.google.com';
 
 /** Domínios cujos cookies confirmam o login no ERP — nunca saem do processo. */
 export const DOMINIOS_ERP = ['sankhya.com.br'];
 
 /**
- * Onde o login do SankhyaOm e da Experience acontece (skw, login e experience, todos sob
+ * Onde o login do SankhyaOm e do Experience acontece (skw, login e experience, todos sob
  * `sankhya.com.br`), mais os hosts de `ERP_URL` e `EXPERIENCE_URL` quando sobrescritos.
  * O preenchimento automático só entrega a credencial do cofre a uma página desses hosts.
  */
@@ -50,10 +58,21 @@ export const PARTICAO = 'persist:sankhya-hub-desktop';
 
 /**
  * Partição das guias avulsas do `+`: persistente como a de um navegador, mas nunca a do
- * Sankhya — um site qualquer aberto ali não pode ver o cookie do ERP nem o token da
+ * Sankhya — um site qualquer aberto ali não pode ver o cookie do ERP nem o token do
  * Experience.
  */
 export const PARTICAO_AVULSA = 'persist:hub-navegacao-avulsa';
+
+/** Vault da Sankhya, de onde o formulário do banco da base busca a credencial. */
+export const VAULT_URL = (
+  process.env['SANKHYA_VAULT_URL'] ?? 'https://vault-external.sankhyacloud.com.br'
+).replace(/\/$/, '');
+
+/**
+ * Partição da janela de login do Vault. Sem `persist:` de propósito: a interface do Vault
+ * guarda o token no `localStorage`, e numa partição persistente ele iria para o disco.
+ */
+export const PARTICAO_VAULT = 'hub-vault';
 
 /** Página com que toda guia avulsa abre. */
 export const URL_INICIAL_AVULSA = 'https://www.google.com/';
@@ -98,7 +117,7 @@ const INTERVALO_FEED_GMAIL_MS = 60_000;
  * os dois. Nenhuma delas é a `PARTICAO` das guias — o cookie pessoal do Google não chega
  * ao Sankhya, e o do Sankhya não chega ao Google.
  */
-const PARTICAO_GOOGLE = 'persist:hub-google';
+export const PARTICAO_GOOGLE = 'persist:hub-google';
 
 export const SERVICOS_COMUNICACAO: Record<ServicoComunicacao, DefinicaoServicoComunicacao> = {
   whatsapp: {
@@ -172,10 +191,13 @@ export const LARGURA_MINIMA_PAINEL_COMUNICACAO = 480;
  * Sem handler, o Electron concede qualquer permissão pedida. Só o que os três serviços
  * usam: notificação de mensagem, microfone/câmera (áudio do WhatsApp, chamada do Chat),
  * cópia para a área de transferência, tela cheia de vídeo e tela acesa durante a reunião.
+ * `display-capture` é a apresentação do Meet: negada aqui, o seletor de tela nem abre e o
+ * Meet pede permissão. Quem escolhe o que compartilhar continua sendo o seletor do HUB.
  */
 export const PERMISSOES_COMUNICACAO: ReadonlySet<string> = new Set([
   'notifications',
   'media',
+  'display-capture',
   'clipboard-sanitized-write',
   'fullscreen',
   'screen-wake-lock',

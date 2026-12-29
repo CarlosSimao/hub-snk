@@ -1,5 +1,5 @@
 /**
- * Cliente do shell para o backend: empurra a sessão da Experience capturada na aba
+ * Cliente do shell para o backend: empurra a sessão do Experience capturada na aba
  * (ver sessions.ts) para `Credenciais`/`SessaoDoDesktop` do lado do backend, e limpa
  * no logout real — ver src/rotas/rotasSankhya.ts (`POST`/`DELETE /api/sankhya/desktop/sessao/:sistema`).
  * Usa o mesmo token do bridge (mesma direção de confiança, ver bridgeServer.ts).
@@ -45,6 +45,32 @@ export function avisarLoginAutomaticoSuspenso(desde: string): Promise<boolean> {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ desde }),
+  });
+}
+
+/** Login pedido sem o Sankhya ID salvo: o backend avisa uma vez por sistema. */
+export function avisarSankhyaIdAusente(sistema: string): Promise<boolean> {
+  return chamar('/api/sistema/sankhya-id-ausente', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ sistema }),
+  });
+}
+
+/**
+ * Entrar no sistema só anda com o usuário (código, Google, sessão vencida). `desde`
+ * identifica o pedido: o backend não repete a notificação do mesmo.
+ */
+export function avisarSankhyaPrecisaDoUsuario(pedido: {
+  sistema: string;
+  motivo: string;
+  desde: string;
+}): Promise<boolean> {
+  const { sistema, motivo, desde } = pedido;
+  return chamar('/api/sistema/sankhya-precisa-do-usuario', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ sistema, motivo, desde }),
   });
 }
 

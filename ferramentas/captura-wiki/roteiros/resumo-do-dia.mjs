@@ -30,8 +30,11 @@ function hojeAs(hora, minuto = 0) {
   return data.toISOString();
 }
 
-/** A versão seguinte à do repositório: o aviso sempre mostra uma versão "nova". */
-function proximaVersao() {
+/**
+ * A versão seguinte à do repositório: o aviso sempre mostra uma versão "nova". Também usada
+ * pelo vídeo da aba Seu dia (`ferramentas/captura-videos`).
+ */
+export function proximaVersao() {
   const pacote = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url)));
   const [maior, menor] = pacote.version.split('.').map(Number);
   return `${maior}.${menor + 1}.0`;
@@ -110,7 +113,7 @@ function notificacoes() {
       origem: 'agenda',
       tag: 'OS',
       chave: `agenda:${diaLocal()}:${EVENTO_SEM_TAREFA}`,
-      titulo: 'Agenda sem tarefa na Experience',
+      titulo: 'Agenda sem tarefa no Experience',
       mensagem: `${PARCEIRO_SEM_TAREFA} (hoje, 13:30–17:30): nenhuma tarefa nem OS no dia.`,
       criadaEm: hojeAs(7, 30),
       lida: false,
@@ -264,7 +267,7 @@ export async function roteiro({ painel, print }) {
     destacando: [agenda.locator('[aria-label="Abrir na Agenda"]').first()],
   });
 
-  // Selo "Sem tarefa na Experience"
+  // Selo "Sem tarefa no Experience"
   await print('sem-tarefa-01-selo', { destacando: [agenda.locator('.selo-situacao.erro')] });
 
   // Lembretes de hoje
@@ -288,7 +291,7 @@ export async function roteiro({ painel, print }) {
   await repositorios.scrollIntoViewIfNeeded();
   await print('repositorios-01-secao', { destacando: [repositorios] });
   const abrirNoCliente = repositorios.locator('[aria-label="Abrir no cliente"]').first();
-  // A aba Git do cliente, aberta pela seta, mostra o caminho local do clone, que no
+  // A aba Diretórios do cliente, aberta pela seta, mostra o caminho local do clone, que no
   // capturador fica na pasta temporária do usuário da máquina: fica sem print.
   await print('repositorios-02-abrir', { destacando: [abrirNoCliente] });
 

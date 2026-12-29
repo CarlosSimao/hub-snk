@@ -22,7 +22,7 @@
         <nav>
           <a href="../#funcionalidades">Funcionalidades</a>
           <a href="./">Wiki</a>
-          <a href="../#instalacao">Baixar</a>
+          <a href="../#baixar">Baixar</a>
           <a href="https://github.com/CarlosSimao/hub-snk">GitHub</a>
         </nav>
       </div>
@@ -49,6 +49,7 @@
             <li><a href="#abrir-base">Abrir a base com login automático</a></li>
             <li><a href="#situacao">Situação, uptime e versão da base</a></li>
             <li><a href="#vincular-banco">Vincular banco de dados</a></li>
+            <li><a href="#buscar-no-vault">Buscar o banco no Vault</a></li>
             <li><a href="#copiar-dados-do-banco">Copiar os dados do banco</a></li>
           </ol>
         </nav>
@@ -138,7 +139,8 @@
             <li>
               Na janela <strong>Cadastrar base</strong>, preencha a <strong>URL</strong>, escolha o
               <strong>Tipo de base</strong> e, se quiser, o <strong>Usuário (opcional)</strong> e a
-              <strong>Senha (opcional)</strong>.
+              <strong>Senha (opcional)</strong>. Se a URL tiver a palavra <strong>teste</strong>, o
+              tipo já muda para <strong>Teste</strong> sozinho.
               <figure>
                 <img
                   src="img/bases/cadastrar-02-formulario.webp"
@@ -329,6 +331,17 @@
             são preenchidos sozinhos, inclusive no login em duas etapas. Se a guia daquela base já
             estiver aberta, ela só vem para a frente. Com os links abrindo no navegador padrão, a
             base abre lá, sem preenchimento.
+          </p>
+          <p>
+            Com a mesma base cadastrada para dois usuários, cada um abre na própria guia, com a
+            própria sessão, e o nome da guia leva o usuário. Dá para usar os dois ao mesmo tempo. Se
+            você trocar o usuário em <strong>Editar base</strong>, o próximo clique abre outra guia,
+            sem a sessão do usuário antigo. Trocar só a senha mantém a guia.
+          </p>
+          <p>
+            Se o Sankhya recusar a senha, o aviso <strong>Senha recusada</strong> aparece no Windows
+            e o HUB SNK não a envia de novo, para não bloquear o usuário. Corrija a senha em
+            <strong>Editar base</strong> ou entre à mão na guia.
           </p>
 
           <h3>Passo a passo</h3>
@@ -540,9 +553,90 @@
               É usado por: <a href="clientes.html#compartilhar-bases">Compartilhar bases</a>,
               <a href="importar-e-exportar.html#exportar-cadastros">Exportar cadastros</a> e o
               <a href="repositorios-git.html#mcp-do-repositorio"
-                ><code>.sankhya-mcp.env</code> do repositório</a
+                ><code>.sankhya-mcp.env</code> do diretório</a
               >.
             </li>
+          </ul>
+        </section>
+
+        <section class="funcionalidade" id="buscar-no-vault">
+          <h2>Buscar o banco no Vault</h2>
+          <p>
+            Preenche a janela do banco com a credencial guardada no Vault da Sankhya, sem digitar.
+            Nada é gravado até você clicar em <strong>Salvar</strong>: os campos chegam preenchidos
+            para conferir. O Vault guarda bancos Oracle por service name, então o
+            <strong>SGBD</strong> vem Oracle e a <strong>Identificação</strong>, Service Name.
+          </p>
+
+          <h3>Passo a passo</h3>
+          <ol class="passos">
+            <li>
+              Abra a janela do banco pelo botão de banco da base e clique em
+              <strong>Buscar no Vault</strong>, no rodapé.
+              <figure>
+                <img
+                  src="img/bases/vault-01-botao.webp"
+                  alt="Botão Buscar no Vault destacado no rodapé da janela do banco"
+                  width="1264"
+                  height="821"
+                  loading="lazy"
+                />
+              </figure>
+            </li>
+            <li>
+              Na primeira vez desde que o HUB SNK abriu, aparece a janela
+              <strong>Entrar no Vault</strong>, com a tela de login do próprio Vault. Entre com o
+              Google ali; senha e confirmação em duas etapas ficam com você. A janela fecha sozinha
+              quando o login termina. Até fechar o HUB SNK, o Vault não pede o login de novo.
+              <!-- print-pendente: terceiros: tela de login do Vault na janela Entrar no Vault -->
+            </li>
+            <li>
+              Confira a <strong>Pasta no Vault</strong>, que já vem com a pasta mais parecida com o
+              nome do cliente, e o <strong>Ambiente</strong>: <code>prd</code> para base de
+              produção, <code>tst</code> para base de teste; nos outros tipos, escolha você. Clique
+              em <strong>Preencher</strong>.
+              <figure>
+                <img
+                  src="img/bases/vault-02-pasta.webp"
+                  alt="Pasta no Vault, Ambiente e Preencher destacados no topo da janela do banco"
+                  width="1264"
+                  height="821"
+                  loading="lazy"
+                />
+              </figure>
+            </li>
+            <li>
+              Confira os campos preenchidos e clique em <strong>Salvar</strong>. Se o segredo não
+              existir no Vault ou faltar algum campo nele, a janela mostra o erro e não preenche
+              nada.
+              <figure>
+                <img
+                  src="img/bases/vault-03-preenchido.webp"
+                  alt="Janela do banco preenchida com os dados do Vault e o botão Salvar destacado"
+                  width="1264"
+                  height="821"
+                  loading="lazy"
+                />
+              </figure>
+            </li>
+          </ol>
+          <p class="nota">
+            O acesso ao Vault fica só na memória do aplicativo enquanto ele está aberto: não vai
+            para o disco, para o log nem para o backup. O botão só aparece no aplicativo desktop.
+          </p>
+
+          <h3>Configurações que dependem ou alteram</h3>
+          <ul>
+            <li>
+              <a href="configuracoes.html#acessos-terceiro">Acessos › Terceiro</a>: marcado, o botão
+              some.
+            </li>
+          </ul>
+
+          <h3>Depende de</h3>
+          <ul>
+            <li><a href="#vincular-banco">Vincular banco de dados</a></li>
+            <li>Acesso ao Vault da Sankhya com a sua conta Google.</li>
           </ul>
         </section>
 

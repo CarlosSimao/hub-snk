@@ -55,7 +55,7 @@ cadastro.
     "experiencePersonId": "123456",
     "sankhyaOmCodUsu": "4817",
     "perfil": "consultor",
-    "funcionalidadesOcultas": ["cliente.repositorios", "autosync", "cliente.autosync"],
+    "funcionalidadesOcultas": ["cliente.git", "autosync", "cliente.autosync"],
     "terceiro": false,
     "smtp": {
       "host": "smtp.office365.com",
@@ -103,16 +103,19 @@ cada repositório, com a pasta como argumento. Vazio desliga o botão.
 `funcionalidadesOcultas` são os acessos de **Configurações › Acessos**. A lista
 guarda o que está **oculto**: uma funcionalidade criada numa versão futura já
 nasce visível. Os valores aceitos são `local`, `agenda`, `os`, `contatos` e
-`autosync` (abas do menu principal; `autosync` é a aba Git), `lembretes` (o botão
+`autosync` (abas do menu principal; `autosync` é a aba Git AutoSync), `lembretes` (o botão
 Lembretes do painel de notificações), `cliente.bases`, `cliente.repositorios` (a aba
-Git do cliente), `cliente.projetos`, `cliente.agenda`, `cliente.os` e
-`cliente.contatos` (abas do cadastro do cliente) e `cliente.autosync` (a seção
-AutoSync da aba Git do cliente). Arquivo sem `perfil` vale `desenvolvedor`, com nada
+Diretórios do cliente, só a aba), `cliente.projetos`, `cliente.agenda`, `cliente.os` e
+`cliente.contatos` (abas do cadastro do cliente), `cliente.git` (os recursos de Git:
+selo e situação, filtro e bolinhas, indicador do topo, repositórios com pendência do
+Resumo e da busca rápida, aba MCP, assistente do repositório e os botões de terminal,
+IDE, assistente e MCP de cada diretório) e `cliente.autosync` (a seção AutoSync da aba
+Diretórios do cliente). Arquivo sem `perfil` vale `desenvolvedor`, com nada
 oculto; com `perfil` e sem a lista, vale o preset do perfil. Valor desconhecido na
 lista é descartado na leitura.
 
 `terceiro` é a caixa **Terceiro** da aba Acessos: `true` oculta, por cima de
-`funcionalidadesOcultas`, o que depende do SankhyaOm e da Experience, sem alterar
+`funcionalidadesOcultas`, o que depende do SankhyaOm e do Experience, sem alterar
 a lista. Arquivo sem o campo vale `false`.
 
 `boasVindasConcluidas` diz se o assistente de boas-vindas já foi concluído. Arquivo
@@ -121,12 +124,12 @@ sem o campo vale `true` quando tem `perfil` (quem já escolheu não é incomodad
 
 `sankhyaOmCodUsu` é o `CODUSU` digitado em **Configurações › Sankhya**, que
 recorta a Agenda de Recursos para os seus eventos. `experiencePersonId` é o
-`person_id` da Experience, gravado sozinho ao capturar a sessão e nunca digitado;
+`person_id` do Experience, gravado sozinho ao capturar a sessão e nunca digitado;
 vazio, a aba OS não tem de quem buscar as OS.
 
 `smtp` é o servidor dos e-mails das notificações, com a senha em texto puro;
 `seguranca` é `ssl`, `starttls` ou `nenhuma`, e host vazio desliga o e-mail.
-`alertaDaAgenda` liga o aviso de evento da agenda sem tarefa nem OS na Experience,
+`alertaDaAgenda` liga o aviso de evento da agenda sem tarefa nem OS no Experience,
 conferido a cada `intervaloHoras` (inteiro, de 1 a 24), voltando `diasUteisRetroativos`
 dias úteis (0 a 10; arquivo de antes do campo vale 0, desligado). `diasParaGerencia` é o
 dia útil de atraso em que o e-mail do evento pausa até o usuário decidir (0, o padrão,
@@ -325,9 +328,12 @@ O conteúdo de `clientes`:
 ]
 ```
 
-Repositório não tem nome gravado: a tela mostra a pasta do `caminhoLocal` ou, sem
-clone, o último trecho da URL. O cadastro exige o `caminhoLocal`; ele só falta em
-repositório gravado por versão anterior, quando o campo ainda era opcional.
+Cada item de `repositorios` é um diretório da aba **Diretórios**, com ou sem Git. Não
+tem nome gravado: a tela mostra a pasta do `caminhoLocal` ou, sem ele, o último trecho
+da URL. O cadastro exige o `caminhoLocal`; ele só falta em repositório gravado por
+versão anterior, quando o campo ainda era opcional. A `url` e a `branchPrincipal` são
+opcionais: pasta sem Git, ou sem remoto http/https, fica sem URL; sem branch informada
+nem achada no `origin/HEAD`, fica sem branch principal.
 
 Clientes gravados antes de anotações, bases, repositórios e links existirem são
 carregados com essas listas vazias. O `nome` que versões anteriores gravavam em

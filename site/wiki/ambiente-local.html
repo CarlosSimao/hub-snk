@@ -22,7 +22,7 @@
         <nav>
           <a href="../#funcionalidades">Funcionalidades</a>
           <a href="./">Wiki</a>
-          <a href="../#instalacao">Baixar</a>
+          <a href="../#baixar">Baixar</a>
           <a href="https://github.com/CarlosSimao/hub-snk">GitHub</a>
         </nav>
       </div>
@@ -56,6 +56,7 @@
             <li><a href="#editar-e-excluir-banco">Ver senha, editar e excluir banco</a></li>
             <li><a href="#ligar-e-parar-banco">Ligar, reiniciar e parar o banco</a></li>
             <li><a href="#situacao-do-banco">Situação e uptime do banco</a></li>
+            <li><a href="#criar-em-container">Criar base e banco em container</a></li>
           </ol>
         </nav>
 
@@ -132,8 +133,9 @@
           <h2>Cadastrar base local (WildFly)</h2>
           <p>
             Registra uma base Sankhya instalada num WildFly da sua máquina, com nome (até 120
-            caracteres), pasta do WildFly e porta HTTP (de 1 a 65535). Os três campos são
-            obrigatórios.
+            caracteres), pasta do WildFly e porta HTTP (de 1 a 65535), todos obrigatórios. O
+            <strong>User</strong> e a <strong>Password</strong> são opcionais: com eles, o SankhyaOm
+            da base entra sozinho ao abrir.
           </p>
 
           <h3>Passo a passo</h3>
@@ -154,8 +156,10 @@
             </li>
             <li>
               Na janela <strong>Cadastrar base</strong>, preencha o <strong>Nome</strong>, o
-              <strong>Caminho do WildFly</strong> e a <strong>Port</strong>. O botão de pasta ao
-              lado do caminho abre o seletor de pastas do sistema; o campo continua editável.
+              <strong>Caminho do WildFly</strong> e a <strong>Port</strong> e, se quiser o login
+              automático, o <strong>User</strong> e a <strong>Password</strong> do SankhyaOm. O
+              botão de pasta ao lado do caminho abre o seletor de pastas do sistema; o campo
+              continua editável.
               <!-- print-pendente: sistema: seletor de pasta do Windows -->
               <figure>
                 <img
@@ -336,8 +340,10 @@
           <h2>Abrir o SankhyaOm local</h2>
           <p>
             Abre <code>http://localhost:&lt;porta&gt;/mge</code> da base. No aplicativo desktop, o
-            endereço da própria máquina abre numa guia do HUB SNK chamada
-            <strong>Local · localhost:&lt;porta&gt;</strong>, sem preenchimento de login. No
+            endereço abre numa guia do HUB SNK com o nome da base e, se ela tiver
+            <strong>User</strong> e <strong>Password</strong> gravados, o login é preenchido e
+            enviado sozinho, como nas bases de cliente. Endereço da máquina que não é de nenhuma
+            base abre como <strong>Local · localhost:&lt;porta&gt;</strong>, sem login. No
             navegador, abre numa aba nova.
           </p>
 
@@ -457,9 +463,10 @@
               </figure>
             </li>
             <li>
-              Na janela <strong>Banco de dados do MCP Claude</strong>, o subtítulo diz se o arquivo
-              foi lido ou será criado. Para não digitar, escolha um banco local na lista e clique em
-              <strong>Importar</strong>: os campos são preenchidos, mas nada é gravado ainda.
+              Na janela <strong>Configurações MCP Sankhya Schema</strong>, o subtítulo diz se o
+              arquivo foi lido ou será criado. Para não digitar, escolha um banco local na lista e
+              clique em <strong>Importar</strong>: os campos são preenchidos, mas nada é gravado
+              ainda.
               <figure>
                 <img
                   src="img/ambiente-local/mcp-da-base-02-importar.webp"
@@ -499,8 +506,8 @@
             <li><a href="#cadastrar-banco">Cadastrar banco local</a>, origem do Importar.</li>
             <li>
               É lido pelo <a href="mcp.html#sankhya-schema">sankhya-schema-mcp</a>. O mesmo arquivo,
-              para repositório de cliente, está em
-              <a href="repositorios-git.html#mcp-do-repositorio">Repositórios Git</a>.
+              para diretório de cliente, está em
+              <a href="repositorios-git.html#mcp-do-repositorio">Diretórios</a>.
             </li>
           </ul>
         </section>
@@ -509,12 +516,19 @@
           <h2>Situação e uptime da base</h2>
           <p>
             Cada base tem um selo de situação: <strong>Operacional</strong> quando o WildFly está de
-            pé e <code>/mge/</code> responde,
-            <strong>Serviço ativo, HTTP não responde</strong> quando só o serviço está de pé, e
-            <strong>Serviço parado</strong>. Até a primeira resposta, o selo diz
-            <strong>Verificando…</strong>. Com a base no ar, a linha mostra a
-            <strong>Versão</strong> da plataforma. Embaixo do selo, o gráfico de uptime tem uma
-            barra por conferência, da mais antiga à esquerda, em verde, amarelo ou vermelho.
+            pé e <code>/mge/</code> responde, <strong>Não responde</strong> quando só o serviço está
+            de pé, e <strong>Parado</strong>. Até a primeira resposta, o selo diz
+            <strong>Verificando…</strong>; enquanto Iniciar, Parar ou Reiniciar roda, diz
+            <strong>Iniciando…</strong>, <strong>Parando…</strong> ou
+            <strong>Reiniciando…</strong> até o serviço subir ou parar, e um aviso confirma o fim.
+            Durante Iniciar e Reiniciar, <strong>Parar</strong> continua disponível. Se a
+            conferência falhar, o selo diz <strong>Não foi possível verificar</strong>, com
+            <strong>Tentar de novo</strong> ao lado e o último estado conhecido ao passar o mouse. A
+            hora da conferência também aparece ao passar o mouse; passado o intervalo da execução
+            automática sem conferência nova, o selo avisa <strong>desatualizado desde</strong> a
+            última. Com a base no ar, a linha mostra a <strong>Versão</strong> da plataforma.
+            Embaixo do selo, o gráfico de uptime tem uma barra por conferência, da mais antiga à
+            esquerda, em verde, amarelo ou vermelho.
           </p>
 
           <h3>Passo a passo</h3>
@@ -577,9 +591,9 @@
         <section class="funcionalidade" id="cadastrar-banco">
           <h2>Cadastrar banco local (Docker)</h2>
           <p>
-            Registra um banco Oracle que roda num container Docker da sua máquina: nome do
-            container, host, porta, service name, usuário e senha, todos obrigatórios. A porta já
-            vem com 1521.
+            Registra um banco Oracle ou SQL Server que roda num container Docker da sua máquina:
+            nome do container, host, porta, service name (no SQL Server, o database), usuário e
+            senha, todos obrigatórios. A porta já vem com 1521.
           </p>
 
           <h3>Passo a passo</h3>
@@ -643,7 +657,9 @@
           <p>
             A linha do banco mostra <code>host:porta/serviço</code> e o usuário com a senha
             mascarada, com botões para mostrar e copiar a senha. Dali também se altera os dados de
-            conexão ou se tira o banco do cadastro. Excluir não apaga o container.
+            conexão ou se tira o banco do cadastro. Excluir não apaga o container, a não ser no
+            banco <a href="#criar-em-container">criado em container pelo HUB SNK</a>, em que a
+            confirmação oferece apagar também.
           </p>
 
           <h3>Passo a passo</h3>
@@ -788,10 +804,10 @@
           <h2>Situação e uptime do banco</h2>
           <p>
             O selo do banco diz <strong>Operacional</strong> quando o login com o usuário e a senha
-            cadastrados funciona dentro do container,
-            <strong>Container ativo, banco não responde</strong> quando o container está de pé mas o
-            login falha, e <strong>Container parado</strong>. O gráfico de uptime funciona como o da
-            base: uma barra por conferência, com data, hora e situação ao passar o mouse.
+            cadastrados funciona dentro do container, <strong>Não responde</strong> quando o
+            container está de pé mas o login falha, e <strong>Parado</strong> com o container
+            parado. O gráfico de uptime funciona como o da base: uma barra por conferência, com
+            data, hora e situação ao passar o mouse.
           </p>
 
           <h3>Passo a passo</h3>
@@ -834,6 +850,87 @@
           <ul>
             <li><a href="#visao-geral">Tela Local</a></li>
             <li><a href="clientes.html#atualizacao-automatica">Atualização automática</a></li>
+          </ul>
+        </section>
+
+        <section class="funcionalidade" id="criar-em-container">
+          <h2>Criar base e banco em container</h2>
+          <p>
+            Sobe uma base local nova no Docker, sem instalar nada à mão: o WildFly, o banco (Oracle
+            11g XE ou SQL Server 2019) ou os dois, já com a base modelo do Sankhya. Cada container
+            criado entra sozinho na lista, pronto para ligar, parar e acompanhar como os demais. Na
+            primeira vez, as imagens somam até 2,5 GB de download.
+          </p>
+          <p>
+            Precisa do Docker Desktop instalado; sem ele, a janela mostra o link para baixar. Ainda
+            não funciona no Mac, porque as imagens são só para processadores Intel/AMD.
+          </p>
+
+          <h3>Passo a passo</h3>
+          <ol class="passos">
+            <li>
+              Na seção <strong>Bases</strong> ou <strong>Bancos de dados</strong>, clique na caixa
+              (<strong>Criar em container</strong>).
+              <figure>
+                <img
+                  src="img/ambiente-local/criar-em-container-01-botao.webp"
+                  alt="Botão Criar em container destacado"
+                  width="1264"
+                  height="821"
+                  loading="lazy"
+                />
+              </figure>
+            </li>
+            <li>
+              Dê um <strong>Nome</strong> (vira o prefixo dos containers, como
+              <code>dev436-wildfly</code>) e marque o que criar. Deixe a <strong>Port</strong> em
+              branco para o HUB SNK escolher a primeira livre. Só com o WildFly, escolha em
+              <strong>Banco para o WPM</strong> qual banco cadastrado ele vai usar.
+              <figure>
+                <img
+                  src="img/ambiente-local/criar-em-container-02-formulario.webp"
+                  alt="Janela Criar em container preenchida"
+                  width="1264"
+                  height="821"
+                  loading="lazy"
+                />
+              </figure>
+            </li>
+            <li>
+              Clique em <strong>Criar</strong>. A janela mostra o que o Docker está fazendo. A
+              primeira subida do banco pode levar até 30 minutos; dá para fechar a janela, a criação
+              continua e o sino avisa quando terminar.
+            </li>
+            <li>
+              No fim, a janela mostra os dados de conexão do banco e, se criou o WildFly, abre o WPM
+              numa guia. No WPM (senha inicial <code>admin</code>), configure o banco com esses
+              dados e instale o Sankhya OM. A senha do SYS do Oracle aparece só aqui: anote.
+              <figure>
+                <img
+                  src="img/ambiente-local/criar-em-container-03-pronto.webp"
+                  alt="Janela com os dados para configurar o banco no WPM"
+                  width="1264"
+                  height="821"
+                  loading="lazy"
+                />
+              </figure>
+            </li>
+          </ol>
+          <p>
+            Ao excluir uma base ou um banco criados aqui, a confirmação traz
+            <strong>Apagar também o container e os dados</strong>. Sem marcar, só sai do cadastro.
+          </p>
+
+          <h3>Configurações que dependem ou alteram</h3>
+          <p>Nenhuma.</p>
+
+          <h3>Depende de</h3>
+          <ul>
+            <li><a href="#visao-geral">Tela Local</a></li>
+            <li>
+              <a href="lembretes-e-notificacoes.html">Notificações</a>, para o aviso de criação
+              terminada
+            </li>
           </ul>
         </section>
       </main>

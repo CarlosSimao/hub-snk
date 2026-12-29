@@ -1,7 +1,7 @@
 /**
- * Cofre do Sankhya ID (um usuário e uma senha, que valem para o SankhyaOm e para a
- * Experience) e das sessões capturadas de cada um dos dois, cifrado com o `safeStorage`
- * do Electron (DPAPI no Windows).
+ * Cofre do Sankhya ID (o e-mail, que vale para o SankhyaOm e para o Experience, e a senha,
+ * que só o Experience usa: o SankhyaOm entra pelo Google) e das sessões capturadas de cada
+ * um dos dois, cifrado com o `safeStorage` do Electron (DPAPI no Windows).
  *
  * O valor decriptado nasce e morre dentro do processo do shell, e só sai pela ponte em
  * `127.0.0.1`, protegida por token.
@@ -10,7 +10,12 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, join } from 'node:path';
 import { app, safeStorage } from 'electron';
 import { logEvento } from '../log';
-import { identificacaoDoCofreAntigo, type IdentificacaoGravada } from './migracaoDoCofre';
+import {
+  identificacaoDoCofreAntigo,
+  revisarContadorGravando,
+  REVISAO_DO_CONTADOR_DE_LOGIN,
+  type IdentificacaoGravada,
+} from './migracaoDoCofre';
 
 export const SISTEMAS = ['sankhya-erp', 'sankhya-experience'] as const;
 export type Sistema = (typeof SISTEMAS)[number];
@@ -37,7 +42,7 @@ export interface SegredoCredencial extends StatusCredencial {
   senha: string;
   /** Cookies serializados como cabeçalho `Cookie` — o ERP legado autentica por eles. */
   sessao: string;
-  /** JWT do `localStorage` — é o que a API da Experience aceita. */
+  /** JWT do `localStorage` — é o que a API do Experience aceita. */
   token: string;
   expira: string;
 }
@@ -56,6 +61,7 @@ interface SessaoGravada {
 type CofreGravado = {
   id?: IdentificacaoGravada;
   tentativasDeLogin?: TentativasDeLogin;
+  revisaoDoContador?: number;
 } & Partial<Record<Sistema, SessaoGravada & { usuario?: string; senha?: string }>>;
 
 /** Senhas que o login automático enviou desde o último login confirmado. */
@@ -69,7 +75,7 @@ const ARQUIVO = join(app.getPath('userData'), 'credenciais.json');
 
 /*
  * Com a senha trocada fora do HUB SNK, as janelas ocultas e o login automático das guias
- * repetiriam a senha antiga — a cada consulta da Agenda, a cada renovação do token da
+ * repetiriam a senha antiga — a cada consulta da Agenda, a cada renovação do token do
  * Experience — até o Sankhya bloquear a conta. Depois deste tanto de senhas enviadas sem
  * login confirmado, o login automático para até a senha ser regravada.
  *
@@ -85,7 +91,7 @@ let suspensaoAvisada = '';
 
 export const MENSAGEM_DE_LOGIN_SUSPENSO =
   `login automático suspenso: ${LIMITE_DE_TENTATIVAS_DE_LOGIN} tentativas seguidas sem ` +
-  'sucesso com a senha salva — confira usuário e senha no Sankhya ID e salve de novo';
+  'sucesso com a senha do Experience — confira a senha no Sankhya ID e clique em Conectar';
 // O roteiro da wiki (`ferramentas/captura-wiki/roteiros/sankhya-id.mjs`) repete este texto.
 
 function tentativasGravadas(): TentativasDeLogin {
@@ -177,7 +183,7 @@ function decifrar(valor: string): string {
 }
 
 /**
- * Cofre de antes do Sankhya ID: o login do SankhyaOm (ou, sem ele, o da Experience) vira o
+ * Cofre de antes do Sankhya ID: o login do SankhyaOm (ou, sem ele, o do Experience) vira o
  * Sankhya ID, e as entradas ficam só com a sessão capturada. Grava na hora, para a
  * migração acontecer uma vez só.
  */
@@ -197,8 +203,27 @@ function migrarCofreAntigo(cofre: CofreGravado): CofreGravado {
   return migrado;
 }
 
+/** Grava só quando a revisão muda o cofre: `ler()` roda a cada consulta de credencial. */
+function revisarContador(cofre: CofreGravado): CofreGravado {
+  return revisarContadorGravando(
+    cofre,
+    (revisto) => {
+      gravarArquivo(revisto);
+      logEvento('cofre-contador-revisto', {
+        tentativas: cofre.tentativasDeLogin?.quantidade ?? 0,
+      });
+    },
+    (erro) => logEvento('cofre-contador-nao-gravado', { erro: String(erro) }),
+  );
+}
+
+/** A revisão do contador fica fora do `try`: falhar ao gravá-la não é cofre ilegível. */
 function ler(): CofreGravado {
   if (!existsSync(ARQUIVO)) return {};
+  return revisarContador(lerSemRevisar());
+}
+
+function lerSemRevisar(): CofreGravado {
   try {
     return migrarCofreAntigo(JSON.parse(readFileSync(ARQUIVO, 'utf8')) as CofreGravado);
   } catch {
@@ -219,18 +244,22 @@ function ler(): CofreGravado {
 /**
  * Grava ao lado e renomeia por cima: uma queda no meio da escrita deixa o cofre
  * anterior intacto, em vez de um arquivo pela metade que apagaria as duas credenciais.
+ *
+ * Toda gravação sai com a revisão do contador: o que esta versão conta não é zerado de novo
+ * pela revisão na leitura seguinte.
  */
 function gravarArquivo(cofre: CofreGravado): void {
   mkdirSync(dirname(ARQUIVO), { recursive: true });
   const temporario = `${ARQUIVO}.tmp`;
-  writeFileSync(temporario, JSON.stringify(cofre, null, 2), 'utf8');
+  const revisto = { ...cofre, revisaoDoContador: REVISAO_DO_CONTADOR_DE_LOGIN };
+  writeFileSync(temporario, JSON.stringify(revisto, null, 2), 'utf8');
   renameSync(temporario, ARQUIVO);
 }
 
 function statusDoId(id: IdentificacaoGravada | undefined): StatusDoSankhyaId {
   return {
     usuario: id?.usuario ?? '',
-    definido: Boolean(id?.senha),
+    definido: Boolean(id?.usuario),
     aviso: id?.aviso ?? '',
   };
 }
@@ -239,7 +268,9 @@ function statusDe(cofre: CofreGravado, sistema: Sistema): StatusCredencial {
   const entrada = cofre[sistema];
   return {
     ...statusDoId(cofre.id),
-    // Para a Experience o que vale é o token; para o ERP legado, o cookie.
+    // O SankhyaOm entra só com o e-mail; o Experience precisa também da senha.
+    definido: Boolean(cofre.id?.usuario && (sistema === 'sankhya-erp' || cofre.id.senha)),
+    // Para o Experience o que vale é o token; para o ERP legado, o cookie.
     sessaoCapturada: Boolean(entrada?.token || entrada?.sessao),
     sessaoExpiraEm: entrada?.expira ?? '',
   };
@@ -266,7 +297,7 @@ export function gravar(usuario: string, senha: string): StatusDoSankhyaId {
   return statusDoId(cofre.id);
 }
 
-/** Guarda a sessão capturada (cookies do ERP ou JWT da Experience), sem tocar na senha. */
+/** Guarda a sessão capturada (cookies do ERP ou JWT do Experience), sem tocar na senha. */
 export function gravarSessao(
   sistema: Sistema,
   dados: { sessao?: string; token?: string; expira?: string },

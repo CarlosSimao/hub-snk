@@ -24,6 +24,8 @@ import { atalhoLegivel } from './menuFlutuante';
 const ARQUIVO_DO_AVISO_DA_BANDEJA = 'aviso-da-bandeja-exibido';
 
 export interface AcoesDaBandeja {
+  /** Dica inicial do ícone: o nome do app, ou o estado do HUB quando ele parou. */
+  dica: string;
   mostrarJanela(): void;
   abrirBusca(): void;
   situacaoDoAtalhoGlobal(): SituacaoDoAtalhoGlobal;
@@ -104,7 +106,7 @@ function fixarMenuNoLinux(bandeja: Tray, acoes: AcoesDaBandeja): void {
 
 export function criarBandeja(acoes: AcoesDaBandeja): Tray {
   const bandeja = new Tray(ICONE_DA_BANDEJA);
-  bandeja.setToolTip(app.getName());
+  bandeja.setToolTip(acoes.dica);
   // No Mac o clique esquerdo no ícone abre o menu, como no Linux: é a convenção da barra.
   if (process.platform !== 'win32') {
     fixarMenuNoLinux(bandeja, acoes);

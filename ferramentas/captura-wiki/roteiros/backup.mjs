@@ -11,7 +11,7 @@ import { join } from 'node:path';
 
 const HORA_MS = 3_600_000;
 const PASTA_DO_BACKUP = 'D:\\Backups\\HUB SNK';
-const CONTA = 'ana.souza@consultoria.example';
+export const CONTA = 'ana.souza@consultoria.example';
 const ERRO_DO_BACKUP = 'o disco D: não está conectado.';
 
 /** A notificação que uma falha do backup automático deixa no sino. */
@@ -45,7 +45,7 @@ export function semear(pastaDeDados) {
   );
 }
 
-function criarSimulacao() {
+export function criarSimulacao() {
   const agora = Date.now();
   const desconectado = {
     configurado: true,
@@ -275,7 +275,7 @@ export async function roteiro({ painel, print }) {
   await fecharAvisos();
   await painel.click('#btn-cancelar-configuracao');
 
-  // Sem a sessão da Experience, as OS do Resumo dariam erro atrás do painel do sino.
+  // Sem a sessão do Experience, as OS do Resumo dariam erro atrás do painel do sino.
   await painel.route('**/api/os/consultar', (rota) =>
     rota.fulfill({ json: { itens: [], buscadoEm: new Date().toISOString() } }),
   );

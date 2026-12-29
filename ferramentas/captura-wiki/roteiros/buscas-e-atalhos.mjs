@@ -128,7 +128,7 @@ async function tirarTeclasDaJanelaPrincipal(aplicativo) {
 }
 
 /** Nada de programa de verdade: pasta, terminal, IDE e seletor de arquivo só respondem. */
-async function simularAcoesDoSistema(painel) {
+export async function simularAcoesDoSistema(painel) {
   await painel.route('**/api/atalhos/*/abrir', (rota) => rota.fulfill({ status: 204 }));
   await painel.route('**/api/atalhos/selecionar-executavel', (rota) =>
     rota.fulfill({ status: 204 }),

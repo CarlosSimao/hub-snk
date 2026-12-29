@@ -16,10 +16,75 @@ import { requisicaoVeioDoShell } from './seguranca/autenticacaoDoShell.ts';
 import { PonteDoDesktopIndisponivelError } from '../sankhya/ponteDoDesktop.ts';
 
 const MENSAGEM_DO_LOGIN_SUSPENSO =
-  'O HUB SNK parou de entrar sozinho no SankhyaOm e na Experience depois de 2 tentativas ' +
-  'sem sucesso com a senha salva, para não bloquear o seu Sankhya ID. Se chegou e-mail de ' +
-  'desbloqueio do Sankhya ID, desbloqueie pelo e-mail. Depois confira usuário e senha em ' +
-  'Configurações › Sankhya e salve de novo.';
+  'O HUB SNK parou de entrar sozinho no Experience depois de 2 tentativas sem sucesso com a ' +
+  'senha salva, para não bloquear o seu Sankhya ID. Se chegou e-mail de desbloqueio do ' +
+  'Sankhya ID, desbloqueie pelo e-mail. Depois confira a senha em Configurações › Sankhya ID ' +
+  'e clique em Conectar.';
+
+/**
+ * O painel reconhece o pedido por este prefixo, seguido de `<sistema>:<desde>`, e põe o
+ * botão Entrar na notificação.
+ */
+export const PREFIXO_DO_PEDIDO_DE_LOGIN = 'sankhya-precisa-do-usuario:';
+
+const SISTEMAS_DO_PEDIDO = ['sankhya-erp', 'sankhya-experience'] as const;
+const MOTIVOS_DO_PEDIDO = ['codigo', 'google', 'vencida'] as const;
+type SistemaDoPedido = (typeof SISTEMAS_DO_PEDIDO)[number];
+type MotivoDoPedido = (typeof MOTIVOS_DO_PEDIDO)[number];
+
+const ENTRAR_NO_SANKHYA_OM =
+  'Clique em Entrar: na janela que abrir, faça o login do Google e digite o código do app ' +
+  'autenticador. Até lá, a Agenda, as ocorrências e as solicitações não são consultadas.';
+const ENTRAR_NO_EXPERIENCE =
+  'Clique em Entrar: na janela que abrir, o HUB SNK preenche o e-mail e a senha, e você ' +
+  'digita o código que o Sankhya ID mandou por e-mail. Até lá, as OS não são consultadas.';
+
+const AVISO_DO_PEDIDO: Record<
+  SistemaDoPedido,
+  Record<MotivoDoPedido, { titulo: string; mensagem: string }>
+> = {
+  'sankhya-erp': {
+    codigo: {
+      titulo: 'SankhyaOm pede o código do app autenticador',
+      mensagem: ENTRAR_NO_SANKHYA_OM,
+    },
+    google: { titulo: 'SankhyaOm pede o login do Google', mensagem: ENTRAR_NO_SANKHYA_OM },
+    vencida: { titulo: 'A sessão do SankhyaOm venceu', mensagem: ENTRAR_NO_SANKHYA_OM },
+  },
+  'sankhya-experience': {
+    codigo: {
+      titulo: 'Experience pede o código enviado por e-mail',
+      mensagem: ENTRAR_NO_EXPERIENCE,
+    },
+    google: { titulo: 'Experience pede o login', mensagem: ENTRAR_NO_EXPERIENCE },
+    vencida: { titulo: 'A sessão do Experience venceu', mensagem: ENTRAR_NO_EXPERIENCE },
+  },
+};
+
+export const PREFIXO_DO_SANKHYA_ID_AUSENTE = 'sankhya-id-ausente:';
+
+const AVISO_DO_SANKHYA_ID_AUSENTE: Record<SistemaDoPedido, { titulo: string; mensagem: string }> = {
+  'sankhya-erp': {
+    titulo: 'Configure o Sankhya ID',
+    mensagem:
+      'O HUB SNK precisou entrar no SankhyaOm e não há e-mail salvo. Em Configurações › ' +
+      'Sankhya, informe o e-mail e clique em Entrar com Google.',
+  },
+  'sankhya-experience': {
+    titulo: 'Configure o Sankhya ID',
+    mensagem:
+      'O HUB SNK precisou entrar no Experience e não há e-mail e senha salvos. Em ' +
+      'Configurações › Sankhya, informe o e-mail e a senha e clique em Conectar.',
+  },
+};
+
+const esquemaDoSankhyaIdAusente = z.object({ sistema: z.enum(SISTEMAS_DO_PEDIDO) });
+
+const esquemaDoPedidoDeLogin = z.object({
+  sistema: z.enum(SISTEMAS_DO_PEDIDO),
+  motivo: z.enum(MOTIVOS_DO_PEDIDO),
+  desde: z.string().trim().min(1),
+});
 
 const TAMANHO_MAXIMO_DO_CAMINHO = 400;
 const QUANTIDADE_MAXIMA_DE_PASTAS_VARRIDAS = 20;
@@ -139,6 +204,57 @@ export function registrarRotasDeSistema(
       return resposta.status(204).send();
     },
   );
+
+  /*
+   * Todo login novo no SankhyaOm (Google e código do app autenticador) e no Experience
+   * (código por e-mail) passa pelo usuário, e o shell nunca faz o segundo fator. Quando o
+   * login para nele, o sino (e o aviso do Windows) pede o login, com o botão que abre a
+   * janela para isso. `desde` identifica o pedido: as guias e as janelas que param juntas
+   * não o repetem.
+   */
+  /*
+   * Login pedido sem o Sankhya ID salvo: o shell não abre janela nenhuma, só pede, uma vez
+   * por sistema (a chave não tem data), que ele seja configurado.
+   */
+  servidor.post('/api/sistema/sankhya-id-ausente', async (requisicao, resposta) => {
+    if (!requisicaoVeioDoShell(requisicao, resposta, encerramento.arquivoTokenDoDesktop)) {
+      return resposta;
+    }
+    const pedido = esquemaDoSankhyaIdAusente.safeParse(requisicao.body);
+    if (!pedido.success) {
+      return resposta.status(400).send({ mensagem: 'Informe o sistema.' });
+    }
+
+    const { sistema } = pedido.data;
+    await encerramento.emitirNotificacao?.({
+      origem: 'sistema',
+      chave: `${PREFIXO_DO_SANKHYA_ID_AUSENTE}${sistema}`,
+      ...AVISO_DO_SANKHYA_ID_AUSENTE[sistema],
+      enviarEmail: false,
+    });
+    return resposta.status(204).send();
+  });
+
+  servidor.post('/api/sistema/sankhya-precisa-do-usuario', async (requisicao, resposta) => {
+    if (!requisicaoVeioDoShell(requisicao, resposta, encerramento.arquivoTokenDoDesktop)) {
+      return resposta;
+    }
+    const pedido = esquemaDoPedidoDeLogin.safeParse(requisicao.body);
+    if (!pedido.success) {
+      return resposta
+        .status(400)
+        .send({ mensagem: 'Informe o sistema, o motivo e desde, o início do pedido.' });
+    }
+
+    const { sistema, motivo, desde } = pedido.data;
+    await encerramento.emitirNotificacao?.({
+      origem: 'sistema',
+      chave: `${PREFIXO_DO_PEDIDO_DE_LOGIN}${sistema}:${desde}`,
+      ...AVISO_DO_PEDIDO[sistema][motivo],
+      enviarEmail: false,
+    });
+    return resposta.status(204).send();
+  });
 
   /*
    * Separada da rota acima de propósito: a versão instalada é leitura local e

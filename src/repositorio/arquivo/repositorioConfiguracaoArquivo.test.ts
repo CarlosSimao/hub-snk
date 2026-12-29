@@ -270,7 +270,7 @@ describe('RepositorioConfiguracaoArquivo — acessos', () => {
 
     assert.equal(configuracao.perfil, 'analista');
     assert.deepEqual(configuracao.funcionalidadesOcultas, [
-      'cliente.repositorios',
+      'cliente.git',
       'autosync',
       'cliente.autosync',
       'agenda.solicitacoes',
@@ -336,6 +336,75 @@ describe('RepositorioConfiguracaoArquivo — acessos', () => {
     repositorio.descartarCache();
     await writeFile(caminhoDoArquivo(), listaDaVersaoAnterior('desenvolvedor'), 'utf8');
     assert.deepEqual((await repositorio.ler()).funcionalidadesOcultas, ['kanban']);
+  });
+
+  it('consultor de antes do cliente.git passa a ver Diretórios e fica sem o Git, uma vez só', async () => {
+    await writeFile(
+      caminhoDoArquivo(),
+      JSON.stringify({
+        versaoDoEsquema: VERSAO_ATUAL_DO_ESQUEMA,
+        configuracao: {
+          perfil: 'consultor',
+          funcionalidadesOcultas: ['cliente.repositorios', 'autosync', 'cliente.autosync'],
+          funcionalidadesConhecidas: [
+            'local',
+            'cliente.repositorios',
+            'autosync',
+            'cliente.autosync',
+            'agenda.solicitacoes',
+          ],
+        },
+      }),
+      'utf8',
+    );
+
+    const migrada = await repositorio.ler();
+    assert.deepEqual(migrada.funcionalidadesOcultas, [
+      'autosync',
+      'cliente.autosync',
+      'cliente.git',
+    ]);
+
+    // O usuário oculta Diretórios de novo: gravado com as conhecidas atuais, não volta a aparecer.
+    await repositorio.salvar({
+      ...CONFIGURACAO_SEM_ACESSOS,
+      perfil: 'consultor',
+      funcionalidadesOcultas: [...migrada.funcionalidadesOcultas, 'cliente.repositorios'],
+    });
+    repositorio.descartarCache();
+    assert.ok((await repositorio.ler()).funcionalidadesOcultas.includes('cliente.repositorios'));
+  });
+
+  it('consultor de antes do cliente.git que mostrava a aba Git continua vendo o Git', async () => {
+    await writeFile(
+      caminhoDoArquivo(),
+      JSON.stringify({
+        versaoDoEsquema: VERSAO_ATUAL_DO_ESQUEMA,
+        configuracao: { perfil: 'consultor', funcionalidadesOcultas: ['autosync'] },
+      }),
+      'utf8',
+    );
+
+    assert.deepEqual((await repositorio.ler()).funcionalidadesOcultas, [
+      'autosync',
+      'agenda.solicitacoes',
+    ]);
+  });
+
+  it('desenvolvedor de antes do cliente.git que ocultava a aba Git fica sem Diretórios e sem Git', async () => {
+    await writeFile(
+      caminhoDoArquivo(),
+      JSON.stringify({
+        versaoDoEsquema: VERSAO_ATUAL_DO_ESQUEMA,
+        configuracao: { perfil: 'desenvolvedor', funcionalidadesOcultas: ['cliente.repositorios'] },
+      }),
+      'utf8',
+    );
+
+    assert.deepEqual((await repositorio.ler()).funcionalidadesOcultas, [
+      'cliente.repositorios',
+      'cliente.git',
+    ]);
   });
 
   it('funcionalidade nova que o usuário voltou a mostrar não é ocultada de novo', async () => {
@@ -563,7 +632,7 @@ describe('RepositorioConfiguracaoArquivo — boas-vindas', () => {
     assert.equal(configuracao.perfil, 'gerente-de-projeto');
     assert.equal(configuracao.terceiro, true);
     assert.deepEqual(configuracao.funcionalidadesOcultas, [
-      'cliente.repositorios',
+      'cliente.git',
       'local',
       'autosync',
       'cliente.autosync',

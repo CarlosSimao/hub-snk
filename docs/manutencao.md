@@ -190,7 +190,7 @@ que já existe.
   sessão continua depois de reiniciar o aplicativo. A janela de Credenciais
   Sankhya mostra a senha salva.
 - A Agenda de Recursos e as negociações (FAP) do parceiro chegam pela janela
-  oculta, com o login de verdade no ERP, e a aba OS lista as OS da Experience.
+  oculta, com o login de verdade no ERP, e a aba OS lista as OS do Experience.
 - A guia de uma base de cliente preenche o usuário, avança para a senha e entra
   sozinha.
 - Bases e bancos locais (WildFly e Docker) ligam, param e mostram o log ao vivo.
@@ -203,7 +203,7 @@ que já existe.
   pelas ocorrências, `Esc` fecha, e trocar de guia fecha a barra.
 - Git AutoSync, com um repositório de teste com remoto: a aba **Git AutoSync** do menu mostra a
   versão e a tarefa do Agendador; salvar um horário muda a tarefa; **Adicionar ao Git
-  AutoSync** na aba Git do cliente muda o `targets` do
+  AutoSync** na aba Diretórios do cliente muda o `targets` do
   `%USERPROFILE%\.git-autosync\config.json`; **Sincronizar** faz commit e push de
   verdade; o histórico e o log aparecem. Um push rejeitado (commit novo no remoto)
   mostra o bloco **Como resolver**, e **Abrir terminal na pasta** abre o terminal ali.
@@ -320,24 +320,25 @@ conectar e abrir na agenda uma DS cujo solicitante tenha gestor no diretório.
 
 ## Relato de problema
 
-Configurações › Sobre › **Reportar problema ou sugerir** envia o relato ao serviço de
-suporte do HUB SNK (`src/suporte/`, `src/rotas/rotasSuporte.ts`,
-`public/js/relatoDeProblema.js`), onde ele vira uma issue privada no GitHub, visível só ao
-mantenedor. É o único ponto do aplicativo que manda dado do usuário para fora da máquina.
+Configurações › Sobre › **Reportar problema ou sugerir** (ou o botão **?** da barra de
+guias) envia o relato ao serviço de suporte do HUB SNK (`src/suporte/`,
+`src/rotas/rotasSuporte.ts`, `public/js/relatoDeProblema.js`), onde ele vira uma issue
+privada no GitHub, visível só ao mantenedor. É o único ponto do aplicativo que manda dado
+do usuário para fora da máquina.
 
 A cópia no Google Drive, quando ligada, manda os dados para a conta do próprio usuário,
 e não para o mantenedor.
 
 O que segue no relato, e só quando o usuário clica em Enviar:
 
-| Dado                            | Observação                                                                                                                       |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Tipo e texto                    | O que ele escreveu.                                                                                                              |
-| E-mail                          | Só se ele preencher.                                                                                                             |
-| Dados técnicos                  | Versão do HUB SNK, do Windows, arquitetura e perfil.                                                                             |
-| Nome, empresa e time            | Obrigatórios, preenchidos em Configurações › Geral. Seguem em `context` (`usuario`, `empresa`, `time`) e na prévia.              |
-| Identificador da instalação     | UUID aleatório, criado no primeiro relato em `%APPDATA%\HUB SNK\suporte`. Sozinho, não identifica a pessoa; nunca viaja sozinho. |
-| Log de diagnóstico (se marcado) | Os últimos 512 KB do `desktop.log` e do `backend.log`, mascarados e compactados.                                                 |
+| Dado                            | Observação                                                                                                                             |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Tipo e texto                    | O que ele escreveu.                                                                                                                    |
+| E-mail                          | Só se ele preencher.                                                                                                                   |
+| Dados técnicos                  | Versão do HUB SNK, do Windows, arquitetura e perfil.                                                                                   |
+| Nome, empresa e time            | Obrigatórios, preenchidos em Configurações › Geral. Seguem em `context` (`usuario`, `empresa`, `time`) e na prévia.                    |
+| Identificador da instalação     | UUID aleatório, criado no primeiro relato em `%APPDATA%\HUB SNK\suporte`. Sozinho, não identifica a pessoa; nunca viaja sozinho.       |
+| Log de diagnóstico (se marcado) | Os arquivos do `desktop.log` e do `backend.log`, girados (`.3` a `.1`) e atuais, até 20 MB de texto por log, mascarados e compactados. |
 
 O envio exige os três campos de identificação: sem nome, empresa ou time em
 Configurações, a tela e a rota `POST /api/suporte/relatos` recusam o relato (`400`) e
@@ -353,11 +354,18 @@ Sem rede, o relato fica em `%APPDATA%\HUB SNK\suporte\relatos-pendentes` e é re
 abertura seguinte, com o mesmo identificador, então não é registrado duas vezes. O
 suporte limita os envios por instalação e por IP.
 
-O endereço de destino é fixo no código (`src/configuracao.ts`). `HUB_ENDERECO_DO_SUPORTE`
-troca o destino para testar sem enviar nada de verdade.
+O destino padrão é o serviço de suporte do HUB SNK
+(`https://hub-snk-suporte.carlos-snuk.workers.dev/api/relatos`, em
+`ENDERECO_DO_SUPORTE_PADRAO`, `src/configuracao.ts`). A variável `HUB_ENDERECO_DO_SUPORTE`
+aponta outro destino, para testar ou para homologação. Se o serviço for criado sem
+endereço, `GET /api/suporte/situacao` responde `{ "disponivel": false }`, o diálogo avisa
+que o envio está desativado e `POST /api/suporte/relatos` responde `503` sem enviar nem
+guardar nada.
 
 Os dois logs passam a ser **rotacionados** na abertura do aplicativo: acima de 5 MB o
-arquivo vira `.1` (até `.3`) e um novo começa.
+arquivo vira `.1` (até `.3`) e um novo começa. O relato leva os girados também: é neles
+que fica o que veio antes de reiniciar o aplicativo ou o computador. Passou do teto, o
+trecho mais antigo é cortado primeiro. Um relato com o log completo tem cerca de 2,5 MB.
 
 ## Publicando uma versão
 
@@ -375,7 +383,8 @@ passa por branch e pull request, e a tag nasce depois do merge.
    ```
 
 3. Mova o conteúdo de `## [Não publicado]` do `CHANGELOG.md` para uma seção com o
-   número e a data da versão, e atualize os links do rodapé do arquivo.
+   número e a data da versão, e atualize os links do rodapé do arquivo. Essa seção vira
+   as notas da release sozinha: não é preciso editá-las à mão depois.
 
 4. Suba o número na raiz **e** no `desktop/`, sem deixar o npm criar commit nem
    tag. O instalador leva a versão do `desktop/package.json`, e o workflow de
@@ -389,7 +398,9 @@ passa por branch e pull request, e a tag nasce depois do merge.
 
 5. Gere o instalador com o número novo e passe pelo
    [roteiro de teste de release](#roteiro-de-teste-de-release). Depois, commite,
-   abra o pull request e mergeie com o CI verde:
+   abra o pull request e mergeie com o `CI` e o `Site` verdes. O `Site` do PR captura
+   todos os prints da wiki e confere os links: na sua máquina, capture só as páginas
+   cuja tela mudou (veja [Ao publicar uma versão nova](wiki.md#ao-publicar-uma-versão-nova)).
 
    ```bash
    git commit -am "chore(release): v1.2.0"
@@ -410,8 +421,14 @@ um commit que o merge deixa fora da `main` — a release sairia de um código qu
 não é o publicado.
 
 A tag dispara o workflow `Distribuição`, que monta o instalador
-`HUB-SNK-Setup-<versão>.exe`, cria a release se ela ainda não existir e o anexa.
-Não é preciso rodar `gh release create` à mão. Tag com hífen sai como pre-release (veja
+`HUB-SNK-Setup-<versão>.exe`, o `.deb` e o `.dmg`, confere que o `CI` do mesmo commit
+terminou verde (espera até ~20 min se ainda estiver rodando; vermelho ou sem run barra a
+release), cria a release se ela ainda não existir e anexa os pacotes. As notas da release
+são a seção da versão no `CHANGELOG.md`; sem a seção, ficam as notas geradas dos PRs.
+Não é preciso rodar `gh release create` nem `gh release edit` à mão. Se o `CI` ainda não
+tinha terminado, "Re-run failed jobs" refaz só a publicação.
+
+Tag com hífen sai como pre-release (veja
 [Regra de versão](#regra-de-versão)); a release que já existia antes da tag mantém o
 que estiver marcado nela.
 

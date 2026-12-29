@@ -29,13 +29,18 @@ function situacaoCom(pendencias: PendenciaGit[]): SituacaoGit {
   };
 }
 
-function montar(avisoLigado: boolean, pendencias: PendenciaGit[]) {
+function montar(avisoLigado: boolean, pendencias: PendenciaGit[], ocultas: string[] = []) {
   const emitidas: DadosDeNotificacao[] = [];
   const consultados: string[] = [];
   const verificador = new VerificadorDeSincroniaGit({
     clientes: { listar: async () => [cliente] },
     configuracao: {
-      ler: async () => ({ avisoDaBranchPrincipal: avisoLigado, tempoLimiteSegundos: 5 }) as never,
+      ler: async () =>
+        ({
+          avisoDaBranchPrincipal: avisoLigado,
+          tempoLimiteSegundos: 5,
+          funcionalidadesOcultas: ocultas,
+        }) as never,
     },
     consultarRemotos: async (repositorios) => {
       consultados.push(...repositorios.map((repositorio) => repositorio.caminhoLocal));
@@ -74,6 +79,15 @@ describe('VerificadorDeSincroniaGit', () => {
 
     await verificador.conferir();
 
+    assert.deepEqual(emitidas, []);
+  });
+
+  it('com o Git oculto em Acessos, não faz fetch nem avisa', async () => {
+    const { verificador, emitidas, consultados } = montar(true, [ATRAS], ['cliente.git']);
+
+    await verificador.conferir();
+
+    assert.deepEqual(consultados, []);
     assert.deepEqual(emitidas, []);
   });
 

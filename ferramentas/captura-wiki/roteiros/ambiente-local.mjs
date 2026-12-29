@@ -27,14 +27,14 @@ const AMOSTRAS_INICIAIS = 24;
 const ESPERA_DOS_AVISOS_MS = 3500;
 const AGORA = new Date().toISOString();
 
-const BASE_HOMOLOGACAO = {
+export const BASE_HOMOLOGACAO = {
   id: '3f6c2a1e-8b4d-4c2a-9e1f-5a7b3c9d0e21',
   nome: 'SankhyaOm 4.32 (homologação)',
   pasta: 'sankhya-4.32',
   porta: 8080,
   versao: '4.32b146',
 };
-const BASE_SUPORTE = {
+export const BASE_SUPORTE = {
   id: '7d2e9b40-1c5a-4f3e-8a6d-2b9c4e7f1a03',
   nome: 'SankhyaOm 4.28 (suporte)',
   pasta: 'sankhya-4.28',
@@ -50,7 +50,7 @@ const BANCO_BOAVISTA = {
   usuario: 'SANKHYA',
   senha: 'senha-ficticia',
 };
-const BANCO_ALFA = {
+export const BANCO_ALFA = {
   id: 'e8b3d1f6-2a4c-4b7e-a5d9-1c3f7e9b2a64',
   container: 'oracle-alfa',
   host: 'localhost',
@@ -190,7 +190,8 @@ function criarSimulacao() {
 
 const idDaUrl = (url) => new URL(url).pathname.split('/').at(-2);
 
-async function simularRotas(painel) {
+/** Também usadas pelo vídeo da aba Ambiente local (`ferramentas/captura-videos`). */
+export async function simularRotas(painel) {
   const simulacao = criarSimulacao();
 
   await painel.route('**/api/local/bases', async (rota) => {
@@ -336,6 +337,8 @@ export async function roteiro({ painel, aplicativo, print }) {
   await painel.fill('#campo-nome-base-local', NOVA_BASE.nome);
   await painel.fill('#campo-caminho-wildfly', NOVA_BASE.caminho);
   await painel.fill('#campo-porta-base-local', '8380');
+  await painel.fill('#campo-usuario-base-local', 'SUP');
+  await painel.fill('#campo-senha-base-local', 'senha-ficticia');
   await print('cadastrar-base-02-formulario', {
     destacando: ['#formulario-base-local .modal-corpo'],
   });
@@ -417,4 +420,72 @@ export async function roteiro({ painel, aplicativo, print }) {
   await print('editar-e-excluir-banco-04-confirmar', { destacando: ['#btn-confirmar-exclusao'] });
   await painel.click('#btn-confirmar-exclusao');
   await esperarAvisos();
+
+  await criarEmContainer(painel, print, botao);
+}
+
+const ID_DA_CRIACAO = '00000000-0000-4000-8000-00000000c0de';
+
+/** O que o servidor manda pelo SSE numa criação de WildFly com Oracle, resumido. */
+function eventosDaCriacao() {
+  const saida = [
+    '$ docker pull frshaka/skdev-oracle:1.1.4\n1.1.4: Pulling from frshaka/skdev-oracle\nStatus: Downloaded newer image\n',
+    '$ docker run -d --name dev436-oracle --network dev436-rede ...\n',
+    '$ docker run -d --name dev436-wildfly --network dev436-rede ...\n',
+    'DATABASE IS READY TO USE!\n### Ajustes skdev aplicados ###\nWFLYSRV0025: WildFly Full 23.0.1.Final started\n',
+  ];
+  const resultado = {
+    banco: { sgbd: 'oracle', host: 'localhost', porta: 1522, nomeDoServico: 'XE' },
+    base: { nome: 'dev436', porta: 8081 },
+    senhaDoSys: 'Sexemplo0000000000000000',
+    conexaoParaOWpm: {
+      sgbd: 'oracle',
+      host: 'oracle',
+      porta: 1521,
+      nomeDoServico: 'XE',
+      usuario: 'SANKHYA',
+      senha: 'developer',
+    },
+  };
+  const evento = (tipo, dados) => `event: ${tipo}\ndata: ${JSON.stringify(dados)}\n\n`;
+  return saida.map((trecho) => evento('saida', trecho)).join('') + evento('concluida', resultado);
+}
+
+/**
+ * Nada chega ao Docker: a criação é respondida inteira por rota, já terminada. Também usada
+ * pelo vídeo da aba Ambiente local (`ferramentas/captura-videos`).
+ */
+export async function simularCriacaoEmContainer(painel) {
+  await painel.route('**/api/local/containers/em-andamento', (rota) =>
+    rota.fulfill({ json: { id: null } }),
+  );
+  await painel.route('**/api/local/containers', (rota) =>
+    rota.fulfill({ status: 202, json: { id: ID_DA_CRIACAO } }),
+  );
+  await painel.route(`**/api/local/containers/${ID_DA_CRIACAO}/stream`, (rota) =>
+    rota.fulfill({ headers: { 'content-type': 'text/event-stream' }, body: eventosDaCriacao() }),
+  );
+}
+
+async function criarEmContainer(painel, print, botao) {
+  await simularCriacaoEmContainer(painel);
+  // O fim abre o WPM numa guia, que não é desta captura.
+  await painel.evaluate(() => {
+    window.open = () => null;
+  });
+
+  const secaoDasBases = painel.locator('#secao-bases-locais');
+  await secaoDasBases.scrollIntoViewIfNeeded();
+  await print('criar-em-container-01-botao', {
+    destacando: [botao(secaoDasBases, 'Criar em container')],
+  });
+  await botao(secaoDasBases, 'Criar em container').click();
+  await painel.fill('#campo-nome-container', 'dev436');
+  await print('criar-em-container-02-formulario', {
+    destacando: ['#etapa-formulario-container'],
+  });
+  await painel.click('#btn-criar-container-local');
+  await painel.locator('#resultado-container-local:not([hidden])').waitFor();
+  await print('criar-em-container-03-pronto', { destacando: ['#resultado-container-local'] });
+  await painel.click('#btn-cancelar-container-local');
 }

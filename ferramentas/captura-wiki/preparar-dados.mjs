@@ -15,9 +15,10 @@ const AGORA = '2026-10-14T12:00:00.000Z';
 
 /**
  * UUID v4 sempre o mesmo para o mesmo apelido: o HUB SNK recusa identificador fora do
- * formato, e ids estáveis fazem cada rodada sair igual à anterior.
+ * formato, e ids estáveis fazem cada rodada sair igual à anterior. Também usada pelos vídeos
+ * do site (`ferramentas/captura-videos`), para apontar os mesmos contatos.
  */
-function id(apelido) {
+export function id(apelido) {
   const h = createHash('md5').update(apelido).digest('hex');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
@@ -234,7 +235,7 @@ function gravar(pasta, arquivo, chave, conteudo) {
  * Recria a pasta de dados e os repositórios do zero e devolve o caminho dos dados.
  *
  * Os repositórios ficam fora da pasta temporária, numa pasta de nome neutro: o caminho
- * aparece na tela (aba Git), e o da pasta temporária traz o nome do usuário da máquina.
+ * aparece na tela (aba Diretórios), e o da pasta temporária traz o nome do usuário da máquina.
  * Cada instância da captura tem a sua, porque elas rodam ao mesmo tempo e esta pasta é
  * apagada a cada rodada.
  */

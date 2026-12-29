@@ -1,10 +1,13 @@
 /**
  * Serviço local que o backend chama (`src/sankhya/ponteDoDesktop.ts`) para o que só o
  * Electron consegue fazer: cofre de credenciais e de segredos, captura de sessão,
- * consultas ao `service.sbr` de dentro da página logada e o reinício do aplicativo.
+ * consultas ao `service.sbr` de dentro da página logada, a credencial de banco do Vault
+ * e o reinício do aplicativo.
  * Porta fixa, token de arquivo (`x-hub-token`) e só em 127.0.0.1.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { Readable } from 'node:stream';
+import type { ReadableStream as ReadableStreamWeb } from 'node:stream/web';
 import { app, dialog } from 'electron';
 import { BRIDGE_HOST, BRIDGE_PORT } from '../config';
 import { garantirToken } from './tokenStore';
@@ -13,15 +16,26 @@ import { atualizarAgora } from '../atualizacao';
 import * as cofre from '../sankhya/cofreCredenciais';
 import * as segredos from './cofreDeSegredos';
 import * as navegador from '../sankhya/navegador';
-import { autoLoginSankhya } from '../sankhya/autoLoginSankhya';
-import type { ConsultorDeAgenda, ResultadoFetch } from '../sankhya/janelaAgendaOculta';
+import { entrarComOUsuario } from '../sankhya/autoLoginSankhya';
+import { estadoDoLogin, vencimentoDoSankhyaPass } from '../sankhya/loginOcultoSankhya';
+import type {
+  ArquivoDoMge,
+  ConsultorDeAgenda,
+  ResultadoFetch,
+} from '../sankhya/janelaAgendaOculta';
 import type { TabManager } from '../interface/tabs';
-import { criarOcorrencia, usuarioLogado, type Resultado } from '../sankhya/ocorrencias';
+import {
+  criarOcorrencia,
+  usuarioLogado,
+  type Chamar,
+  type Resultado,
+} from '../sankhya/ocorrencias';
 import {
   baixarAnexoDoFormulario,
   baixarAnexoDoSistema,
   consultarSolicitacao,
 } from '../sankhya/solicitacaoServicos';
+import * as vault from '../sankhya/vault';
 
 function lerCorpo(req: IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -37,6 +51,22 @@ function responderJson(res: ServerResponse, status: number, corpo: unknown): voi
   res.end(JSON.stringify(corpo));
 }
 
+/**
+ * O backend marca com este cabeçalho o que faz em segundo plano (o alerta da agenda). Sem
+ * ele, a chamada é uma ação do usuário: com a sessão caída, abre a janela de login.
+ */
+const CABECALHO_DE_SEGUNDO_PLANO = 'x-hub-segundo-plano';
+
+function pedidoDoUsuario(req: IncomingMessage): boolean {
+  return req.headers[CABECALHO_DE_SEGUNDO_PLANO] !== '1';
+}
+
+/** O `chamarNoMge` da janela da Agenda, com o mesmo `interativo` em todas as chamadas. */
+function chamarNoMge(agenda: ConsultorDeAgenda, interativo: boolean): Chamar {
+  return (serviceName, requestBody, consulta) =>
+    agenda.chamarNoMge(serviceName, requestBody, consulta, interativo);
+}
+
 /** Nome na rota do login único; os sistemas são `sankhya-erp` e `sankhya-experience`. */
 const ROTA_DO_SANKHYA_ID = 'id';
 
@@ -46,10 +76,15 @@ const ROTA_DO_SANKHYA_ID = 'id';
  * O `ok` de transporte vai junto porque o cliente do backend (`ponteDoDesktop.ts`) o
  * espera; o estado da credencial em si são os outros campos.
  *
- * `/credentials/id` é o Sankhya ID (usuário e senha); `/credentials/<sistema>`, o status e
- * o segredo de um dos sistemas: a sessão dele, com a senha do Sankhya ID.
+ * `/credentials/id` é o Sankhya ID (e-mail e senha do Experience); `/credentials/<sistema>`,
+ * o status e o segredo de um dos sistemas: a sessão dele, com o e-mail e a senha.
  */
-function tratarCredenciais(req: IncomingMessage, res: ServerResponse, corpo: string): void {
+function tratarCredenciais(
+  req: IncomingMessage,
+  res: ServerResponse,
+  corpo: string,
+  tabs: TabManager | null,
+): void {
   // `/credentials/<alvo>` ou `/credentials/<alvo>/reveal`.
   const partes = (req.url ?? '').split('?')[0]?.split('/').filter(Boolean) ?? [];
   const alvo = partes[1] ?? '';
@@ -68,7 +103,7 @@ function tratarCredenciais(req: IncomingMessage, res: ServerResponse, corpo: str
   }
 
   if (alvo === ROTA_DO_SANKHYA_ID) {
-    tratarSankhyaId(req, res, corpo, acao);
+    tratarSankhyaId(req, res, corpo, acao, tabs);
     return;
   }
   const sistema = alvo;
@@ -79,11 +114,22 @@ function tratarCredenciais(req: IncomingMessage, res: ServerResponse, corpo: str
   }
 
   if (req.method === 'GET' && !acao) {
-    responderJson(res, 200, { ok: true, ...cofre.status(sistema) });
+    void responderStatusDaConexao(res, sistema);
     return;
   }
 
   responderJson(res, 404, { ok: false, erro: `rota desconhecida: ${req.method} ${req.url}` });
+}
+
+/**
+ * O status do cofre com o que decide o selo da conexão: o pedido ao usuário em aberto (o
+ * mesmo do sino) e, no SankhyaOm, o vencimento do Sankhya Pass. Tudo local: nenhuma chamada
+ * ao servidor de login. O vencimento do Experience o backend já tem (o token empurrado).
+ */
+async function responderStatusDaConexao(res: ServerResponse, sistema: cofre.Sistema) {
+  const pedido = estadoDoLogin.pedido(sistema)?.motivo ?? '';
+  const venceEm = sistema === 'sankhya-erp' ? await vencimentoDoSankhyaPass() : '';
+  responderJson(res, 200, { ok: true, ...cofre.status(sistema), pedido, venceEm });
 }
 
 /** O Sankhya ID: grava, remove e mostra a senha. Quem consome a senha é `revelar(sistema)`. */
@@ -92,6 +138,7 @@ function tratarSankhyaId(
   res: ServerResponse,
   corpo: string,
   acao: string,
+  tabs: TabManager | null,
 ): void {
   if (req.method === 'GET' && acao === 'reveal') {
     responderJson(res, 200, { ok: true, senha: cofre.revelarSenha() });
@@ -106,11 +153,12 @@ function tratarSankhyaId(
       responderJson(res, 400, { ok: false, erro: 'corpo não é JSON válido' });
       return;
     }
-    if (!dados.usuario?.trim() || !dados.senha) {
+    // A senha pode vir vazia: só o Experience a usa, e o SankhyaOm entra só com o e-mail.
+    if (!dados.usuario?.trim()) {
       responderJson(res, 400, { ok: false, erro: 'envie { usuario, senha }' });
       return;
     }
-    const status = cofre.gravar(dados.usuario, dados.senha);
+    const status = cofre.gravar(dados.usuario, dados.senha ?? '');
     logEvento('sankhya-id-gravado');
     responderJson(res, 200, { ok: true, ...status });
     return;
@@ -119,7 +167,12 @@ function tratarSankhyaId(
   if (req.method === 'DELETE' && !acao) {
     const status = cofre.remover();
     logEvento('sankhya-id-removido');
-    responderJson(res, 200, { ok: true, ...status });
+    // Sem Sankhya ID, sessão aberta seria login que ninguém mais pediu. A resposta sai
+    // depois do logoff, para a tela reler as conexões já desfeitas.
+    void navegador
+      .sairDoSankhya(tabs)
+      .catch((erro: unknown) => logEvento('sankhya-logoff-falhou', { erro: String(erro) }))
+      .finally(() => responderJson(res, 200, { ok: true, ...status }));
     return;
   }
 
@@ -177,7 +230,10 @@ function tratarSegredos(req: IncomingMessage, res: ServerResponse, corpo: string
   responderJson(res, 404, { ok: false, erro: `rota desconhecida: ${req.method} ${req.url}` });
 }
 
-/** Guias do Sankhya: abrir, login automático e captura da sessão — ver `navegador.ts`. */
+/**
+ * Login com o usuário (a janela que espera o código) e o vencimento da sessão do SankhyaOm —
+ * ver `autoLoginSankhya.ts`.
+ */
 async function tratarNavegador(
   req: IncomingMessage,
   res: ServerResponse,
@@ -192,47 +248,22 @@ async function tratarNavegador(
     return;
   }
 
-  if (req.method === 'POST' && acao === 'abrir') {
+  if (req.method === 'POST' && acao === 'entrar') {
     try {
-      responderJson(res, 200, {
-        ok: true,
-        url: await navegador.abrir(tabs, sistema),
-      });
-    } catch (err) {
-      responderJson(res, 400, { ok: false, erro: (err as Error).message });
-    }
-    return;
-  }
-
-  if (req.method === 'POST' && acao === 'autologin') {
-    if (!cofre.disponivel()) {
-      responderJson(res, 503, { ok: false, erro: cofre.motivoIndisponivel() });
-      return;
-    }
-    try {
-      responderJson(res, 200, await autoLoginSankhya(tabs, sistema));
+      const { renovar } = JSON.parse((await lerCorpo(req)) || '{}') as { renovar?: unknown };
+      responderJson(res, 200, await entrarComOUsuario(tabs, sistema, renovar === true));
     } catch (err) {
       responderJson(res, 502, {
         ok: false,
-        erro: `falha no login automático: ${(err as Error).message}`,
+        erro: `falha no login: ${(err as Error).message}`,
       });
     }
     return;
   }
 
-  if (req.method === 'POST' && acao === 'capturar') {
-    if (!cofre.disponivel()) {
-      responderJson(res, 503, { ok: false, erro: cofre.motivoIndisponivel() });
-      return;
-    }
-    try {
-      responderJson(res, 200, await navegador.capturar(tabs, sistema));
-    } catch (err) {
-      responderJson(res, 502, {
-        ok: false,
-        erro: `falha lendo a sessão: ${(err as Error).message}`,
-      });
-    }
+  // O vencimento do Experience o backend já tem: é o do token que o shell empurra.
+  if (req.method === 'GET' && acao === 'vencimento' && sistema === 'sankhya-erp') {
+    responderJson(res, 200, { venceEm: await vencimentoDoSankhyaPass() });
     return;
   }
 
@@ -257,6 +288,34 @@ function responderConsultaNaGuia(
 }
 
 /**
+ * Anexo de DS: o corpo vai em fluxo para o backend, sem passar inteiro pela memória.
+ * Falha antes de começar é 409, como nas consultas; no meio do envio, a conexão é cortada.
+ */
+function responderArquivoDaGuia(res: ServerResponse, arquivo: ArquivoDoMge): void {
+  if (!arquivo.ok) {
+    logEvento('bridge-consulta-na-guia-falhou', { consulta: 'ds-anexo', erro: arquivo.erro });
+    responderJson(res, 409, { erro: arquivo.erro });
+    return;
+  }
+  const tamanho = arquivo.resposta.headers.get('content-length');
+  res.writeHead(200, {
+    'content-type': 'application/octet-stream',
+    ...(tamanho ? { 'content-length': tamanho } : {}),
+  });
+  const corpo = arquivo.resposta.body;
+  if (!corpo) {
+    res.end();
+    return;
+  }
+  Readable.fromWeb(corpo as ReadableStreamWeb<Uint8Array>)
+    .on('error', (erro) => {
+      logEvento('bridge-anexo-interrompido', { erro: String(erro) });
+      res.destroy(erro);
+    })
+    .pipe(res);
+}
+
+/**
  * Solicitação de Serviços (DS) pela janela oculta — ver `solicitacaoServicos.ts`. Só
  * leitura; os caminhos de download são montados aqui, nunca recebidos prontos.
  */
@@ -271,8 +330,9 @@ async function tratarSolicitacoes(
     responderJson(res, 400, { erro: 'informe { codigo } numérico' });
     return;
   }
-  const chamar = agenda.chamarNoMge.bind(agenda);
-  const baixar = agenda.baixarNoMge.bind(agenda);
+  const interativo = pedidoDoUsuario(req);
+  const chamar = chamarNoMge(agenda, interativo);
+  const baixar = (caminho: string) => agenda.baixarNoMge(caminho, interativo);
   const nomeArquivo = String(corpo['nomeArquivo'] ?? '');
 
   if (req.url === '/solicitacoes/consultar') {
@@ -286,11 +346,7 @@ async function tratarSolicitacoes(
   }
 
   if (req.url === '/solicitacoes/anexo' && corpo['origem'] === 'formulario' && nomeArquivo) {
-    responderConsultaNaGuia(
-      res,
-      await baixarAnexoDoFormulario(baixar, codigo, nomeArquivo),
-      'ds-anexo',
-    );
+    responderArquivoDaGuia(res, await baixarAnexoDoFormulario(baixar, codigo, nomeArquivo));
     return;
   }
 
@@ -303,15 +359,51 @@ async function tratarSolicitacoes(
     chave &&
     nomeArquivo
   ) {
-    responderConsultaNaGuia(
+    responderArquivoDaGuia(
       res,
       await baixarAnexoDoSistema(chamar, baixar, { codigo, nuAttach, nomeArquivo, chave }),
-      'ds-anexo',
     );
     return;
   }
 
   responderJson(res, 400, { erro: `pedido inválido: ${req.url}` });
+}
+
+/**
+ * Credencial de banco do Vault — ver `vault.ts`. `pastas` abre o login quando não há
+ * token, e por isso pode esperar o usuário por minutos.
+ */
+async function tratarVault(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  try {
+    if (req.url === '/vault/pastas') {
+      responderJson(res, 200, { pastas: await vault.listarPastas() });
+      return;
+    }
+    if (req.url === '/vault/segredo') {
+      const { mount, pasta, ambiente } = JSON.parse((await lerCorpo(req)) || '{}') as Record<
+        string,
+        unknown
+      >;
+      if (
+        typeof mount !== 'string' ||
+        typeof pasta !== 'string' ||
+        !mount ||
+        !pasta ||
+        !(vault.AMBIENTES_DO_VAULT as readonly unknown[]).includes(ambiente)
+      ) {
+        responderJson(res, 400, { erro: 'informe { mount, pasta, ambiente: prd|tst }' });
+        return;
+      }
+      const segredo = await vault.lerSegredo(mount, pasta, ambiente as vault.AmbienteDoVault);
+      responderJson(res, 200, { segredo });
+      return;
+    }
+    responderJson(res, 404, { erro: `rota desconhecida: ${req.url}` });
+  } catch (erro) {
+    const status = erro instanceof vault.VaultError ? erro.status : 500;
+    logEvento('bridge-vault-falhou', { rota: req.url, status });
+    responderJson(res, status, { erro: (erro as Error).message });
+  }
 }
 
 /**
@@ -322,6 +414,7 @@ async function tratarSolicitacoes(
 export function criarBridgeServer(
   agenda: ConsultorDeAgenda,
   tabs: () => TabManager | null,
+  mostrarJanela: () => void = () => {},
 ): Server {
   const servidor = createServer((req, res) => {
     void (async () => {
@@ -336,7 +429,7 @@ export function criarBridgeServer(
       }
 
       if (req.url?.startsWith('/credentials/')) {
-        tratarCredenciais(req, res, await lerCorpo(req));
+        tratarCredenciais(req, res, await lerCorpo(req), tabs());
         return;
       }
 
@@ -363,6 +456,32 @@ export function criarBridgeServer(
         return;
       }
 
+      // Ferramenta da máquina (como a Esteira de Deploy) pedindo para aparecer numa guia,
+      // pelo `POST /api/guias/abrir` do backend. A guia é a de um link `localhost` do painel.
+      if (req.method === 'POST' && req.url === '/guias/abrir') {
+        try {
+          const { url, titulo } = JSON.parse((await lerCorpo(req)) || '{}') as {
+            url?: unknown;
+            titulo?: unknown;
+          };
+          const guias = tabs();
+          if (!guias) {
+            responderJson(res, 503, { erro: 'a janela do HUB SNK ainda não abriu' });
+            return;
+          }
+          const nome = typeof titulo === 'string' ? titulo : undefined;
+          if (typeof url !== 'string' || !guias.abrirGuiaLocal(url, nome)) {
+            responderJson(res, 400, { erro: 'informe { url } de um endereço desta máquina' });
+            return;
+          }
+          mostrarJanela();
+          responderJson(res, 200, { ok: true });
+        } catch (erro) {
+          responderJson(res, 400, { erro: (erro as Error).message });
+        }
+        return;
+      }
+
       if (req.url?.startsWith('/browser/')) {
         await tratarNavegador(req, res, tabs());
         return;
@@ -375,7 +494,11 @@ export function criarBridgeServer(
             responderJson(res, 400, { erro: 'informe { de, ate } em DD/MM/YYYY' });
             return;
           }
-          responderConsultaNaGuia(res, await agenda.buscar(corpo.de, corpo.ate), 'agenda');
+          responderConsultaNaGuia(
+            res,
+            await agenda.buscar(corpo.de, corpo.ate, pedidoDoUsuario(req)),
+            'agenda',
+          );
         } catch (err) {
           responderJson(res, 500, { erro: String(err) });
         }
@@ -390,7 +513,11 @@ export function criarBridgeServer(
             responderJson(res, 400, { erro: 'informe { codParceiro } numérico' });
             return;
           }
-          responderConsultaNaGuia(res, await agenda.buscarNegociacoes(codParceiro), 'negociacoes');
+          responderConsultaNaGuia(
+            res,
+            await agenda.buscarNegociacoes(codParceiro, pedidoDoUsuario(req)),
+            'negociacoes',
+          );
         } catch (err) {
           responderJson(res, 500, { erro: String(err) });
         }
@@ -402,7 +529,7 @@ export function criarBridgeServer(
       if (req.method === 'POST' && req.url?.startsWith('/ocorrencias/')) {
         try {
           const corpo = JSON.parse((await lerCorpo(req)) || '{}') as Record<string, unknown>;
-          const chamar = agenda.chamarNoMge.bind(agenda);
+          const chamar = chamarNoMge(agenda, pedidoDoUsuario(req));
           const acao = req.url.slice('/ocorrencias/'.length);
           let resultado: Resultado<unknown>;
           if (acao === 'usuario') {
@@ -435,6 +562,11 @@ export function criarBridgeServer(
         return;
       }
 
+      if (req.method === 'POST' && req.url?.startsWith('/vault/')) {
+        await tratarVault(req, res);
+        return;
+      }
+
       if (req.method === 'POST' && req.url?.startsWith('/solicitacoes/')) {
         try {
           await tratarSolicitacoes(req, res, agenda);
@@ -462,8 +594,8 @@ export function criarBridgeServer(
 
   servidor.listen(BRIDGE_PORT, BRIDGE_HOST, () => {
     // Gera o arquivo de token JÁ no boot. Antes ele só nascia na primeira chamada que
-    // partisse do shell (o push da sessão da Experience), e num perfil que nunca logou
-    // na Experience isso não acontecia nunca — o backend ficava sem token.
+    // partisse do shell (o push da sessão do Experience), e num perfil que nunca logou
+    // no Experience isso não acontecia nunca — o backend ficava sem token.
     garantirToken();
     logEvento('bridge-servidor-no-ar', { host: BRIDGE_HOST, porta: BRIDGE_PORT });
   });

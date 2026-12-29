@@ -56,6 +56,12 @@ let processo: ChildProcess | null = null;
 let arquivoSaida: WriteStream | null = null;
 let ultimasLinhas: string[] = [];
 let encerrandoDeProposito = false;
+let aoSair: (saida: { deProposito: boolean }) => void = () => {};
+
+/** Chamado a cada saída do processo do backend, dizendo se o shell pediu o encerramento. */
+export function aoBackendSair(callback: (saida: { deProposito: boolean }) => void): void {
+  aoSair = callback;
+}
 
 function registrarSaida(texto: string): void {
   for (const linha of texto.split(/\r?\n/)) {
@@ -132,7 +138,7 @@ async function esperarSubir(timeoutMs: number, filho?: ChildProcess): Promise<bo
 
 /**
  * O aplicativo instalado não reusa o que estiver na porta: o shell entrega o token dele e
- * o JWT da Experience a esse backend, e com o token a ponte revela as senhas do cofre.
+ * o JWT do Experience a esse backend, e com o token a ponte revela as senhas do cofre.
  * Qualquer processo da máquina — de outra sessão do Windows, inclusive, que o loopback é
  * compartilhado — poderia se passar pelo backend só respondendo `/api/healthz`.
  *
@@ -233,7 +239,10 @@ export async function iniciarBackend(): Promise<ResultadoBackend> {
 
   filho.on('exit', (codigo, sinal) => {
     logEvento('backend-encerrado', { codigo, sinal, deProposito: encerrandoDeProposito });
+    // O `exit` do processo antigo pode chegar depois de o reinício já ter subido outro.
+    if (processo !== filho) return;
     processo = null;
+    aoSair({ deProposito: encerrandoDeProposito });
   });
 
   const subiu = await esperarSubir(TIMEOUT_BOOT_MS, filho);

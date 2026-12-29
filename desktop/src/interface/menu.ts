@@ -13,16 +13,25 @@ import {
 } from 'electron';
 import type { SituacaoDoAtalhoGlobal } from './atalhoGlobal';
 import { abrirJanelaDeAtalhos } from './janelaDeAtalhos';
-import { ID_DO_MENU_EDITAR } from './menuFlutuante';
+import { ID_DO_MENU_EDITAR, PREFIXO_DE_ITEM_RECUADO } from './menuFlutuante';
+import {
+  alternarInspetor,
+  alternarObjetosDoBanco,
+  alternarRaioX,
+  preferenciasDoInspetor,
+} from './inspetor';
 import { alternarRuffle, ruffleLigado } from './ruffle';
 import {
   ATUALIZACAO_AUTOMATICA_SUPORTADA,
   alternarAtualizacaoAutomatica,
   atualizacaoAutomaticaLigada,
+  estadoDaAtualizacao,
   procurarAtualizacoes,
   reiniciarParaAtualizar,
+  tentarAtualizarDeNovo,
   versaoProntaParaInstalar,
 } from '../atualizacao';
+import { rotuloDaAtualizacao } from '../situacaoDaAtualizacao';
 import type { TabManager } from './tabs';
 
 const EH_MAC = process.platform === 'darwin';
@@ -46,10 +55,12 @@ const MENU_EDITAR: MenuItemConstructorOptions = {
   ],
 };
 
-/** O que o menu aciona fora dele: as duas buscas e o estado do atalho global. */
+/** O que o menu aciona fora dele: as buscas, as guias e o estado do atalho global. */
 export interface AcoesDoMenu {
   abrirBuscaRapida(): void;
   buscarNaPagina(): void;
+  fecharGuia(): void;
+  alternarGuia(passo: 1 | -1): void;
   situacaoDoAtalhoGlobal(): SituacaoDoAtalhoGlobal;
 }
 
@@ -62,6 +73,16 @@ export function montarMenu(
   const guiaBloqueada = (id: string): boolean => gerenciador?.guiaBloqueada(id) ?? false;
   const guias = (gerenciador?.guiasAbertas() ?? []).filter((guia) => !guiaBloqueada(guia.id));
   const versaoPronta = versaoProntaParaInstalar();
+  const atualizacao = estadoDaAtualizacao();
+  const situacaoDaAtualizacao = rotuloDaAtualizacao(atualizacao);
+  const inspetor = preferenciasDoInspetor();
+  // O menu vale também para os pop-ups e a janela do Meet: um Ctrl+W neles não pode fechar a
+  // guia que ficou atrás.
+  const soNaJanelaPrincipal =
+    (acao: () => void): MenuItemConstructorOptions['click'] =>
+    (_item, janelaComFoco) => {
+      if (janelaComFoco && janelaComFoco === janela()) acao();
+    };
   const menu = Menu.buildFromTemplate([
     {
       label: 'Hub',
@@ -92,7 +113,7 @@ export function montarMenu(
           accelerator: 'CmdOrCtrl+K',
           click: () => acoes.abrirBuscaRapida(),
         },
-        // Pelo menu, como o Ctrl+K: com o foco na Experience, a tecla nunca sairia da página.
+        // Pelo menu, como o Ctrl+K: com o foco no Experience, a tecla nunca sairia da página.
         {
           label: 'Buscar na página',
           accelerator: 'CmdOrCtrl+F',
@@ -107,8 +128,37 @@ export function montarMenu(
           checked: ruffleLigado(),
           click: () => alternarRuffle(),
         },
-        { type: 'separator' },
-        { label: 'Sair', role: 'quit' },
+        // Tudo vale na hora; desligado, o script das telas abertas só sai ao recarregar.
+        {
+          label: 'Inspetor de campos do Sankhya',
+          type: 'checkbox',
+          checked: inspetor.ligado,
+          click: () => {
+            alternarInspetor();
+            montarMenu(janela, tabs, acoes);
+          },
+        },
+        {
+          id: `${PREFIXO_DE_ITEM_RECUADO}objetos-do-banco`,
+          label: 'Objetos do banco no Inspetor',
+          type: 'checkbox',
+          visible: inspetor.ligado,
+          checked: inspetor.objetosDoBanco,
+          click: () => alternarObjetosDoBanco(),
+        },
+        {
+          id: `${PREFIXO_DE_ITEM_RECUADO}raio-x`,
+          label: 'Raio-x dos campos',
+          type: 'checkbox',
+          visible: inspetor.ligado,
+          checked: inspetor.raioX,
+          click: () => alternarRaioX(),
+        },
+        // Sair fica na bandeja. No Mac continua aqui: sem o papel `quit` no menu, o Cmd+Q
+        // não encerra o aplicativo.
+        ...(EH_MAC
+          ? [{ type: 'separator' as const }, { label: 'Sair', role: 'quit' as const }]
+          : []),
       ],
     },
     ...(EH_MAC ? [MENU_EDITAR] : []),
@@ -126,7 +176,7 @@ export function montarMenu(
           click: () => tabs()?.mostrar('erp'),
         },
         {
-          label: 'Ir para a Experience',
+          label: 'Ir para o Experience',
           visible: !guiaBloqueada('experience'),
           click: () => tabs()?.mostrar('experience'),
         },
@@ -134,6 +184,22 @@ export function montarMenu(
           label: 'Nova guia',
           accelerator: 'CmdOrCtrl+T',
           click: () => tabs()?.abrirAbaAvulsa(),
+        },
+        {
+          label: 'Fechar guia',
+          accelerator: 'CmdOrCtrl+W',
+          click: soNaJanelaPrincipal(() => acoes.fecharGuia()),
+        },
+        // Ctrl também no Mac, como nos navegadores: o Cmd+Tab é do sistema.
+        {
+          label: 'Próxima guia',
+          accelerator: 'Ctrl+Tab',
+          click: soNaJanelaPrincipal(() => acoes.alternarGuia(1)),
+        },
+        {
+          label: 'Guia anterior',
+          accelerator: 'Ctrl+Shift+Tab',
+          click: soNaJanelaPrincipal(() => acoes.alternarGuia(-1)),
         },
         // Só agem na guia avulsa: o resto das guias ignora. No Mac, Option+seta pula
         // palavra nos campos de texto: o menu a roubaria de todas as guias.
@@ -195,6 +261,18 @@ export function montarMenu(
           },
         },
         { type: 'separator' },
+        // Linha de estado (verificando, baixando, falhou). A versão pronta já tem o item de
+        // reiniciar logo abaixo, que diz a mesma coisa.
+        {
+          label: situacaoDaAtualizacao ?? '',
+          enabled: false,
+          visible: situacaoDaAtualizacao !== null && versaoPronta === null,
+        },
+        {
+          label: 'Tentar atualizar de novo',
+          visible: atualizacao.fase === 'falhou',
+          click: () => tentarAtualizarDeNovo(),
+        },
         {
           label: `Reiniciar para atualizar para a versão ${versaoPronta ?? ''}`,
           visible: versaoPronta !== null,
@@ -226,5 +304,10 @@ export function menuDaGuia(tabs: () => TabManager | null, id: string): Menu {
   return Menu.buildFromTemplate([
     { label: 'Recarregar', click: () => tabs()?.recarregar(id) },
     { label: 'Recarregar sem cache', click: () => tabs()?.recarregarSemCache(id) },
+    {
+      label: 'Limpar sessão e recarregar',
+      visible: tabs()?.podeLimparSessao(id) ?? false,
+      click: () => void tabs()?.limparSessaoERecarregar(id),
+    },
   ]);
 }

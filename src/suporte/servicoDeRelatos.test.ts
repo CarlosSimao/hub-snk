@@ -8,7 +8,11 @@ import Fastify from 'fastify';
 import { registrarRotasDeSuporte } from '../rotas/rotasSuporte.ts';
 import { lerFinalDoArquivo, montarLogDeDiagnostico } from './logDeDiagnostico.ts';
 import { mascararTexto } from './mascaramento.ts';
-import { RelatoRecusadoError, ServicoDeRelatos } from './servicoDeRelatos.ts';
+import {
+  RelatoIndisponivelError,
+  RelatoRecusadoError,
+  ServicoDeRelatos,
+} from './servicoDeRelatos.ts';
 
 const raiz = mkdtempSync(join(tmpdir(), 'hub-snk-relatos-'));
 after(() => rmSync(raiz, { recursive: true, force: true }));
@@ -27,9 +31,11 @@ let contador = 0;
 /** O que Configurações tem gravado de nome, empresa, time e e-mail. */
 let identificacao: { nome: string; empresa: string; time: string; cargo: string; email: string };
 
-function criarServico(): ServicoDeRelatos {
+function criarServico(
+  endereco: string | null = 'https://suporte.exemplo/api/relatos',
+): ServicoDeRelatos {
   return new ServicoDeRelatos({
-    endereco: 'https://suporte.exemplo/api/relatos',
+    endereco,
     pastaDeLog,
     pastaDeEstado,
     versaoDoAplicativo: '2.4.0',
@@ -123,6 +129,37 @@ describe('log de diagnóstico', () => {
 
     assert.match(log, /===== desktop\.log =====\n\{"evento":"backend-iniciando"\}/);
     assert.match(log, /===== backend\.log =====\nerro ao logar \[email-redigido\]/);
+  });
+
+  it('leva os arquivos girados, do mais antigo ao atual', async () => {
+    writeFileSync(join(pastaDeLog, 'backend.log.2'), 'antes de reiniciar o computador\n');
+    writeFileSync(join(pastaDeLog, 'backend.log.1'), 'antes de reiniciar o HUB\n');
+    writeFileSync(join(pastaDeLog, 'backend.log'), 'agora\n');
+
+    const log = await montarLogDeDiagnostico(pastaDeLog);
+
+    const ordem = ['backend.log.2', 'backend.log.1', 'backend.log =='].map((nome) =>
+      log.indexOf(`===== ${nome}`),
+    );
+    assert.ok(ordem.every((posicao) => posicao >= 0));
+    assert.deepEqual(
+      [...ordem].sort((a, b) => a - b),
+      ordem,
+    );
+    assert.ok(log.includes('antes de reiniciar o computador'));
+  });
+
+  it('no teto, o mais antigo sai primeiro e o atual fica inteiro', async () => {
+    writeFileSync(join(pastaDeLog, 'backend.log.1'), 'velha 1\nvelha 2\nvelha 3\n');
+    writeFileSync(join(pastaDeLog, 'backend.log'), 'nova\n');
+
+    // +1: o corte cai no `\n` da linha anterior, e a "velha 3" entra inteira.
+    const teto = 'nova\n'.length + '\nvelha 3\n'.length;
+    const log = await montarLogDeDiagnostico(pastaDeLog, teto);
+
+    assert.ok(log.includes('nova'));
+    assert.ok(log.includes('velha 3'));
+    assert.ok(!log.includes('velha 1'));
   });
 
   it('sem arquivo de log devolve vazio em vez de falhar', async () => {
@@ -232,12 +269,24 @@ describe('ServicoDeRelatos', () => {
     assert.equal(await comRecusa.reenviarPendentes(), 1);
     assert.equal(fila().length, 0);
   });
+
+  it('sem endereço, o relato é indisponível: nada sai da máquina nem vai para a fila', async () => {
+    const servico = criarServico(null);
+    assert.equal(servico.disponivel, false);
+    await assert.rejects(
+      servico.relatar({ tipo: 'BUG', mensagem: 'x', incluirLog: true }),
+      RelatoIndisponivelError,
+    );
+    assert.equal(await servico.reenviarPendentes(), 0);
+    assert.equal(pedidos.length, 0);
+    assert.equal(fila().length, 0);
+  });
 });
 
 describe('rotas de suporte', () => {
-  async function servidor() {
+  async function servidor(endereco?: string | null) {
     const fastify = Fastify();
-    registrarRotasDeSuporte(fastify, criarServico());
+    registrarRotasDeSuporte(fastify, criarServico(endereco));
     await fastify.ready();
     return fastify;
   }
@@ -335,6 +384,28 @@ describe('rotas de suporte', () => {
     });
     assert.equal(resposta.statusCode, 422);
     assert.match(resposta.json().mensagem, /limite diário/);
+  });
+
+  it('GET /api/suporte/situacao diz se há destino para os relatos', async () => {
+    const comDestino = await servidor();
+    const semDestino = await servidor(null);
+    const situacao = (fastify: Awaited<ReturnType<typeof servidor>>) =>
+      fastify.inject({ method: 'GET', url: '/api/suporte/situacao' }).then((r) => r.json());
+
+    assert.deepEqual(await situacao(comDestino), { disponivel: true });
+    assert.deepEqual(await situacao(semDestino), { disponivel: false });
+  });
+
+  it('sem destino, POST /api/suporte/relatos responde 503 e não envia nada', async () => {
+    const fastify = await servidor(null);
+    const resposta = await fastify.inject({
+      method: 'POST',
+      url: '/api/suporte/relatos',
+      payload: { tipo: 'BUG', mensagem: 'x' },
+    });
+    assert.equal(resposta.statusCode, 503);
+    assert.match(resposta.json().mensagem, /desativado/);
+    assert.equal(pedidos.length, 0);
   });
 
   it('GET /api/suporte/previa mostra o contexto e o log que seguiriam', async () => {
