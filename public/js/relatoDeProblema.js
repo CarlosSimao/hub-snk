@@ -141,11 +141,29 @@ async function enviar(evento) {
   }
 }
 
+/**
+ * Sem destino configurado para os relatos, o diálogo abre só para avisar: o botão Enviar
+ * some. Se a situação não puder ser lida, deixa enviar e a rota decide.
+ */
+async function avisarSeIndisponivel() {
+  try {
+    const { disponivel } = await chamar('/api/suporte/situacao');
+    if (disponivel) return;
+  } catch {
+    return;
+  }
+  aviso.textContent = 'O envio de relatos ao suporte está desativado nesta versão do HUB SNK.';
+  aviso.hidden = false;
+  botaoEnviar.hidden = true;
+  botaoCancelar.textContent = 'Fechar';
+}
+
 if (modal && botaoAbrir) {
   botaoAbrir.addEventListener('click', () => {
     reiniciar();
     modal.showModal();
     campoMensagem.focus();
+    void avisarSeIndisponivel();
   });
   botaoCancelar.addEventListener('click', () => modal.close());
   botaoPrevia.addEventListener('click', alternarPrevia);

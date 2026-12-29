@@ -9,6 +9,11 @@ número significa aqui.
 
 ## [Não publicado]
 
+### Removido
+
+- **Reportar problema ou sugerir deixa de enviar o relato**: o serviço de suporte que o recebia
+  foi desligado. O diálogo avisa que o envio está desativado e nada sai da máquina.
+
 ## [2.39.0] - 2026-12-15
 
 ### Adicionado

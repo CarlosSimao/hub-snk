@@ -126,13 +126,6 @@ function lerPastaDeLog(): string {
 }
 
 /**
- * Endereço que recebe os relatos de problema e sugestões. Fixo: é o destino que o
- * aviso de privacidade promete. A variável existe para os testes e para apontar um
- * ambiente de homologação.
- */
-const ENDERECO_DO_SUPORTE_PADRAO = 'https://mano.simplifin.app/intake/v1/reports/hub-snk';
-
-/**
  * Chave da API do Trello do aplicativo HUB SNK (Power-Up no portal do Trello). Não é
  * segredo: o que dá acesso à conta é o token de cada usuário, que fica no cofre. Vazia, a
  * publicação no Trello aparece como não disponível. A variável serve para testar outra chave.
@@ -143,8 +136,14 @@ function lerChaveDaApiDoTrello(): string {
   return process.env.HUB_TRELLO_API_KEY?.trim() || CHAVE_DA_API_DO_TRELLO;
 }
 
-function lerEnderecoDoSuporte(): string {
-  return process.env.HUB_ENDERECO_DO_SUPORTE?.trim() || ENDERECO_DO_SUPORTE_PADRAO;
+/**
+ * Endereço que recebe os relatos de problema e sugestões. Não há destino padrão: o
+ * serviço que os recebia foi desligado. Sem a variável, o relato aparece como
+ * indisponível e nada sai da máquina; ela serve para os testes e para apontar outro
+ * destino.
+ */
+function lerEnderecoDoSuporte(): string | null {
+  return process.env.HUB_ENDERECO_DO_SUPORTE?.trim() || null;
 }
 
 /**
