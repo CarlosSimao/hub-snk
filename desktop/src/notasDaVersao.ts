@@ -1,6 +1,5 @@
 /**
  * Seções do `CHANGELOG.md` em texto puro, para a janela de novidades (`novidades.ts`).
- * Sem Electron aqui: a conferência em `scripts/conferir-notas-da-versao.mjs` roda no Node.
  */
 
 const CABECALHO_DE_VERSAO = /^## \[(\d+\.\d+\.\d+)\]/;

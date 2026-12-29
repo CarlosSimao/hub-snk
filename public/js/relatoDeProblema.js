@@ -152,7 +152,7 @@ async function avisarSeIndisponivel() {
   } catch {
     return;
   }
-  aviso.textContent = 'O envio de relatos ao suporte está desativado nesta versão do HUB SNK.';
+  aviso.textContent = 'O envio de relatos ao suporte está desativado nesta instalação do HUB SNK.';
   aviso.hidden = false;
   botaoEnviar.hidden = true;
   botaoCancelar.textContent = 'Fechar';

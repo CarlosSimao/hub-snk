@@ -6,7 +6,7 @@ para reimplementar em outro projeto.
 
 Tudo aqui foi **capturado e testado ao vivo em 2026-10-01** (criação e exclusão reais em
 02/10/2026, listagem e filtros validados). Implementação de referência no hub:
-`desktop/src/ocorrencias.ts`.
+`desktop/src/sankhya/ocorrencias.ts`.
 
 ---
 

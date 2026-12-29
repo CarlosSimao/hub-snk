@@ -32,7 +32,7 @@ let contador = 0;
 let identificacao: { nome: string; empresa: string; time: string; cargo: string; email: string };
 
 function criarServico(
-  endereco: string | null = 'https://suporte.exemplo/intake/v1/reports/hub-snk',
+  endereco: string | null = 'https://suporte.exemplo/api/relatos',
 ): ServicoDeRelatos {
   return new ServicoDeRelatos({
     endereco,

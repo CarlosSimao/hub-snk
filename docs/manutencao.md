@@ -320,9 +320,11 @@ conectar e abrir na agenda uma DS cujo solicitante tenha gestor no diretório.
 
 ## Relato de problema
 
-Configurações › Sobre › **Reportar problema ou sugerir** (ou o botão **?** da barra de guias) envia o relato ao suporte do
-mantenedor (`src/suporte/`, `src/rotas/rotasSuporte.ts`, `public/js/relatoDeProblema.js`).
-É o único ponto do aplicativo que manda dado do usuário para fora da máquina.
+Configurações › Sobre › **Reportar problema ou sugerir** (ou o botão **?** da barra de
+guias) envia o relato ao serviço de suporte do HUB SNK (`src/suporte/`,
+`src/rotas/rotasSuporte.ts`, `public/js/relatoDeProblema.js`), onde ele vira uma issue
+num repositório privado do GitHub, visível só ao mantenedor. É o único ponto do aplicativo
+que manda dado do usuário para fora da máquina.
 
 A cópia no Google Drive, quando ligada, manda os dados para a conta do próprio usuário,
 e não para o mantenedor.
@@ -332,13 +334,13 @@ O que segue no relato, e só quando o usuário clica em Enviar:
 | Dado                            | Observação                                                                                                                             |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | Tipo e texto                    | O que ele escreveu.                                                                                                                    |
-| E-mail                          | Só se ele preencher.                                                                                                                   |
+| E-mail para resposta            | Campo do diálogo; só segue se ele preencher.                                                                                           |
 | Dados técnicos                  | Versão do HUB SNK, do Windows, arquitetura e perfil.                                                                                   |
-| Nome, empresa e time            | Obrigatórios, preenchidos em Configurações › Geral. Seguem em `context` (`usuario`, `empresa`, `time`) e na prévia.                    |
+| Nome, empresa, time e e-mail    | Obrigatórios, preenchidos em Configurações › Geral. Seguem em `context` (`usuario`, `empresa`, `time`, `email`) e na prévia.           |
 | Identificador da instalação     | UUID aleatório, criado no primeiro relato em `%APPDATA%\HUB SNK\suporte`. Sozinho, não identifica a pessoa; nunca viaja sozinho.       |
 | Log de diagnóstico (se marcado) | Os arquivos do `desktop.log` e do `backend.log`, girados (`.3` a `.1`) e atuais, até 20 MB de texto por log, mascarados e compactados. |
 
-O envio exige os três campos de identificação: sem nome, empresa ou time em
+O envio exige os quatro campos de identificação: sem nome, empresa, time ou e-mail em
 Configurações, a tela e a rota `POST /api/suporte/relatos` recusam o relato (`400`) e
 dizem quais faltam. O relato, portanto, **identifica quem o enviou**; o mascaramento
 abaixo vale só para o log.
@@ -352,11 +354,15 @@ Sem rede, o relato fica em `%APPDATA%\HUB SNK\suporte\relatos-pendentes` e é re
 abertura seguinte, com o mesmo identificador, então não é registrado duas vezes. O
 suporte limita os envios por instalação e por IP.
 
-Não há destino padrão: o serviço que recebia os relatos foi desligado. Sem
-`HUB_ENDERECO_DO_SUPORTE`, `GET /api/suporte/situacao` responde `{ "disponivel": false }`,
-o diálogo avisa que o envio está desativado e `POST /api/suporte/relatos` responde `503`
-sem enviar nem guardar nada. A variável aponta um destino, para testar ou para um novo
-serviço de suporte.
+O destino padrão é o serviço de suporte do HUB SNK
+(`https://hub-snk-suporte.carlos-snuk.workers.dev/api/relatos`, em
+`ENDERECO_DO_SUPORTE_PADRAO`, `src/configuracao.ts`), usado quando a variável
+`HUB_ENDERECO_DO_SUPORTE` não existe. Com valor, ela aponta outro destino, para testar ou
+para homologação. Para **desligar o relato**, defina a variável vazia
+(`HUB_ENDERECO_DO_SUPORTE=`; só espaços também vale): `GET /api/suporte/situacao` responde
+`{ "disponivel": false }`, o diálogo avisa que o envio está desativado,
+`POST /api/suporte/relatos` responde `503` sem enviar nem guardar nada e a fila de
+pendentes não é reenviada.
 
 Os dois logs passam a ser **rotacionados** na abertura do aplicativo: acima de 5 MB o
 arquivo vira `.1` (até `.3`) e um novo começa. O relato leva os girados também: é neles

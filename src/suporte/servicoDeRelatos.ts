@@ -34,7 +34,7 @@ export class RelatoRecusadoError extends Error {}
 /** Não há destino configurado para os relatos: nada é enviado nem guardado. */
 export class RelatoIndisponivelError extends Error {
   constructor() {
-    super('O envio de relatos ao suporte está desativado nesta versão do HUB SNK.');
+    super('O envio de relatos ao suporte está desativado nesta instalação do HUB SNK.');
   }
 }
 

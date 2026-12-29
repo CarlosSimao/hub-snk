@@ -9,10 +9,11 @@ número significa aqui.
 
 ## [Não publicado]
 
-### Removido
+### Alterado
 
-- **Reportar problema ou sugerir deixa de enviar o relato**: o serviço de suporte que o recebia
-  foi desligado. O diálogo avisa que o envio está desativado e nada sai da máquina.
+- **Novo destino dos relatos**: **Reportar problema ou sugerir** passa a enviar o relato ao
+  novo serviço de suporte do HUB SNK, onde ele vira uma issue num repositório privado do
+  GitHub, visível só ao mantenedor. O que segue no relato e a fila sem conexão não mudam.
 
 ## [2.39.0] - 2026-12-15
 

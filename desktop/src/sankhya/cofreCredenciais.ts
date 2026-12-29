@@ -280,10 +280,6 @@ export function status(sistema: Sistema): StatusCredencial {
   return statusDe(ler(), sistema);
 }
 
-export function statusDoSankhyaId(): StatusDoSankhyaId {
-  return statusDoId(ler().id);
-}
-
 export function gravar(usuario: string, senha: string): StatusDoSankhyaId {
   const cofre = ler();
   cofre.id = {
