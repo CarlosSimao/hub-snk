@@ -9,11 +9,14 @@ número significa aqui.
 
 ## [Não publicado]
 
+## [2.39.1] - 2026-12-29
+
 ### Alterado
 
 - **Novo destino dos relatos**: **Reportar problema ou sugerir** passa a enviar o relato ao
   novo serviço de suporte do HUB SNK, onde ele vira uma issue num repositório privado do
-  GitHub, visível só ao mantenedor. O que segue no relato e a fila sem conexão não mudam.
+  GitHub, visível só ao mantenedor. O destino anterior foi desativado. O que segue no relato
+  e a fila sem conexão não mudam.
 
 ## [2.39.0] - 2026-12-15
 
@@ -1602,7 +1605,8 @@ Primeira versão distribuída ao time.
   `HUB_PERMITIR_REDE=1`, dito de propósito. A instalação mostra o que a
   exposição significa antes de gravar.
 
-[não publicado]: https://github.com/CarlosSimao/hub-snk/compare/v2.39.0...HEAD
+[não publicado]: https://github.com/CarlosSimao/hub-snk/compare/v2.39.1...HEAD
+[2.39.1]: https://github.com/CarlosSimao/hub-snk/compare/v2.39.0...v2.39.1
 [2.39.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.38.0...v2.39.0
 [2.38.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.37.0...v2.38.0
 [2.37.0]: https://github.com/CarlosSimao/hub-snk/compare/v2.36.0...v2.37.0
