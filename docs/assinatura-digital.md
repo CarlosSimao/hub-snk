@@ -35,18 +35,18 @@ Hoje o instalador e o executável saem sem assinatura (ver a seção "Assinatura
 Fonte: <https://signpath.org/terms>. As regras valem **o tempo todo**, não só no
 pedido: violar uma delas depois pode levar à revogação.
 
-| Regra                                                                                | Situação no hub-snk                                                                                                                                          |
-| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Licença OSI, sem licenciamento duplo comercial                                       | MIT. Ok.                                                                                                                                                     |
-| _"The project may not contain any proprietary, non open-source component"_           | **Bloqueio hoje**: o Git AutoSync (`FlavianoRS/git-autosync`) está público mas sem licença, e é embutido no instalador. Resolvido pela remoção (ver abaixo). |
-| _"The team must only sign software artifacts built from their own source code"_      | Assinar só o `HUB SNK.exe` e o instalador. Nada de binário de terceiros.                                                                                     |
-| Projeto já lançado, mantido e com as funcionalidades descritas na página de download | Site no GitHub Pages. Conferir se a descrição está completa.                                                                                                 |
-| Página de "Code Signing Policy" com a atribuição, os papéis do time e a privacidade  | A criar.                                                                                                                                                     |
-| MFA no GitHub e no SignPath para todo o time                                         | Conferir.                                                                                                                                                    |
-| Build automatizado e verificável a partir do repositório declarado                   | GitHub Actions (`distribuicao.yml`). Nada assinado de build local.                                                                                           |
-| Nome do produto e versão gravados no binário                                         | `signAndEditExecutable: true` já grava.                                                                                                                      |
-| Aprovação manual de toda release antes da assinatura                                 | Vira passo fixo da rotina de release.                                                                                                                        |
-| Não alterar o sistema sem avisar, não coletar dados sem aviso, ter desinstalador     | O desinstalador já existe. A coleta e o envio de dados precisam constar da declaração de privacidade.                                                        |
+| Regra                                                                                | Situação no hub-snk                                                                                                                    |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Licença OSI, sem licenciamento duplo comercial                                       | MIT. Ok.                                                                                                                               |
+| _"The project may not contain any proprietary, non open-source component"_           | Ok desde a 2.3.0: o Git AutoSync (`FlavianoRS/git-autosync`), público mas sem licença, não é mais embutido no instalador (ver abaixo). |
+| _"The team must only sign software artifacts built from their own source code"_      | Assinar só o `HUB SNK.exe` e o instalador. Nada de binário de terceiros.                                                               |
+| Projeto já lançado, mantido e com as funcionalidades descritas na página de download | Site no GitHub Pages. Conferir se a descrição está completa.                                                                           |
+| Página de "Code Signing Policy" com a atribuição, os papéis do time e a privacidade  | A criar.                                                                                                                               |
+| MFA no GitHub e no SignPath para todo o time                                         | Conferir.                                                                                                                              |
+| Build automatizado e verificável a partir do repositório declarado                   | GitHub Actions (`distribuicao.yml`). Nada assinado de build local.                                                                     |
+| Nome do produto e versão gravados no binário                                         | `signAndEditExecutable: true` já grava.                                                                                                |
+| Aprovação manual de toda release antes da assinatura                                 | Vira passo fixo da rotina de release.                                                                                                  |
+| Não alterar o sistema sem avisar, não coletar dados sem aviso, ter desinstalador     | O desinstalador já existe. A coleta e o envio de dados precisam constar da declaração de privacidade.                                  |
 
 ### Novas funcionalidades não exigem nova validação
 
@@ -64,32 +64,10 @@ incluir algo, conferir:
 
 ## Pré-requisito: tirar o Git AutoSync do instalador
 
-Decisão tomada: o Git AutoSync deixa de viajar no instalador e passa a ser instalado
-em separado, pelo instalador do próprio projeto dele. O HUB SNK continua lendo
-`%USERPROFILE%\.git-autosync` (`GIT_AUTOSYNC_HOME`), então a integração do painel
-segue funcionando para quem o tiver instalado.
-
-Pontos que a remoção toca. Levantamento inicial, a detalhar quando for implementar:
-
-- `.github/workflows/distribuicao.yml`: os passos de checkout do git-autosync, do
-  Python e de "Gerar os binários do Git AutoSync", e a variável `GIT_AUTOSYNC_DIR`.
-- `desktop/package.json`: `preparar-autosync` dentro de `empacotar`,
-  `empacotar:sem-autosync` e `empacotar:rapido`.
-- `desktop/scripts/preparar-autosync.mjs`.
-- `desktop/electron-builder.yml`: o `extraResources` de `build/git-autosync`.
-- `desktop/assets/installer.nsh`: a página de componentes e a instalação e a
-  desinstalação via `install-standalone.ps1`.
-- `desktop/src/config.ts` (`PACOTE_DO_AUTOSYNC`), `desktop/src/backendProcess.ts`
-  (`HUB_AUTOSYNC_PACOTE`), `src/configuracao.ts` (`pacoteDoAutosync`) e
-  `src/autosync/cliDoAutosyncProcesso.ts`: hoje o backend consegue instalar o
-  autosync a partir do pacote embutido. Sem o pacote, esse caminho precisa sumir ou
-  virar um link e uma instrução para instalar em separado.
-- Quem já instalou o AutoSync pelo HUB: depois da remoção, o desinstalador do HUB
-  para de oferecer a remoção dele (marca `HubSnk\git-autosync-instalado-pelo-hub.txt`).
-  O AutoSync continua instalado e passa a ser removido pelo instalador dele.
-  Documentar no CHANGELOG.
-- Documentação: `README.md`, `docs/distribuicao.md`, `docs/funcionalidades.md`,
-  `docs/estrutura-do-codigo.md`, `docs/manutencao.md` e `site/index.html`.
+Concluído na versão 2.3.0. O Git AutoSync não vem mais no instalador: a aba **Git**
+o baixa da Release do repositório dele (`src/autosync/pacoteDoGithub.ts`). O HUB SNK
+continua lendo `%USERPROFILE%\.git-autosync` (`GIT_AUTOSYNC_HOME`), e quem o
+instalou pelo HUB ainda pode removê-lo junto na desinstalação.
 
 ## Privacidade: o que sai da máquina
 
@@ -97,7 +75,7 @@ Inventário inicial para a declaração de privacidade. Revisar antes do pedido:
 
 - **Sankhya Experience**: leitura de tarefas e OS na API do Sankhya Experience (AWS,
   `sa-east-1`), com o token da sessão do próprio usuário (`src/sankhya/experience.ts`).
-- **GitHub**: consulta à última versão publicada (`src/sistema/ultimaVersaoPublicada.ts`)
+- **GitHub**: consulta à última versão publicada (`src/sistema/versao/ultimaVersaoPublicada.ts`)
   e download de atualização pelo `electron-updater`.
 - **E-mail**: envio pelo SMTP que o usuário configura (`nodemailer`).
 - **Guias web** (Sankhya, Gmail, Chat, WhatsApp Web): o conteúdo é carregado
@@ -115,8 +93,7 @@ Inventário inicial para a declaração de privacidade. Revisar antes do pedido:
 ### Fase 0: preparar o projeto (antes do pedido)
 
 1. Terminar as funcionalidades planejadas.
-2. Tirar o Git AutoSync do instalador (seção acima) e publicar uma versão sem ele,
-   ainda sem assinatura.
+2. ~~Tirar o Git AutoSync do instalador~~: feito na 2.3.0 (seção acima).
 3. Ativar MFA no GitHub, se ainda não estiver ativo.
 4. Criar a página **Code Signing Policy** no site, linkada a partir da página de
    download e do README. Conteúdo mínimo:
