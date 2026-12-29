@@ -352,8 +352,11 @@ Sem rede, o relato fica em `%APPDATA%\HUB SNK\suporte\relatos-pendentes` e é re
 abertura seguinte, com o mesmo identificador, então não é registrado duas vezes. O
 suporte limita os envios por instalação e por IP.
 
-O endereço de destino é fixo no código (`src/configuracao.ts`). `HUB_ENDERECO_DO_SUPORTE`
-troca o destino para testar sem enviar nada de verdade.
+Não há destino padrão: o serviço que recebia os relatos foi desligado. Sem
+`HUB_ENDERECO_DO_SUPORTE`, `GET /api/suporte/situacao` responde `{ "disponivel": false }`,
+o diálogo avisa que o envio está desativado e `POST /api/suporte/relatos` responde `503`
+sem enviar nem guardar nada. A variável aponta um destino, para testar ou para um novo
+serviço de suporte.
 
 Os dois logs passam a ser **rotacionados** na abertura do aplicativo: acima de 5 MB o
 arquivo vira `.1` (até `.3`) e um novo começa. O relato leva os girados também: é neles
