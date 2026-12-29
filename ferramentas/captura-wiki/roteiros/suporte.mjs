@@ -1,8 +1,9 @@
 /**
  * Prints da página Suporte da wiki (`site/wiki/suporte.html`).
  *
- * Nenhum relato sai daqui: o envio e a prévia respondem pela simulação abaixo, no formato
- * de `src/rotas/rotasSuporte.ts`. A prévia real traria o log e a versão do Windows da
+ * Nenhum relato sai daqui: a situação, o envio e a prévia respondem pela simulação abaixo,
+ * no formato de `src/rotas/rotasSuporte.ts`. A situação diz que há destino, para o diálogo
+ * mostrar o botão Enviar mesmo sem `HUB_ENDERECO_DO_SUPORTE` na captura. A prévia real traria o log e a versão do Windows da
  * máquina que roda a captura; a simulada mostra o mesmo formato com dados fictícios. A
  * consulta de versão nova também é simulada, para o aviso aparecer em qualquer dia.
  */
@@ -61,6 +62,9 @@ function previaFicticia() {
 
 export async function roteiro({ painel, print }) {
   let situacaoDoEnvio = 'enviado';
+  await painel.route('**/api/suporte/situacao', (rota) =>
+    rota.fulfill({ json: { disponivel: true } }),
+  );
   await painel.route('**/api/suporte/previa', (rota) => rota.fulfill({ json: previaFicticia() }));
   await painel.route('**/api/suporte/relatos', (rota) =>
     rota.fulfill({
