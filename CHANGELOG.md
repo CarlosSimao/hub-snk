@@ -12,8 +12,8 @@ número significa aqui.
 ### Alterado
 
 - **Novo destino dos relatos**: **Reportar problema ou sugerir** passa a enviar o relato ao
-  novo serviço de suporte do HUB SNK, onde ele vira uma issue privada no GitHub, visível só
-  ao mantenedor. O que segue no relato e a fila sem conexão não mudam.
+  novo serviço de suporte do HUB SNK, onde ele vira uma issue num repositório privado do
+  GitHub, visível só ao mantenedor. O que segue no relato e a fila sem conexão não mudam.
 
 ## [2.39.0] - 2026-12-15
 

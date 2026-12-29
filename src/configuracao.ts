@@ -138,14 +138,19 @@ function lerChaveDaApiDoTrello(): string {
 
 /**
  * Endereço que recebe os relatos de problema e sugestões: o serviço de suporte do HUB
- * SNK, que abre uma issue privada no GitHub. Fixo: é o destino que o aviso de
- * privacidade promete. A variável existe para os testes e para apontar um ambiente de
- * homologação.
+ * SNK, onde o relato vira uma issue num repositório privado do GitHub, visível só ao
+ * mantenedor. É o destino que o aviso de privacidade promete.
+ *
+ * `HUB_ENDERECO_DO_SUPORTE` ausente usa esse padrão. Com valor, aponta outro destino
+ * (testes, homologação). Definida mas vazia (ou só espaços), desliga o relato: devolve
+ * `null`, o diálogo avisa que o envio está desativado e a rota responde `503`.
  */
 const ENDERECO_DO_SUPORTE_PADRAO = 'https://hub-snk-suporte.carlos-snuk.workers.dev/api/relatos';
 
-function lerEnderecoDoSuporte(): string {
-  return process.env.HUB_ENDERECO_DO_SUPORTE?.trim() || ENDERECO_DO_SUPORTE_PADRAO;
+export function lerEnderecoDoSuporte(ambiente: NodeJS.ProcessEnv = process.env): string | null {
+  const bruto = ambiente['HUB_ENDERECO_DO_SUPORTE'];
+  if (bruto === undefined) return ENDERECO_DO_SUPORTE_PADRAO;
+  return bruto.trim() || null;
 }
 
 /**
