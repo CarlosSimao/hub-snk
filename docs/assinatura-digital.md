@@ -106,6 +106,8 @@ Inventário inicial para a declaração de privacidade. Revisar antes do pedido:
   cópia dos dados do HUB SNK (`src/drive/`, `src/backup/`). Nada vai para servidor do projeto.
 - **Credenciais**: guardadas no cofre local (`safeStorage` do Windows), nunca
   enviadas para servidor do projeto.
+- **Relato de problema**: só quando o usuário clica em Enviar, vai ao serviço de suporte do
+  HUB SNK e vira uma issue privada no GitHub, visível só ao mantenedor (`src/suporte/`).
 - **Telemetria**: nenhuma. Confirmar que continua assim.
 
 ## Plano e tutorial

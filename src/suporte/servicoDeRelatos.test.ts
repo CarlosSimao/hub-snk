@@ -29,7 +29,7 @@ let identificacao: { nome: string; empresa: string; time: string; cargo: string;
 
 function criarServico(): ServicoDeRelatos {
   return new ServicoDeRelatos({
-    endereco: 'https://suporte.exemplo/intake/v1/reports/hub-snk',
+    endereco: 'https://suporte.exemplo/api/relatos',
     pastaDeLog,
     pastaDeEstado,
     versaoDoAplicativo: '2.4.0',

@@ -130,7 +130,7 @@ function lerPastaDeLog(): string {
  * aviso de privacidade promete. A variável existe para os testes e para apontar um
  * ambiente de homologação.
  */
-const ENDERECO_DO_SUPORTE_PADRAO = 'https://mano.simplifin.app/intake/v1/reports/hub-snk';
+const ENDERECO_DO_SUPORTE_PADRAO = 'https://hub-snk-suporte.carlos-snuk.workers.dev/api/relatos';
 
 function lerEnderecoDoSuporte(): string {
   return process.env.HUB_ENDERECO_DO_SUPORTE?.trim() || ENDERECO_DO_SUPORTE_PADRAO;

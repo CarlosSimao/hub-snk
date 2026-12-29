@@ -320,9 +320,10 @@ conectar e abrir na agenda uma DS cujo solicitante tenha gestor no diretório.
 
 ## Relato de problema
 
-Configurações › Sobre › **Reportar problema ou sugerir** envia o relato ao suporte do
-mantenedor (`src/suporte/`, `src/rotas/rotasSuporte.ts`, `public/js/relatoDeProblema.js`).
-É o único ponto do aplicativo que manda dado do usuário para fora da máquina.
+Configurações › Sobre › **Reportar problema ou sugerir** envia o relato ao serviço de
+suporte do HUB SNK (`src/suporte/`, `src/rotas/rotasSuporte.ts`,
+`public/js/relatoDeProblema.js`), onde ele vira uma issue privada no GitHub, visível só ao
+mantenedor. É o único ponto do aplicativo que manda dado do usuário para fora da máquina.
 
 A cópia no Google Drive, quando ligada, manda os dados para a conta do próprio usuário,
 e não para o mantenedor.

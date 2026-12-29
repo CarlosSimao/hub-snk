@@ -9,6 +9,12 @@ número significa aqui.
 
 ## [Não publicado]
 
+### Alterado
+
+- **Novo destino dos relatos**: **Reportar problema ou sugerir** passa a enviar o relato ao
+  novo serviço de suporte do HUB SNK, onde ele vira uma issue privada no GitHub, visível só
+  ao mantenedor. O que segue no relato e a fila sem conexão não mudam.
+
 ## [2.27.3] - 2026-11-25
 
 ### Corrigido
