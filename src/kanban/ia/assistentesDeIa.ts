@@ -22,7 +22,6 @@ import { delimiter, dirname, join } from 'node:path';
 import { argumentosDoCmdParaScript } from '../../sistema/processos/linhaDeComandoDoCmd.ts';
 import {
   ASSISTENTES_DE_IA,
-  ESCOLHAS_DE_ASSISTENTE,
   type AssistenteDeIa,
   type ConfiguracaoDoAssistenteDeIa,
   type EscolhaDeAssistente,
@@ -639,10 +638,6 @@ const cursor: Adaptador = {
 };
 
 const ADAPTADORES: Record<AssistenteDeIa, Adaptador> = { claude, codex, opencode, gemini, cursor };
-
-export function ehEscolhaDeAssistente(valor: unknown): valor is EscolhaDeAssistente {
-  return (ESCOLHAS_DE_ASSISTENTE as readonly unknown[]).includes(valor);
-}
 
 export function nomeDoAssistente(id: AssistenteDeIa): string {
   return ADAPTADORES[id].nome;

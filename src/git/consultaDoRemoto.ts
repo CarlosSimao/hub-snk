@@ -26,11 +26,6 @@ export function ultimaConsultaDoRemoto(caminhoLocal: string): ConsultaDoRemoto |
   return ultimasConsultas.get(caminhoLocal);
 }
 
-/** Uso exclusivo de testes: esquece o que foi consultado. */
-export function esquecerConsultasDoRemoto(): void {
-  ultimasConsultas.clear();
-}
-
 /** Remoto que a branch atual acompanha, ou `null` sem branch ou sem upstream. */
 async function descobrirRemotoDoUpstream(
   caminhoLocal: string,
