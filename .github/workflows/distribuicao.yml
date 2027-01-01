@@ -43,7 +43,7 @@ jobs:
 
       # O binário do Electron e as ferramentas do electron-builder (NSIS, dmg...), que cada
       # empacotamento baixaria de novo. Cada sistema guarda numa destas pastas.
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: |
             ~\AppData\Local\electron\Cache
@@ -112,7 +112,7 @@ jobs:
 
       # O binário do Electron e as ferramentas do electron-builder (NSIS, dmg...), que cada
       # empacotamento baixaria de novo. Cada sistema guarda numa destas pastas.
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: |
             ~\AppData\Local\electron\Cache
@@ -175,7 +175,7 @@ jobs:
 
       # O binário do Electron e as ferramentas do electron-builder (NSIS, dmg...), que cada
       # empacotamento baixaria de novo. Cada sistema guarda numa destas pastas.
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: |
             ~\AppData\Local\electron\Cache
